@@ -16,6 +16,14 @@ _Avoid_: Branch, checkout, clone
 The **Worktree** at the **Project**'s registered folder; the others are linked worktrees.
 _Avoid_: Root, primary
 
+**Missing project**:
+A registered **Project** whose folder is gone from disk. It stays in the **Registry**, marked, until removed or the folder returns.
+_Avoid_: Broken project, stale project
+
+**Repository**:
+A git repository on disk, as the core's Git seam sees it. It becomes a **Project** only once registered; the word stays inside the Git seam.
+_Avoid_: Repo
+
 **Registry**:
 The app-wide list of registered **Projects**, shared by every **Window**.
 _Avoid_: Workspace list, recent projects

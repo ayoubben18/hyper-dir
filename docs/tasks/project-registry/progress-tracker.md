@@ -1,0 +1,79 @@
+# Task: Project registry
+
+**Status**: Validated
+**Type**: Full-stack
+**Created**: 2026-12-12
+**Roadmap**: mac-daily-driver (depends on app-foundation)
+
+## Problem
+The app-foundation shell has no Projects. Every reading feature (tree, git status, search) needs to know which codebases the user registered and which Worktrees each one has.
+
+## Outcome
+From the Projects panel the user adds a Project by choosing its folder (native picker or a typed path), sees the Worktrees git found, and confirms. The Registry lists every Project with its Worktrees, survives a relaunch, refreshes its Worktrees on launch and on Refresh, and removes a Project on confirm. Each Project gets a coloured avatar in the rail. Every Window sees the same Registry.
+
+## Constraints / Notes
+- Stored in `~/Library/Application Support/dev.hyperdir.app/registry.json`, same atomic write and `.bad` fallback as Settings. Each Project keeps its last-known Worktrees so launch shows them before git answers.
+- A Project's identity is its canonical Main worktree path. Its name is the folder name; when two names collide, both show their parent folder (`client/web`, `server/web`).
+- Each new Project takes the next of the prototype's six identity colours, cycling; avatar initials come from the name.
+- A subfolder or linked worktree resolves to the repository's Main worktree, and the add card says so ("x is a worktree of app; adding app").
+- Refused with a message: not a git repository, bare repository, folder missing, already registered (names the Project), git not installed (points at Xcode Command Line Tools).
+- Worktrees are detected at registration, on launch, and on Refresh (one button in the Projects panel, all Projects). One Project failing doesn't stop the others. Automatic detection is worktree-watching's job.
+- Missing project: keeps its last-known Worktrees, shows a "Folder missing" badge and Remove, and comes back on the next refresh that finds the folder.
+- Remove asks inline first; files on disk are never touched.
+- The folder picker opens from the core (`tauri-plugin-dialog`, Rust only); the UI never imports a plugin's JS.
+- Typed paths: `~` expanded, trailing slashes trimmed.
+- Projects stay in registration order; reordering is not in scope.
+- Out of scope here: hide and show, including the prototype's "untick a Worktree to add it hidden" (window-views); the "Find new worktrees automatically" Setting (worktree-watching).
+- Outside the blast radius, for later: none.
+
+## Architecture
+Fit. app-foundation's target already expects one Rust feature module per concern, registered in `bridge.rs`, each with a live resource in `src/core/`. The Registry is the next feature module. Two pieces are new: the Git seam, the one place that runs the `git` CLI (git-status and worktree-watching reuse it), and a `store` module, because the Registry would be the second copy of Settings' persisted-file code. This task starts once app-foundation has landed.
+
+## Placement
+- persisted JSON file → extract `src-tauri/src/store.rs` from `src-tauri/src/settings/` (load with defaults, atomic write, `.bad` fallback, revision); point Settings at it (mission 1)
+- running git → introduce `src-tauri/src/git/` (seam: `docs/seams/git.md`, design B "typed Repository handle") (mission 2)
+- Registry → introduce feature module `src-tauri/src/registry/` (state, persistence through `store`, commands, `RegistryChanged` event to every Window), registered in `bridge.rs` (mission 3)
+- `registry` resource → extend the Core bridge (one more resource of the documented shape; no gate)
+- folder picker → adopt `tauri-plugin-dialog@2.9.0` (crate only) inside `src-tauri/src/registry/` (checked 2026-12-12, see ## Adopt or Build)
+- identity colours → extend Theme tokens with `--p1`…`--p6` from the prototype
+- Projects panel, add card, rail avatars → build in the shell from the prototype's markup and styles
+
+## Adopt or Build
+Checked 2026-12-12.
+
+| Piece | Verdict | Library | Why |
+| --- | --- | --- | --- |
+| Native folder picker | adopt | tauri-plugin-dialog 2.9.0 (crate only) | official; released 2026-11-30, ~13.3M recent downloads, no OSV advisories, Apache-2.0/MIT, requires tauri ^2.13 ✓ (app pins 2.13.0). Called from Rust, so the JS package is not needed |
+| ↳ | lost | rfd 0.18 directly | what the plugin wraps; direct use means handling the macOS main-thread rule ourselves |
+| Reading worktrees | build (ADR-0001) | `git worktree list --porcelain -z` | ADR-0001 picks the git CLI; the porcelain format is a few line types |
+| ↳ | lost (ADR-0001) | gix / git2 | a git library is ruled out by ADR-0001 |
+| Registry storage | reuse | `store` (extracted from Settings) | same file rules as Settings |
+
+## UI Spec
+Design supplied: `docs/prototypes/rail-git.html` (prototype step skipped). Copy its Projects panel and add card (`projectsHTML`, `addCardHTML`, `.pm*`, `.addc`, `.fo` styles), not its code.
+- Projects panel: "Add project" primary button, "N projects registered" line, Refresh button, then one card per Project: avatar, name, path, Worktree rows (branch or "detached at <sha>", Locked badge, path), "Remove from list" with the inline confirm. A Missing project's card is dimmed with a "Folder missing" badge.
+- Add card, step 1: "Choose folder…" (native picker) plus a path field; "Find worktrees" runs inspection. Errors show in the card.
+- Add card, step 2: "Found N worktrees" listing them (no checkboxes), the resolve note when the folder was resolved, "Add <name>" and "Back".
+- Rail: one avatar per Project under the Projects button, in its identity colour; clicking opens the Projects panel scrolled to that card (file-reader later points it at the tree).
+- Files panel keeps its empty line, now with an "Add project" button that opens the add card.
+
+## Missions
+- [ ] Mission 1: Store — extract the persisted JSON file from Settings — verify: build
+  - `src-tauri/src/store.rs`: typed load with defaults (unknown fields ignored, missing ones defaulted), atomic write, unreadable file kept aside as `.bad`, revision counter
+  - Settings loads and saves through it; Settings behaviour unchanged
+- [ ] Mission 2: Git seam — `Repository::discover` and `worktrees()` — verify: build
+  - `src-tauri/src/git/`: runner (read-only env per the seam doc, timeout, stderr into `git_failed`), `git_missing` detection
+  - `Repository::discover`: subfolder or linked worktree → Main worktree, canonical path; `not_a_repository`, `bare_repository`, `folder_missing`
+  - `worktrees()`: parse `git worktree list --porcelain -z` into `Worktree { path, head, locked, main }`, prunable entries left out
+- [ ] Mission 3: Registry end to end — add, refresh, remove, shared and persisted — verify: build
+  - `src-tauri/src/registry/`: `Registry { projects, revision }`, each `Project { path, name, colour, worktrees, missing }`; persisted through `store`; name collisions resolved with the parent folder; next identity colour
+  - commands: `registry_get`, `registry_pick_folder` (tauri-plugin-dialog), `registry_inspect(path)` → candidate (Main worktree, name, Worktrees, resolved-from note, already-registered), `registry_add(path)` (discovers again, never trusts the UI's candidate), `registry_remove(path)`, `registry_refresh()`; `RegistryChanged` emitted to every Window after save
+  - refresh on launch and on `registry_refresh`, off the main thread, Projects independent; folder gone → `missing`, back → cleared
+  - `registry` resource in `src/core/`; `fakeCore` seed for it
+  - `--p1`…`--p6` tokens; Projects panel, add card (two steps), remove confirm, Missing badge, Refresh; rail avatars; "Add project" in the Files panel
+
+## Mission Summaries
+_Filled in as each mission completes._
+
+## Protected
+_Filled in by the protect step after the last mission._
