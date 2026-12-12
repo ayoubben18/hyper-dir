@@ -1,0 +1,72 @@
+# hyper-dir
+
+An always-open desktop app for reading many local codebases at once: their files, git worktrees, changes and git status, with search across all of them. It reads; it does not edit code or write to git.
+
+## Language
+
+**Project**:
+A codebase the user registered by choosing its folder. It owns one or more **Worktrees**.
+_Avoid_: Repo, workspace, folder
+
+**Worktree**:
+One checkout of a **Project** on disk, as `git worktree list` reports it; the first is the **Main worktree**.
+_Avoid_: Branch, checkout, clone
+
+**Main worktree**:
+The **Worktree** at the **Project**'s registered folder; the others are linked worktrees.
+_Avoid_: Root, primary
+
+**Registry**:
+The app-wide list of registered **Projects**, shared by every **Window**.
+_Avoid_: Workspace list, recent projects
+
+**Window**:
+An app window with its own **Window view**.
+_Avoid_: Workspace, session
+
+**Window view**:
+What one **Window** shows: which **Projects** and **Worktrees** are visible, its open tabs and its **Splits**. Restored on relaunch.
+_Avoid_: Layout, state
+
+**Hidden project**:
+A **Project** hidden in one **Window view**: out of that window's tree, tabs and search, still in the **Registry**.
+_Avoid_: Closed project, removed project
+
+**Split**:
+One of up to three side-by-side reading panes in a **Window**.
+_Avoid_: Pane, column, editor group
+
+**Changes**:
+The uncommitted differences of a **Worktree** (staged, not staged, untracked), as git reports them.
+_Avoid_: Diff list, modifications
+
+**Search scope**:
+What a search covers: all visible **Projects**, one **Project**, or one **Worktree**.
+_Avoid_: Filter, search target
+
+**Theme**:
+A named set of colour and font values the UI reads; built-in or a user file.
+_Avoid_: Skin, colour scheme
+
+**Appearance**:
+Whether the light or the dark **Theme** is shown, or macOS decides (System).
+_Avoid_: Theme mode, colour mode
+
+**Settings**:
+The user's app-wide preferences (**Appearance**, density, text size), shared by every **Window** and kept across relaunches.
+_Avoid_: Preferences, config, prefs
+
+## Relationships
+
+- The **Registry** holds many **Projects**; a **Project** has one **Main worktree** and zero or more linked **Worktrees**.
+- Each **Window** has exactly one **Window view**; hiding a **Project** changes only that view.
+- A **Search scope** never includes a **Hidden project** of the searching **Window**.
+
+## Example dialogue
+
+> **Dev:** "If I hide api-server in this **Window**, is it gone from the other one?"
+> **Domain expert:** "No. Hiding changes this **Window view** only. Removing it from the **Registry** is what takes it out of every **Window**."
+
+## Flagged ambiguities
+
+- "workspace" was used for both the **Registry** and a **Window view**: resolved, the word is not used.
