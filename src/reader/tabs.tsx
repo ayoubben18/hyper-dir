@@ -8,7 +8,7 @@ import {
   windowView,
 } from "../core";
 import { Icon } from "../shell/icons";
-import { identityStyle, labelOf, sameFile } from "./labels";
+import { identityStyle, labelOf, sameFile, showHere, tabKey } from "./labels";
 
 /** The Window view's Tabs, in the titlebar. */
 export function Tabs() {
@@ -41,7 +41,7 @@ function TabStrip({ view, registry }: { view: WindowView; registry: Registry }) 
         const full = `${label.project} › ${label.worktree} › ${tab.file.path}`;
         return (
           <div
-            key={`${tab.file.worktree}\n${tab.file.path}`}
+            key={tabKey(tab.file)}
             className={focus ? "tab focus" : shown ? "tab vis" : "tab"}
             style={identityStyle(label)}
           >
@@ -51,7 +51,7 @@ function TabStrip({ view, registry }: { view: WindowView; registry: Registry }) 
               role="tab"
               aria-selected={focus}
               title={tab.preview ? `${full} (preview)` : full}
-              onClick={() => void open.run({ ...tab.file, line: null, where: "here", keep: false })}
+              onClick={() => void open.run(showHere(tab.file))}
               onDoubleClick={() => void keep.run(tab.file)}
             >
               <span className="bar" />

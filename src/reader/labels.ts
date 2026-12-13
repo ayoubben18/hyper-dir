@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import type { Registry, Tab, TabFile } from "../core";
+import type { OpenTarget, Registry, Tab, TabFile } from "../core";
 import { headName } from "../shell/worktree-row";
 
 /** How a Tab or a Split names its file: `project › worktree › folder/ name`. */
@@ -34,6 +34,16 @@ export function identityStyle({ colour }: FileLabel): CSSProperties {
 
 export function sameFile(a: TabFile | null, b: TabFile | null): boolean {
   return a?.worktree === b?.worktree && a?.path === b?.path && a !== null;
+}
+
+/** One string per (Worktree, path), for React keys. */
+export function tabKey({ worktree, path }: TabFile): string {
+  return `${worktree}\n${path}`;
+}
+
+/** Shows an open Tab in the focused Split, as it is (a Preview tab stays one). */
+export function showHere(file: TabFile): OpenTarget {
+  return { ...file, line: null, where: "here", keep: false };
 }
 
 function baseName(path: string): string {

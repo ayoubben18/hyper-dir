@@ -73,7 +73,12 @@ pub fn exists(file: &Confined) -> bool {
 }
 
 fn content(path: &Path) -> io::Result<FileContent> {
-    let size = fs::metadata(path)?.len();
+    let metadata = fs::metadata(path)?;
+    let size = metadata.len();
+    // A FIFO or device would block `fs::read` forever.
+    if !metadata.is_file() {
+        return Ok(FileContent::Binary { size: size as f64 });
+    }
     if let Some(mime) = image_mime(path) {
         if size > IMAGE_LIMIT {
             return Ok(FileContent::TooLarge { size: size as f64 });

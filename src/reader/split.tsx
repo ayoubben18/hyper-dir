@@ -3,7 +3,7 @@ import { type Registry, type Split, type SplitMode, useCommand, type WindowView 
 import { Icon } from "../shell/icons";
 import { FileView } from "./file-view";
 import type { Find } from "./find";
-import { identityStyle, labelOf, sameFile } from "./labels";
+import { identityStyle, labelOf, sameFile, showHere, tabKey } from "./labels";
 import { isMarkdown } from "./markdown";
 
 const MOST_SPLITS = 3;
@@ -18,7 +18,7 @@ export function SplitPane({ view, registry, split, index }: SplitPaneProps) {
   const focused = view.focused === index;
   const tab = split.tab && view.tabs.find((t) => sameFile(t.file, split.tab));
   const label = tab && labelOf(registry, tab);
-  const fileKey = tab ? `${tab.file.worktree}\n${tab.file.path}` : null;
+  const fileKey = tab ? tabKey(tab.file) : null;
   // Find belongs to the file it was opened on: showing another file closes it.
   const [find, setFindOn] = useState<(Find & { file: string }) | null>(null);
   const shownFind = find && find.file === fileKey ? find : null;
@@ -174,14 +174,14 @@ function Chooser({
             const label = labelOf(registry, tab);
             return (
               <button
-                key={`${tab.file.worktree}\n${tab.file.path}`}
+                key={tabKey(tab.file)}
                 type="button"
                 className="pick"
                 style={identityStyle(label)}
                 onClick={async () => {
                   // The file lands in the focused Split, so this one takes focus first.
                   await focus.run(index);
-                  void open.run({ ...tab.file, line: null, where: "here", keep: false });
+                  void open.run(showHere(tab.file));
                 }}
               >
                 <span className="pdot" />

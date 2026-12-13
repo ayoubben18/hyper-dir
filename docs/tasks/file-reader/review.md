@@ -39,3 +39,18 @@ Applied in place (commit 44f79e6): tech-stack opener use, Highlighter → settle
 - **Doc**: docs/seams/window-view.md `**Interface:**` (at its 400-word budget)
 - **Missing**: the view holds expanded Projects and folders, Tabs, Splits and the focused Split; `window_view_get` reads the calling Window's view, each `window_view_*` change saves it and emits `WindowViewChanged` to that Window only; ignored folders expanded and files opened become its Followed paths (`WorktreeWatchState::follow`). Files line could name `view.rs`.
 - **Why open**: fitting it needs a cut elsewhere in the doc → `/update-architecture`.
+
+## PR review
+PR #6. Applied (refactor(file-reader): PR review fixes): `file_read` returns `binary` for a non-regular file instead of blocking on a FIFO [security]; one `touches(path)` stale check for `file` and `filesExist` [rules]; `showHere` / `tabKey` in `labels.ts` replace three inline copies each [rules]; `search.md` records Find's UI-side matcher under **Exceptions** [seams].
+
+### ⬜ [rules] The three-Split limit lives in two places
+- **Files**: src/reader/split.tsx:9 (`MOST_SPLITS = 3`, "Up to 3 splits"), src-tauri/src/window_view/view.rs:116 (`SPLITS = 3`)
+- **Why it matters**: change one and the Split button enables against a limit the core no longer applies.
+- **Suggested change**: let the core own it (e.g. a `canSplit` field on the view) and drop the UI copy.
+
+### ⬜ [rules] Two modules each ask git which paths it ignores
+- **Files**: src-tauri/src/worktree_files/folder.rs (`mark_ignored`), src-tauri/src/window_view/mod.rs (`follow`)
+- **Why it matters**: both know to discover the repository from the Project and query a Worktree; a change to how ignore marks resolve needs two edits.
+- **Suggested change**: one Worktree files function "ignored paths of a Worktree" that both call (changes that seam's interface).
+
+Seams: clean after the fix. Security: clean after the fix (confinement, `external_open` scheme check, sanitizer, CSP and capabilities verified).

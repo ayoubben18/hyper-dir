@@ -33,11 +33,14 @@ export type FileArgs = { worktree: string; path: string };
 export const file = defineResource({
   read: (commands, { worktree, path }: FileArgs) => commands.fileRead(worktree, path),
   event: "worktreeChanged",
-  // A deleted folder arrives as its own path, not each file under it.
   stale: (change, { worktree, path }) =>
-    change.worktree === worktree &&
-    (change.rescan || change.files.some((file) => file === path || path.startsWith(`${file}/`))),
+    change.worktree === worktree && (change.rescan || change.files.some(touches(path))),
 });
+
+// A deleted folder arrives as its own path, not each file under it.
+function touches(path: string): (changed: string) => boolean {
+  return (changed) => changed === path || path.startsWith(`${changed}/`);
+}
 
 /** Paths of one Worktree, relative to it with `/`, asked about together. */
 export type FilesExistArgs = { worktree: string; paths: string[] };
@@ -48,8 +51,5 @@ export const filesExist = defineResource({
   event: "worktreeChanged",
   stale: (change, { worktree, paths }) =>
     change.worktree === worktree &&
-    (change.rescan ||
-      change.files.some((file) =>
-        paths.some((path) => file === path || path.startsWith(`${file}/`)),
-      )),
+    (change.rescan || paths.some((path) => change.files.some(touches(path)))),
 });
