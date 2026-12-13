@@ -7,19 +7,16 @@ mod catalog;
 mod file;
 mod fonts;
 
-use notify_debouncer_full::{
-    DebounceEventResult, Debouncer, RecommendedCache, new_debouncer,
-    notify::{RecommendedWatcher, RecursiveMode},
-};
 use serde::Serialize;
 use specta::Type;
-use std::{path::Path, sync::Mutex, time::Duration};
+use std::sync::Mutex;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 use tauri_specta::Event;
 
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
 use crate::settings::{SettingsChanged, SettingsState};
+use crate::watch::{Depth, Watch, Watcher};
 use catalog::Catalog;
 pub use catalog::{BUILTIN_DARK, BUILTIN_LIGHT, Theme, ThemeEntry, ThemeKind};
 
@@ -66,9 +63,9 @@ impl Current {
 }
 
 /// Keeps the folder watched for as long as the app runs.
-struct ThemesWatcher(#[allow(dead_code)] Debouncer<RecommendedWatcher, RecommendedCache>);
+struct ThemesWatch(#[allow(dead_code)] Watch);
 
-/// Call after `settings::setup`.
+/// Call after `watch::setup` and `settings::setup`.
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let settings = app.state::<SettingsState>().current();
     let catalog = Catalog::open(app.path().app_data_dir()?.join("themes"));
@@ -93,34 +90,18 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         });
     });
 
-    // Without a watcher the app still runs; Theme files are then read only at launch.
-    if let Ok(watcher) = watch(app, &folder) {
-        app.manage(ThemesWatcher(watcher));
+    // Without a watch the app still runs; Theme files are then read only at launch.
+    let handle = app.clone();
+    let reload = move |_| {
+        change(&handle, |current| {
+            current.catalog.reload();
+            true
+        })
+    };
+    if let Ok(watch) = app.state::<Watcher>().watch(&folder, Depth::Folder, reload) {
+        app.manage(ThemesWatch(watch));
     }
     Ok(())
-}
-
-/// Debounced, so an editor's save (temp file, rename) reloads once.
-fn watch(
-    app: &AppHandle,
-    folder: &Path,
-) -> notify_debouncer_full::notify::Result<Debouncer<RecommendedWatcher, RecommendedCache>> {
-    let handle = app.clone();
-    let mut debouncer = new_debouncer(
-        Duration::from_millis(200),
-        None,
-        move |result: DebounceEventResult| {
-            if matches!(&result, Ok(events) if events.is_empty()) {
-                return;
-            }
-            change(&handle, |current| {
-                current.catalog.reload();
-                true
-            });
-        },
-    )?;
-    debouncer.watch(folder, RecursiveMode::NonRecursive)?;
-    Ok(debouncer)
 }
 
 /// Applies `change`; when it reports a change, bumps the revision and emits the new state.

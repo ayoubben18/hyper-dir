@@ -1,13 +1,18 @@
 //! The Registry: every Project the user added, with its last-known Worktrees. One JSON file
 //! and one in-memory copy, shared by every Window; `RegistryChanged` follows every save.
-//! Worktrees are refreshed on launch and on `registry_refresh`; never automatically.
+//! Worktrees are refreshed on launch, on `registry_refresh`, and for one Project when
+//! `worktree_watch` sees git's worktree list, a HEAD or the Project's folder change.
 
 mod folder;
 mod project;
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use std::{collections::HashMap, path::PathBuf, thread};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    thread,
+};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 use tauri_specta::Event;
@@ -16,7 +21,7 @@ use crate::error::{CoreError, CoreErrorKind, CoreResult};
 use crate::git::Worktree;
 use crate::store::Store;
 pub use folder::ResolvedFrom;
-pub use project::Registry;
+pub use project::{Project, Registry};
 
 /// A folder as it would be added; nothing is saved until `registry_add`.
 #[derive(Debug, Clone, Serialize, Type)]
@@ -37,12 +42,25 @@ pub struct RegistryChanged(pub Registry);
 
 pub struct RegistryState(Store<Registry>);
 
+impl RegistryState {
+    pub fn current(&self) -> Registry {
+        self.0.current()
+    }
+}
+
+/// Which Projects a refresh asks git about.
+#[derive(Debug, Clone, Copy)]
+pub enum Refresh<'a> {
+    All,
+    Project(&'a Path),
+}
+
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let store = Store::open(app.path().app_config_dir()?.join("registry.json"));
     app.manage(RegistryState(store));
     let app = app.clone();
     // The UI shows the last-known Worktrees meanwhile; a failed refresh keeps them.
-    thread::spawn(move || refresh(&app));
+    thread::spawn(move || refresh(&app, Refresh::All));
     Ok(())
 }
 
@@ -105,18 +123,23 @@ pub fn registry_remove(app: AppHandle, path: PathBuf) -> CoreResult<Registry> {
 
 #[tauri::command]
 pub async fn registry_refresh(app: AppHandle) -> CoreResult<Registry> {
-    off_main(move || refresh(&app)).await
+    off_main(move || refresh(&app, Refresh::All)).await
 }
 
-/// Asks git about every Project at once; one failing leaves the others' answers standing.
-/// Saves (and emits) only when something changed.
-fn refresh(app: &AppHandle) -> CoreResult<Registry> {
+/// Asks git about the chosen Projects at once; one failing leaves the others' answers
+/// standing. Saves (and emits) only when something changed. Blocks on git: call it off the
+/// main thread.
+pub fn refresh(app: &AppHandle, which: Refresh) -> CoreResult<Registry> {
     let store = &app.state::<RegistryState>().0;
     let current = store.current();
     let refreshed: HashMap<_, _> = thread::scope(|scope| {
         let workers: Vec<_> = current
             .projects
             .iter()
+            .filter(|project| match which {
+                Refresh::All => true,
+                Refresh::Project(path) => project.path == path,
+            })
             .map(|project| scope.spawn(|| (project.path.clone(), folder::refresh(&project.path))))
             .collect();
         workers

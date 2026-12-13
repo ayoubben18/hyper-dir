@@ -33,6 +33,7 @@ export const events = {
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
 	settingsRequested: makeEvent<SettingsRequested, SettingsRequested>("settings-requested"),
 	themesChanged: makeEvent<ThemesChanged_Serialize, ThemesChanged_Deserialize>("themes-changed"),
+	worktreeChanged: makeEvent<WorktreeChanged, WorktreeChanged>("worktree-changed"),
 };
 
 /** Built-in Tauri events */
@@ -342,6 +343,22 @@ export type Worktree = {
 	locked: boolean,
 	/**  The Main worktree: the repository's own folder, not a linked one. */
 	main: boolean,
+};
+
+/**  Emitted to every Window when files under a Worktree or its git state changed. */
+export type WorktreeChanged = {
+	/**  The Project's Main worktree. */
+	project: string,
+	worktree: string,
+	/**
+	 *  Relative to `worktree`. Gitignored files are left out unless a Window follows them.
+	 *  Empty when `rescan` is set.
+	 */
+	files: string[],
+	/**  HEAD, the index, refs or an in-progress operation moved. */
+	git: boolean,
+	/**  Too much changed, or events were dropped: re-read everything under `worktree`. */
+	rescan: boolean,
 };
 
 /* Tauri Specta runtime */

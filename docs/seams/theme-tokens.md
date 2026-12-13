@@ -1,7 +1,7 @@
 # Theme tokens
 
 **Interface:**
-- Components style themselves only with the CSS custom properties the Theme stylesheet and `src/theme/tokens.css` define (`--bg`, `--surface`, `--text`, `--accent`, `--p1`…`--p6` (`--p6` derived in `tokens.css`), `--font-ui`, `--font-code`, `--row-h`, `--code-size`, …).
+- Components style themselves only with the CSS custom properties the Theme stylesheet and `src/theme/tokens.css` define (`--bg`, `--surface`, `--text`, `--accent`, `--p1`…`--p6` (`--p6` derived in `tokens.css`), `--syn-<role>` (syntax roles, derived in `tokens.css` from Theme colours), `--font-ui`, `--font-code`, `--row-h`, `--code-size`, …).
 - `<ThemeRoot>` (inside `CoreProvider`) is the only export of `src/theme/`: it reads the `themes` and `settings` resources, runs `applyTheme` and `applyAppearance`, and renders its children once both are loaded.
 - `applyTheme({ light, dark })` writes the one Theme stylesheet: a light block, a dark block and a System block, from the resolved Themes of the `themes` resource. System switching stays pure CSS.
 - `applyAppearance(settings)` maps **Settings** onto the root element (`data-theme` from **Appearance**, `data-density`, `data-size`).
@@ -18,7 +18,7 @@ Invariants:
 - `src/theme/appearance.ts` — `applyAppearance`
 - `src/theme/theme-root.tsx` — `ThemeRoot`
 - `src/theme/tokens.css` — density and text-size scales, derived `color-mix` values; no Theme colours or fonts
-- `src-tauri/src/themes/` — catalog (`catalog.rs`), one user file's validation (`file.rs`, `fonts.rs`), watcher and commands (`mod.rs`), built-in Theme files
+- `src-tauri/src/themes/` — catalog (`catalog.rs`), one user file's validation (`file.rs`, `fonts.rs`), folder `Watch` and commands (`mod.rs`), built-in Theme files
 
 **Callers never:** write a literal colour, font family or font size in a component's styles; set `data-theme` / `data-density` / `data-size` or a Theme property themselves; read a Theme file outside `src-tauri/src/themes/`.
 **Check:** `grep -rnE "#[0-9a-fA-F]{3,8}\b|font-family|font-size: *[0-9]|font:[^;]*([0-9](px|r?em|pt)|['\"])|setProperty\('--" src --include='*.css' --include='*.ts' --include='*.tsx' | grep -v '^src/theme/'`

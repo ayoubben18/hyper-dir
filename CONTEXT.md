@@ -33,20 +33,48 @@ An app window with its own **Window view**.
 _Avoid_: Workspace, session
 
 **Window view**:
-What one **Window** shows: which **Projects** and **Worktrees** are visible, its open tabs and its **Splits**. Restored on relaunch.
+What one **Window** shows: which **Projects** and **Worktrees** are visible, its **Tabs**, its **Splits** and its search. Restored on relaunch.
 _Avoid_: Layout, state
 
 **Hidden project**:
 A **Project** hidden in one **Window view**: out of that window's tree, tabs and search, still in the **Registry**.
 _Avoid_: Closed project, removed project
 
+**Hidden worktree**:
+A **Worktree** hidden in one **Window view** while its **Project** stays shown: out of that window's tree, tabs and search.
+_Avoid_: Closed worktree
+
 **Split**:
-One of up to three side-by-side reading panes in a **Window**.
+One of up to three side-by-side reading panes in a **Window**. Each shows one **Tab**'s file or its **Diff**, or nothing.
 _Avoid_: Pane, column, editor group
 
+**Tab**:
+One file of one **Worktree** kept open in a **Window view**. The same path in two **Worktrees** is two **Tabs**.
+_Avoid_: Open file, document, editor
+
+**Preview tab**:
+The one **Tab** a single click in the tree opens and the next single click replaces, until the user keeps it.
+_Avoid_: Temporary tab, transient tab
+
+**Followed path**:
+A gitignored path a **Window** reads, so its changes still reach that **Window**.
+_Avoid_: Watched ignore, pinned path
+
 **Changes**:
-The uncommitted differences of a **Worktree** (staged, not staged, untracked), as git reports them.
+The uncommitted differences of a **Worktree** (staged, not staged, untracked, conflicted), as git reports them.
 _Avoid_: Diff list, modifications
+
+**Diff**:
+One file's **Changes** read line by line in a **Split**: everything since the last commit, only the staged part, or only the part not staged.
+_Avoid_: Patch, delta, compare
+
+**Upstream**:
+The remote branch a **Worktree**'s branch tracks, as git last fetched it. Ahead and behind count commits against it; hyper-dir never fetches.
+_Avoid_: Remote, origin
+
+**Operation in progress**:
+A merge, rebase, cherry-pick or revert a **Worktree** is in the middle of.
+_Avoid_: Git state, pending operation
 
 **Search scope**:
 What a search covers: all visible **Projects**, one **Project**, or one **Worktree**.
@@ -61,13 +89,19 @@ Whether the light or the dark **Theme** is shown, or macOS decides (System). The
 _Avoid_: Theme mode, colour mode
 
 **Settings**:
-The user's app-wide preferences (**Appearance**, the light and dark **Theme**, density, text size), shared by every **Window** and kept across relaunches.
+The user's app-wide preferences (**Appearance**, the light and dark **Theme**, density, text size, the **Search hotkey**, launch at login), shared by every **Window** and kept across relaunches.
 _Avoid_: Preferences, config, prefs, Customize
+
+**Search hotkey**:
+The key combination that opens search in the last used **Window** from any app; pressed again from that search, it hides hyper-dir.
+_Avoid_: Global shortcut, quick search
 
 ## Relationships
 
 - The **Registry** holds many **Projects**; a **Project** has one **Main worktree** and zero or more linked **Worktrees**.
 - Each **Window** has exactly one **Window view**; hiding a **Project** changes only that view.
+- A **Project** or **Worktree** that appears after a **Window** opened shows in it, unless that **Window** was opened for a chosen set of **Projects**, one **Worktree** or one file; there it starts hidden.
+- A **Window view** holds many **Tabs**, at most one **Preview tab**, and one to three **Splits**; a **Tab** shows in at most one **Split**.
 - A **Search scope** never includes a **Hidden project** of the searching **Window**.
 
 ## Example dialogue

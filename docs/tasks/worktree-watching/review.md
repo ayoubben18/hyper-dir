@@ -1,0 +1,45 @@
+# Post-Implementation Review: Worktree watching
+**Reviewed**: 2026-12-13   **Scope**: missions 1–2 + protect / commits d7c5b4f..3dd07f6
+
+## Applied — safe fixes ✅
+None.
+
+## Open — need your judgment ⬜
+### [cleaner-architecture] Batch decisions are not testable through an interface
+- **Files**: `src-tauri/src/worktree_watch/mod.rs` (`Worker`: `on_worktree_batch`, `on_git_dir_batch`, `owner`, `emit`, `refresh`)
+- **Why it matters**: deciding what a batch means (deepest-Worktree attribution, git-dir classification, the rescan threshold, when to refresh) and acting on it (emit, `registry::refresh`) share one `AppHandle`-bound struct, so the module's riskiest logic has no test; `## Protected` lists it as not verified.
+- **Suggested change**: have the batch handlers return an outcome (`events`, `refresh`) and keep the emit and refresh in a thin loop; then test nested Worktrees, a linked HEAD refresh and the threshold directly.
+
+### [cleaner-architecture] The ignored-folder cache is cleared from three places
+- **Files**: `src-tauri/src/worktree_watch/mod.rs` (`.gitignore` branch in `on_worktree_batch`, `GitChange::Excludes` in `note_git_path`, `flag_worktree`; read in `unignored`)
+- **Why it matters**: "cleared when ignore rules or the index move" is one invariant spread over two `impl`s; a missed trigger hides real changes silently.
+- **Suggested change**: a small `IgnoreFilter` on `WatchedWorktree` owning `filter(...)` (today's `unignored` plus the `.gitignore` check) and `forget()`; extend UC3 with "a `.gitignore` edit brings a cached folder's files back".
+
+## Clean lenses
+- slop-defender: no findings. Checked: full diff of `watch/`, `worktree_watch/`, `git/`, `registry/`, `themes/`, `lib.rs`, `bridge.rs`, bindings.
+- reusability-inspector: no findings. Checked: every Placement line honoured; no new dependency.
+
+## Checked, dropped
+- [slop-defender] re-lookups with `let … else { return; }` in `on_worktree_batch` — forced by the borrow of `self.owner`, cheap.
+- [cleaner-architecture] `run::query` ties stdin to "exit 1 is an answer" — one caller, documented.
+- [cleaner-architecture] `Watched` covers present and Missing projects with `Option`s — `Origin` routes them apart; cosmetic.
+- [reusability-inspector] `open_error` vs `git::canonical_folder` — different semantics, two lines.
+- [reusability-inspector] `TempDir` lives in `git::fixtures` — deliberate, keeps git spawns inside `git/`.
+- [all] `WorktreeWatchState::follow` has no caller — by design (first caller: window_view, a later task).
+
+## Architecture sync
+Applied (commit `docs(worktree-watching): sync architecture docs`): File watcher seam → settled (Check prints nothing; Themes and worktree_watch both go through it); its can't-start invariant; Git seam Files (`layout.rs`, `fixtures.rs`); tech-stack Testing exemplar; Theme tokens Files wording.
+
+### ⬜ Core bridge coupling rule vs `registry::refresh`
+- **Doc**: `docs/seams/core-bridge.md`, the `setup(app)` paragraph says a module reacts to another "through that module's event … never by calling its internals".
+- **Why it matters**: `worktree_watch` calls the Registry's `pub fn refresh(app, Refresh::Project(..))` directly, as the task's Placement planned. The rule doesn't say public functions are allowed.
+- **Suggested change**: "reacts to another module through its event (`SettingsChanged::listen_any`) or its `pub` functions (`registry::refresh`), never its internals" — or route the refresh through an event. Route to `/update-architecture`.
+
+## PR review
+PR #5. Seams: 1 finding (applied). Rules: clean. Security: 1 finding (applied).
+
+Applied ✅ (commit `refactor(worktree-watching): PR review fixes`):
+- [security] `git check-ignore` reads the index, which runs a repository's `core.fsmonitor` command; every watched file change could run code from a crafted `.git/config`. Every git run now passes `-c core.fsmonitor=false` (`git/run.rs`), with a regression test (`a_repositorys_fsmonitor_command_never_runs`: red without the flag, green with it).
+- [seams] `docs/seams/git.md` now lists `layout.common()` and `layout.contains(path)`, which `worktree_watch` uses.
+
+No new open findings; the open items above (Worker testability, ignore-cache locality, Core bridge coupling rule) stand.

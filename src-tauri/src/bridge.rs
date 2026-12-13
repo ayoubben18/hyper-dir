@@ -4,7 +4,7 @@
 use tauri::Wry;
 use tauri_specta::{Builder, ErrorHandlingMode, collect_commands, collect_events};
 
-use crate::{menu, registry, settings, themes};
+use crate::{menu, registry, settings, themes, worktree_watch};
 
 #[cfg(any(test, debug_assertions))]
 pub const BINDINGS_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../src/core/bindings.ts");
@@ -29,6 +29,7 @@ pub fn builder() -> Builder<Wry> {
             settings::SettingsChanged,
             themes::ThemesChanged,
             registry::RegistryChanged,
+            worktree_watch::WorktreeChanged,
             menu::SettingsRequested,
         ])
 }

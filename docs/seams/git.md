@@ -4,6 +4,8 @@
 - `git::Repository::discover(path) -> CoreResult<Repository>` resolves any folder inside a repository (a subfolder, a linked worktree) to its **Main worktree**.
 - `repo.main_worktree() -> &Path` (canonical), `repo.worktrees() -> CoreResult<Vec<Worktree>>`.
 - `Worktree { path, head: Head::Branch { name } | Head::Detached { sha }, locked, main }`. Entries git reports as prunable are left out.
+- `repo.layout() -> CoreResult<Layout>`: the git dirs, canonical; `layout.common()`, `layout.contains(path)` (under any of its git dirs), `layout.classify(path) -> Option<GitChange>` (`Head(worktree)`, `Worktree(worktree)`, `Refs`, `WorktreeList`, `Excludes`).
+- `repo.ignored(worktree, paths) -> CoreResult<Vec<PathBuf>>`: which relative paths git's ignore rules exclude (`check-ignore`; a tracked file, or a folder holding one, never is).
 - Later tasks add read queries on `Repository` (status, log); each returns typed data, never raw output.
 
 Invariants:
@@ -14,8 +16,10 @@ Invariants:
 - Calls block until git exits (20 s timeout); callers run them off the main thread and never inside `Store::update`.
 
 **Files:**
-- `src-tauri/src/git/` — process runner, porcelain parsers, `Repository`, `Worktree`
+- `src-tauri/src/git/` — process runner, porcelain parsers, `Repository`, `Worktree`, `Layout` (`layout.rs`)
+- `src-tauri/src/git/fixtures.rs` — `#[cfg(test)]` temp folders and repositories set up with git, shared by every core test that needs git
 **Callers never:** spawn `git` or parse git output outside `src-tauri/src/git/`; link a git library (ADR-0001: the `git` CLI).
+**Exceptions:** `src-tauri/resources/hd` (outside the app) runs `git rev-parse` as an advisory pre-check only, to print "not a git repository" in the terminal; the core's `discover` is the verdict (it still refuses bare repositories the script passes).
 **Check:** `grep -rnE 'Command::new\("git"\)|"--porcelain' src-tauri/src | grep -v '^src-tauri/src/git/'`
 **Status:** settled
 **Decision:** see ADR-0001

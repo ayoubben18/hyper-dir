@@ -1,7 +1,7 @@
 //! The one place that spawns `git`.
 
 use std::{
-    io::{self, Read},
+    io::{self, Read, Write},
     path::Path,
     process::{Command, Stdio},
     thread::{self, JoinHandle},
@@ -14,8 +14,21 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 
 /// Runs `git -C <folder> <args>` read-only and non-interactively, and returns its stdout.
 pub fn git(folder: &Path, args: &[&str]) -> CoreResult<Vec<u8>> {
+    run(folder, args, None)
+}
+
+/// Like `git`, for a query read from stdin: writes `input` there, and takes exit code 1
+/// (nothing matched, as `check-ignore` reports it) as an answer, not a failure.
+pub fn query(folder: &Path, args: &[&str], input: Vec<u8>) -> CoreResult<Vec<u8>> {
+    run(folder, args, Some(input))
+}
+
+fn run(folder: &Path, args: &[&str], input: Option<Vec<u8>>) -> CoreResult<Vec<u8>> {
+    let is_query = input.is_some();
     let mut child = Command::new("git")
         .arg("--no-pager")
+        // A repository's config must never run a command: fsmonitor would on every index read.
+        .args(["-c", "core.fsmonitor=false"])
         .arg("-C")
         .arg(folder)
         .args(args)
@@ -25,7 +38,11 @@ pub fn git(folder: &Path, args: &[&str]) -> CoreResult<Vec<u8>> {
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("LC_ALL", "C")
-        .stdin(Stdio::null())
+        .stdin(if is_query {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -37,6 +54,14 @@ pub fn git(folder: &Path, args: &[&str]) -> CoreResult<Vec<u8>> {
     // Drained on their own threads so a full pipe never blocks git while we wait on it.
     let stdout = drain(child.stdout.take().unwrap());
     let stderr = drain(child.stderr.take().unwrap());
+    if let Some(input) = input {
+        let mut stdin = child.stdin.take().unwrap();
+        // Written on its own thread so the timeout still holds if git stops reading; dropping
+        // `stdin` afterwards closes it, which ends the query.
+        thread::spawn(move || {
+            let _ = stdin.write_all(&input);
+        });
+    }
 
     let deadline = Instant::now() + TIMEOUT;
     let status = loop {
@@ -62,7 +87,7 @@ pub fn git(folder: &Path, args: &[&str]) -> CoreResult<Vec<u8>> {
     let stderr = String::from_utf8_lossy(&stderr.join().unwrap())
         .trim()
         .to_string();
-    if status.success() {
+    if status.success() || (is_query && status.code() == Some(1)) {
         return Ok(stdout);
     }
     // Without the Command Line Tools, macOS's /usr/bin/git shim runs but fails through xcrun.
