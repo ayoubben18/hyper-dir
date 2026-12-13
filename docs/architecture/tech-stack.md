@@ -6,7 +6,7 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 
 - **Shell:** Tauri 2.13.0 (`tauri`, `@tauri-apps/api`, `@tauri-apps/cli`); `tauri-build` 2. Rust edition 2024.
 - **Core ↔ UI types:** `tauri-specta` =2.0.0-rc.30, `specta` =2.0.0-rc.29, `specta-typescript` =0.0.16. Generates `src/core/bindings.ts`; see the Core bridge seam.
-- **Core:** `serde` 1, `serde_json` 1; `tauri-plugin-window-state` =2.5.1, `tauri-plugin-dialog` =2.9.0 (folder picker) and `tauri-plugin-opener` =2.7.3 (reveal in Finder, open web and mail links), all Rust only: no JS package, no capability permission.
+- **Core:** `serde` 1, `serde_json` 1; `tauri-plugin-window-state` =2.5.1, `tauri-plugin-dialog` =2.9.0 (folder picker) and `tauri-plugin-opener` =2.7.3 (reveal in Finder, open web and mail links, open a Worktree in the terminal app), all Rust only: no JS package, no capability permission.
 - **Watching:** `notify-debouncer-full` =0.8.0 (behind `src-tauri/src/watch/`; `notify` 9 through its re-export).
 - **Theme files:** `csscolorparser` =0.9.2 (colours), `fontdb` =0.24.0 (installed fonts).
 - **Worktree files:** `base64` =0.23.1 (image `data:` URLs, in `worktree_files`).

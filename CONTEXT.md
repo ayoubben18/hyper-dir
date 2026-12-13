@@ -33,7 +33,7 @@ An app window with its own **Window view**.
 _Avoid_: Workspace, session
 
 **Window view**:
-What one **Window** shows: which **Projects** and **Worktrees** are visible, its **Tabs**, its **Splits** and its search. Restored on relaunch.
+What one **Window** shows: which **Projects** and **Worktrees** are visible, its **Tabs**, its **Splits**, its **Git panel** and its search. Restored on relaunch.
 _Avoid_: Layout, state
 
 **Hidden project**:
@@ -64,9 +64,17 @@ _Avoid_: Watched ignore, pinned path
 The uncommitted differences of a **Worktree** (staged, not staged, untracked, conflicted), as git reports them.
 _Avoid_: Diff list, modifications
 
+**Changes overview**:
+Every **Worktree** with **Changes**, grouped by **Project** in **Registry** order, clean ones listed last.
+_Avoid_: Changes list, dashboard
+
 **Diff**:
 One file's **Changes** read line by line in a **Split**: everything since the last commit, only the staged part, or only the part not staged.
 _Avoid_: Patch, delta, compare
+
+**Git panel**:
+The panel showing one **Worktree**'s git status: the focused **Split**'s, or the one last picked in the tree, until focus moves to another **Tab**. Its open state and **Worktree** are kept in the **Window view**.
+_Avoid_: Git sidebar, status panel
 
 **Upstream**:
 The remote branch a **Worktree**'s branch tracks, as git last fetched it. Ahead and behind count commits against it; hyper-dir never fetches.
@@ -89,7 +97,7 @@ Whether the light or the dark **Theme** is shown, or macOS decides (System). The
 _Avoid_: Theme mode, colour mode
 
 **Settings**:
-The user's app-wide preferences (**Appearance**, the light and dark **Theme**, density, text size, the **Search hotkey**, launch at login), shared by every **Window** and kept across relaunches.
+The user's app-wide preferences (**Appearance**, the light and dark **Theme**, density, text size, the **Search hotkey**, the terminal app, launch at login), shared by every **Window** and kept across relaunches.
 _Avoid_: Preferences, config, prefs, Customize
 
 **Search hotkey**:
