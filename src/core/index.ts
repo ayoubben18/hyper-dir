@@ -12,3 +12,11 @@ export {
   type TextSize,
 } from "./settings";
 export { tauriCore } from "./tauri-core";
+export {
+  type Theme,
+  type ThemeColors,
+  type ThemeEntry,
+  type ThemeKind,
+  type Themes,
+  themes,
+} from "./themes";

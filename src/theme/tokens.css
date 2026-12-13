@@ -1,0 +1,40 @@
+/* Scales and derived values. Theme colours and fonts come from the Theme stylesheet (apply-theme.ts). */
+:root {
+  --ui-size: 13px;
+  --ui-size-s: 12px;
+  --ui-size-xs: 11.5px;
+  --ui-size-2xs: 10.5px;
+  --ui-size-3xs: 9.5px;
+
+  --row-h: 26px;
+  --code-lh: 1.62;
+  --code-size: 12.5px;
+  --prose-size: 14.5px;
+
+  --radius-s: 4px;
+  --radius-m: 7px;
+  --radius-l: 11px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --dur-fast: 120ms;
+  --dur: 180ms;
+
+  --shadow-raise: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+:root[data-density="compact"] {
+  --row-h: 22px;
+  --code-lh: 1.45;
+}
+:root[data-density="roomy"] {
+  --row-h: 30px;
+  --code-lh: 1.8;
+}
+
+:root[data-size="small"] {
+  --code-size: 11.5px;
+  --prose-size: 13.5px;
+}
+:root[data-size="large"] {
+  --code-size: 14px;
+  --prose-size: 16.5px;
+}

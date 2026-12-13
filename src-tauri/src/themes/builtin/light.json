@@ -1,0 +1,31 @@
+{
+  "name": "Light",
+  "kind": "light",
+  "colors": {
+    "bg": "#f6f6f4",
+    "surface": "#ffffff",
+    "surface2": "#efefec",
+    "surface3": "#e6e6e2",
+    "border": "#e0e0dc",
+    "borderStrong": "#cfcfca",
+    "text": "#1b1b19",
+    "text2": "#5d5d58",
+    "text3": "#6f6f69",
+    "accent": "#3a5bd9",
+    "accentSoft": "#e6ebfb",
+    "onAccent": "#ffffff",
+    "match": "#fbe7a1",
+    "ok": "#2f8a4c",
+    "warn": "#b7791f",
+    "danger": "#c2413a",
+    "p1": "#3a5bd9",
+    "p2": "#c2410c",
+    "p3": "#15803d",
+    "p4": "#9333ea",
+    "p5": "#0e7490"
+  },
+  "fonts": {
+    "ui": "Geist Sans",
+    "code": "Geist Mono"
+  }
+}

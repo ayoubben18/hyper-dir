@@ -1,0 +1,31 @@
+{
+  "name": "Dark",
+  "kind": "dark",
+  "colors": {
+    "bg": "#161615",
+    "surface": "#1d1d1c",
+    "surface2": "#232322",
+    "surface3": "#2d2d2b",
+    "border": "#31312f",
+    "borderStrong": "#3f3f3c",
+    "text": "#ecece8",
+    "text2": "#a5a5a0",
+    "text3": "#8f8f89",
+    "accent": "#7b96ff",
+    "accentSoft": "#252c47",
+    "onAccent": "#0e1120",
+    "match": "#5a4a12",
+    "ok": "#5cc27d",
+    "warn": "#e0a64a",
+    "danger": "#f07a72",
+    "p1": "#7b96ff",
+    "p2": "#fb923c",
+    "p3": "#4ade80",
+    "p4": "#c084fc",
+    "p5": "#22d3ee"
+  },
+  "fonts": {
+    "ui": "Geist Sans",
+    "code": "Geist Mono"
+  }
+}

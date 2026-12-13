@@ -8,11 +8,14 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	settingsGet: (options?: InvokeOptions) => typedError<Settings_Serialize, CoreError>(__TAURI_INVOKE("settings_get", undefined, options)),
 	settingsUpdate: (changes: SettingsChanges_Deserialize, options?: InvokeOptions) => typedError<Settings_Serialize, CoreError>(__TAURI_INVOKE("settings_update", { changes }, options)),
+	themesGet: (options?: InvokeOptions) => typedError<Themes, CoreError>(__TAURI_INVOKE("themes_get", undefined, options)),
 };
 
 /** Events */
 export const events = {
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
+	settingsRequested: makeEvent<SettingsRequested, SettingsRequested>("settings-requested"),
+	themesChanged: makeEvent<ThemesChanged, ThemesChanged>("themes-changed"),
 };
 
 /** Built-in Tauri events */
@@ -90,6 +93,8 @@ export type SettingsChanges_Deserialize = {
 	appearance?: Appearance | null,
 	density?: Density | null,
 	textSize?: TextSize | null,
+	lightTheme?: string | null,
+	darkTheme?: string | null,
 };
 
 /**  The fields to change; an absent field keeps its current value. */
@@ -97,12 +102,20 @@ export type SettingsChanges_Serialize = {
 	appearance?: Appearance | null,
 	density?: Density | null,
 	textSize?: TextSize | null,
+	lightTheme?: string | null,
+	darkTheme?: string | null,
 };
+
+/**  The user chose Settings… in the menu; the UI opens its Settings panel. */
+export type SettingsRequested = null;
 
 export type Settings_Deserialize = {
 	appearance?: Appearance,
 	density?: Density,
 	textSize?: TextSize,
+	/**  Theme ids; one that names no Theme of its kind shows the built-in. */
+	lightTheme?: string,
+	darkTheme?: string,
 	/**  Increments on every save; the UI drops any payload older than the one it holds. */
 	revision?: number,
 };
@@ -111,11 +124,75 @@ export type Settings_Serialize = {
 	appearance: Appearance,
 	density: Density,
 	textSize: TextSize,
+	/**  Theme ids; one that names no Theme of its kind shows the built-in. */
+	lightTheme: string,
+	darkTheme: string,
 	/**  Increments on every save; the UI drops any payload older than the one it holds. */
 	revision: number,
 };
 
 export type TextSize = "small" | "medium" | "large";
+
+/**  A fully resolved Theme: every key present. */
+export type Theme = {
+	/**  The file stem; `builtin/light` and `builtin/dark` for the built-ins. */
+	id: string,
+	name: string,
+	kind: ThemeKind,
+	colors: ThemeColors,
+	fonts: ThemeFonts,
+};
+
+export type ThemeColors = {
+	bg: string,
+	surface: string,
+	surface2: string,
+	surface3: string,
+	border: string,
+	borderStrong: string,
+	text: string,
+	text2: string,
+	text3: string,
+	accent: string,
+	accentSoft: string,
+	onAccent: string,
+	match: string,
+	ok: string,
+	warn: string,
+	danger: string,
+	/**  Project identity colours. */
+	p1: string,
+	p2: string,
+	p3: string,
+	p4: string,
+	p5: string,
+};
+
+/**  What the Settings pickers list. */
+export type ThemeEntry = {
+	id: string,
+	name: string,
+	kind: ThemeKind,
+};
+
+/**  Font family names. */
+export type ThemeFonts = {
+	ui: string,
+	code: string,
+};
+
+export type ThemeKind = "light" | "dark";
+
+export type Themes = {
+	/**  Follows the Settings revision, so it rises with every change of the chosen Themes. */
+	revision: number,
+	entries: ThemeEntry[],
+	light: Theme,
+	dark: Theme,
+};
+
+/**  Emitted to every Window after the chosen Themes change. */
+export type ThemesChanged = Themes;
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

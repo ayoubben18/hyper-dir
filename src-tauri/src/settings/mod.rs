@@ -17,6 +17,9 @@ pub struct Settings {
     pub appearance: Appearance,
     pub density: Density,
     pub text_size: TextSize,
+    /// Theme ids; one that names no Theme of its kind shows the built-in.
+    pub light_theme: String,
+    pub dark_theme: String,
     /// Increments on every save; the UI drops any payload older than the one it holds.
     pub revision: u32,
 }
@@ -27,6 +30,8 @@ impl Default for Settings {
             appearance: Appearance::System,
             density: Density::Normal,
             text_size: TextSize::Medium,
+            light_theme: "builtin/light".into(),
+            dark_theme: "builtin/dark".into(),
             revision: 0,
         }
     }
@@ -66,6 +71,10 @@ pub struct SettingsChanges {
     pub density: Option<Density>,
     #[specta(optional)]
     pub text_size: Option<TextSize>,
+    #[specta(optional)]
+    pub light_theme: Option<String>,
+    #[specta(optional)]
+    pub dark_theme: Option<String>,
 }
 
 impl Settings {
@@ -74,6 +83,12 @@ impl Settings {
             appearance: changes.appearance.unwrap_or(self.appearance),
             density: changes.density.unwrap_or(self.density),
             text_size: changes.text_size.unwrap_or(self.text_size),
+            light_theme: changes
+                .light_theme
+                .unwrap_or_else(|| self.light_theme.clone()),
+            dark_theme: changes
+                .dark_theme
+                .unwrap_or_else(|| self.dark_theme.clone()),
             revision: self.revision + 1,
         }
     }
@@ -89,6 +104,12 @@ pub struct SettingsState {
     current: Mutex<Settings>,
 }
 
+impl SettingsState {
+    pub fn current(&self) -> Settings {
+        self.current.lock().unwrap().clone()
+    }
+}
+
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let store = Store::new(app.path().app_config_dir()?.join("settings.json"));
     let current = store.load();
@@ -102,7 +123,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
 
 #[tauri::command]
 pub fn settings_get(state: State<'_, SettingsState>) -> CoreResult<Settings> {
-    Ok(state.current.lock().unwrap().clone())
+    Ok(state.current())
 }
 
 #[tauri::command]
