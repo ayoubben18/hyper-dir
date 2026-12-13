@@ -33,7 +33,7 @@ An app window with its own **Window view**.
 _Avoid_: Workspace, session
 
 **Window view**:
-What one **Window** shows: which **Projects** and **Worktrees** are visible, its **Tabs** and its **Splits**. Restored on relaunch.
+What one **Window** shows: which **Projects** and **Worktrees** are visible, its **Tabs**, its **Splits** and its search. Restored on relaunch.
 _Avoid_: Layout, state
 
 **Hidden project**:

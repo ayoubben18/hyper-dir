@@ -3,6 +3,7 @@
 **Interface:**
 - `worktree_files::confine(app, worktree, path) -> CoreResult<Confined>`: `worktree` must be a **Worktree** of a registered **Project**; `path` is relative to it. The result is the canonical absolute path, symlinks resolved.
 - Reads take a `Confined`, never a raw path: `list(&Confined) -> Folder` (entries with `kind` and `ignored`, `.git` left out), `read(&Confined) -> FileContent`, `exists(&[Confined])`.
+- Scanning: `listed(app, worktree) -> CoreResult<Vec<Confined>>` confines git's file list (escaping symlinks and `.git/` dropped); `open(&Confined) -> Opened` is a reader, `tooLarge` over 10 MB, `missing` when gone.
 - `FileContent` is `text { text, lossy, plain }` · `image { mime, base64 }` · `binary { size }` · `tooLarge { size }` · `missing`. A gone file is a value, not an error.
 
 Invariants:

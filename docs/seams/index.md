@@ -7,3 +7,4 @@
 - [Worktree files](worktree-files.md) — the core reads a Worktree's files only through `worktree_files`, which confines every path to a registered Worktree · introducing
 - [Highlighter](highlighter.md) — code is coloured only through `src/reader/highlight/` (Shiki in a Web Worker), by syntax roles the Theme derives · introducing
 - [Window view](window-view.md) — Windows are opened, restored and closed only through `window_view`, one stored view per Window · introducing
+- [Search](search.md) — files are matched only in `search`, through Worktree files; results reach a Window as one patched resource · introducing

@@ -30,7 +30,7 @@ hyper-dir is the app kept open all day on the user's Mac: every part of the Rail
       plan: ✅ planned      status: pending
 - [ ] **cross-project-search** — live scan of file names and contents across the Window's visible Projects (ripgrep's libraries, streamed results), Search scope to one Project or one Worktree, identical files across Worktrees grouped, open a result at its line
       depends-on: [window-views]
-      plan: ⬜ unplanned      status: pending
+      plan: ✅ planned        status: pending
 - [x] **custom-themes** — user Theme files (colours and fonts; look only, no branding), hot-reloaded, picked in Settings
       depends-on: [app-foundation]
       plan: ✅ planned      status: done
