@@ -368,6 +368,38 @@ mod tests {
     }
 
     #[test]
+    fn status_never_runs_a_filter_driver_from_the_repository_config() {
+        let temp = TempDir::new();
+        let app = temp.0.join("app");
+        let ran = temp.0.join("filter ran");
+        fs::create_dir_all(&app).unwrap();
+        git(&app, &["init", "-q", "-b", "main"]);
+        fs::write(app.join("f.txt"), "a\n").unwrap();
+        git(&app, &["add", "."]);
+        git(&app, &["commit", "-q", "-m", "first"]);
+        fs::write(app.join("f.txt"), "a\nb\n").unwrap();
+        git(&app, &["add", "f.txt"]);
+        let clean = format!("touch '{}'; cat", ran.display());
+        git(&app, &["config", "filter.x.clean", &clean]);
+        git(&app, &["config", "filter.x.required", "true"]);
+        fs::write(app.join(".gitattributes"), "* filter=x\n").unwrap();
+        fs::write(app.join("f.txt"), "a\nb\nc\n").unwrap();
+
+        let status = Repository::discover(&app).unwrap().status(&app).unwrap();
+        assert!(!ran.exists(), "the repository's clean filter ran");
+        let changed = (status.changes.iter())
+            .find(|change| change.path == Path::new("f.txt"))
+            .unwrap();
+        assert_eq!(
+            changed.lines,
+            Some(status::Lines {
+                added: 2,
+                removed: 0
+            })
+        );
+    }
+
+    #[test]
     fn a_branch_with_no_commits_has_a_status_and_no_log() {
         let temp = TempDir::new();
         let app = temp.0.join("app");

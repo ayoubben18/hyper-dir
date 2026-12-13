@@ -14,21 +14,57 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 
 /// Runs `git -C <folder> <args>` read-only and non-interactively, and returns its stdout.
 pub fn git(folder: &Path, args: &[&str]) -> CoreResult<Vec<u8>> {
-    run(folder, args, None)
+    run(folder, &repository_filters_off(folder)?, args, None)
 }
 
 /// Like `git`, for a query read from stdin: writes `input` there, and takes exit code 1
 /// (nothing matched, as `check-ignore` reports it) as an answer, not a failure.
 pub fn query(folder: &Path, args: &[&str], input: Vec<u8>) -> CoreResult<Vec<u8>> {
-    run(folder, args, Some(input))
+    run(folder, &repository_filters_off(folder)?, args, Some(input))
 }
 
-fn run(folder: &Path, args: &[&str], input: Option<Vec<u8>>) -> CoreResult<Vec<u8>> {
+/// `-c` overrides that switch off every filter driver the repository's own config (local or
+/// worktree scope, includes too) defines: `status` and `diff` run a file's clean filter when
+/// they re-read it, so a driver from a folder's `.git/config` would run a command. Drivers
+/// from the user's global or system config stay on (Git LFS installs one there).
+fn repository_filters_off(folder: &Path) -> CoreResult<Vec<String>> {
+    let listed = run(
+        folder,
+        &[],
+        &[
+            "config",
+            "--show-scope",
+            "--name-only",
+            "--get-regexp",
+            r"^filter\.",
+        ],
+        Some(Vec::new()),
+    )?;
+    Ok(String::from_utf8_lossy(&listed)
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .filter(|(scope, _)| matches!(*scope, "local" | "worktree"))
+        .filter_map(|(_, key)| match key.rsplit_once('.')?.1 {
+            "clean" | "smudge" | "process" => Some(format!("{key}=")),
+            "required" => Some(format!("{key}=false")),
+            _ => None,
+        })
+        .flat_map(|setting| ["-c".to_string(), setting])
+        .collect())
+}
+
+fn run(
+    folder: &Path,
+    config: &[String],
+    args: &[&str],
+    input: Option<Vec<u8>>,
+) -> CoreResult<Vec<u8>> {
     let is_query = input.is_some();
     let mut child = Command::new("git")
         .arg("--no-pager")
         // A repository's config must never run a command: fsmonitor would on every index read.
         .args(["-c", "core.fsmonitor=false"])
+        .args(config)
         .arg("-C")
         .arg(folder)
         .args(args)
