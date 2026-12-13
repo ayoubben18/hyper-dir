@@ -30,10 +30,6 @@ pub enum Depth {
 
 /// What changed under one watched path during one debounce window.
 #[derive(Debug, Clone)]
-#[expect(
-    dead_code,
-    reason = "Themes reloads on any batch; worktree_watch is the first reader"
-)]
 pub struct Batch {
     /// Absolute and deduplicated; empty only when `rescan` is set.
     pub paths: Vec<PathBuf>,

@@ -2,15 +2,19 @@
 //! output. Every run is read-only (`GIT_OPTIONAL_LOCKS=0`), non-interactive and timed out.
 //! Calls block on the process, so run them off the main thread.
 
+mod layout;
 mod run;
 mod worktree;
 
 use std::{
+    ffi::OsStr,
     fs, io,
+    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
 
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
+pub use layout::{GitChange, Layout};
 pub use worktree::Worktree;
 
 /// A non-bare repository, held by its Main worktree.
@@ -49,6 +53,51 @@ impl Repository {
     pub fn worktrees(&self) -> CoreResult<Vec<Worktree>> {
         list(&self.main_worktree)
     }
+
+    /// Where git keeps the repository's state, to tell what a change under a git dir means.
+    /// Runs git once per Worktree; a linked Worktree git can't answer for is left out.
+    pub fn layout(&self) -> CoreResult<Layout> {
+        let mut layout = Layout {
+            common: git_dir(&self.main_worktree, "--git-common-dir")?,
+            main_worktree: self.main_worktree.clone(),
+            linked: Vec::new(),
+        };
+        for worktree in self.worktrees()? {
+            if worktree.main {
+                layout.main_worktree = worktree.path;
+            } else if let Ok(path) = git_dir(&worktree.path, "--git-dir") {
+                layout.linked.push(layout::LinkedGitDir {
+                    worktree: worktree.path,
+                    path,
+                });
+            }
+        }
+        Ok(layout)
+    }
+
+    /// Which of `paths` (relative to `worktree`, one of this repository's Worktrees) git's
+    /// ignore rules exclude: nested `.gitignore`s, `info/exclude`, `core.excludesFile`.
+    /// Everything under an ignored folder is ignored too. A tracked file is never ignored,
+    /// nor is a folder holding one.
+    pub fn ignored(&self, worktree: &Path, paths: &[PathBuf]) -> CoreResult<Vec<PathBuf>> {
+        let mut input = Vec::new();
+        for path in paths {
+            input.extend_from_slice(path.as_os_str().as_bytes());
+            input.push(0);
+        }
+        let output = run::query(worktree, &["check-ignore", "--stdin", "-z"], input)?;
+        Ok(output
+            .split(|byte| *byte == 0)
+            .filter(|path| !path.is_empty())
+            .map(|path| PathBuf::from(OsStr::from_bytes(path)))
+            .collect())
+    }
+}
+
+/// `git rev-parse <which>` in `folder`, as a canonical path.
+fn git_dir(folder: &Path, which: &str) -> CoreResult<PathBuf> {
+    let output = run::git(folder, &["rev-parse", "--path-format=absolute", which])?;
+    canonical_folder(Path::new(String::from_utf8_lossy(&output).trim()))
 }
 
 fn list(folder: &Path) -> CoreResult<Vec<Worktree>> {
@@ -155,6 +204,59 @@ mod tests {
         let worktrees = Repository::discover(&linked).unwrap().worktrees().unwrap();
         let listed: Vec<_> = worktrees.iter().map(|w| (w.path.clone(), w.main)).collect();
         assert_eq!(listed, [(app.clone(), true), (linked, false)]);
+    }
+
+    #[test]
+    fn ignored_paths_follow_gits_rules_and_a_tracked_file_or_its_folder_is_never_ignored() {
+        let temp = TempDir::new();
+        let app = temp.0.join("app");
+        fs::create_dir_all(app.join("dist/sub")).unwrap();
+        git(&app, &["init", "-q", "-b", "main"]);
+        fs::write(app.join(".gitignore"), "dist/\n").unwrap();
+        fs::write(app.join("dist/keep.js"), "").unwrap();
+        git(&app, &["add", "-f", "dist/keep.js"]);
+
+        let repository = Repository::discover(&app).unwrap();
+        let paths: Vec<PathBuf> = ["dist", "dist/keep.js", "dist/sub", "dist/sub/a.js", "src/a"]
+            .into_iter()
+            .map(PathBuf::from)
+            .collect();
+        let ignored = repository.ignored(&app, &paths).unwrap();
+        assert_eq!(ignored, [PathBuf::from("dist/sub"), "dist/sub/a.js".into()]);
+        assert!(repository.ignored(&app, &paths[4..]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_layout_tells_a_linked_worktrees_head_from_shared_refs() {
+        let temp = TempDir::new();
+        let app = temp.0.join("app");
+        fs::create_dir_all(&app).unwrap();
+        git(&app, &["init", "-q", "-b", "main"]);
+        git(&app, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        let linked = temp.0.join("app-feat");
+        git(
+            &app,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "feat",
+                linked.to_str().unwrap(),
+            ],
+        );
+
+        let layout = Repository::discover(&app).unwrap().layout().unwrap();
+        assert_eq!(layout.common(), app.join(".git"));
+        assert_eq!(
+            layout.classify(&app.join(".git/worktrees/app-feat/HEAD")),
+            Some(GitChange::Head(linked))
+        );
+        assert_eq!(
+            layout.classify(&app.join(".git/HEAD")),
+            Some(GitChange::Head(app.clone()))
+        );
+        assert!(!layout.contains(&app.join("src")));
     }
 
     #[test]

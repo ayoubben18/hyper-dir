@@ -50,7 +50,7 @@ Checked 2026-12-13.
   - `watch::setup` in `lib.rs` before `settings::setup`
   - Themes holds a `Watch` on its folder (`Depth::Folder`); its own debouncer and `notify` imports deleted
   - seam Check prints nothing
-- [ ] Mission 2: Worktree watching end to end — verify: build
+- [x] Mission 2: Worktree watching end to end — verify: build
   - Git seam: `Repository::layout()` + `Layout::classify(path)`; `Repository::ignored(worktree, paths)`
   - Registry: `refresh` for all Projects or one; module doc updated (refreshed on worktree-list and folder changes)
   - `src-tauri/src/worktree_watch/`: follows `RegistryChanged` to keep one `Watch` per Worktree, one on each Project's git common dir when it is outside the Main worktree, and a parent-folder watch per Missing project; attributes paths to the deepest Worktree; drops ignored paths (cache + `ignored`) unless followed; classifies git-dir paths; refreshes a Project on worktree-list or folder changes; emits `WorktreeChanged` (rescan over ~1000 paths or on `Batch.rescan`)
@@ -65,6 +65,15 @@ Checked 2026-12-13.
 - Files: `src-tauri/src/watch/mod.rs` (new), `src-tauri/src/themes/mod.rs`, `src-tauri/src/lib.rs` (`watch::setup` before `settings::setup`).
 - Shortcut: `Batch` carries `#[expect(dead_code)]` until worktree_watch reads its fields (Mission 2 removes it; the expect fails once they are read).
 - Verify: `cargo fmt --check` clean; `cargo clippy --all-targets -- -D warnings` clean; `cargo test` 26 passed (incl. `committed_bindings_are_current`); seam Check grep prints nothing.
+### Mission 2: Worktree watching end to end
+- Git seam: `Repository::layout() -> Layout` (`rev-parse --path-format=absolute --git-common-dir`, `--git-dir` per linked Worktree, canonical) with `Layout::common()`, `contains(path)`, `classify(path) -> Option<GitChange>` (`Head(worktree)`, `Worktree(worktree)`, `Refs`, `WorktreeList`, `Excludes`); `Repository::ignored(worktree, paths)` over `check-ignore --stdin -z` (no `--no-index`). `run.rs` gained `query(folder, args, input)`: stdin fed on its own thread, exit 1 is an empty answer.
+- Registry: `pub fn refresh(app, Refresh::All | Refresh::Project(&Path))`, `RegistryState::current()`, `Project` exported; module doc says when it refreshes.
+- `src-tauri/src/worktree_watch/mod.rs`: `setup(app)` (after `registry::setup`), `WorktreeChanged`, `WorktreeWatchState::follow(window, worktree, paths)`. A worker thread takes `RegistryChanged` payloads and batches over one channel, so git never runs on the watcher thread. Re-arms a Project only when its `missing` flag or Worktree paths change (keeping live Worktree watches). Paths go to the deepest watched Worktree root across all Projects; git-dir paths are classified; `.git` paths otherwise dropped. A vanished root, a HEAD, a worktree-list change or a rescan refreshes the Project; a Missing project's parent folder returning does too. `follow` registers a `WindowEvent::Destroyed` handler on a Window's first call.
+- Ignored-folder cache: each query also asks about the files' folders; a folder git reports ignored holds no tracked file (git never reports such a folder), so it is cached. Cleared on a `.gitignore` change in the Worktree, on `info/exclude`, and when that Worktree's index or HEAD moves (tracking can change).
+- Decisions: a HEAD change also refreshes the Project, so the Registry's branch stays current; `rescan` implies `git: true` only when the OS dropped events; the ~1000 cap counts files left after the ignore filter (a build writing thousands of ignored files stays quiet, and caches its folder); if `check-ignore` fails (e.g. a path in a submodule) every file is sent.
+- Shortcuts: `follow` carries `#[expect(dead_code)]` until file-reader's `window_view` calls it; a Missing project whose parent folder is also gone has no watch (Refresh still works); `Batch`'s `#[expect(dead_code)]` is removed.
+- Files: `src-tauri/src/git/{mod.rs,run.rs,layout.rs}`, `src-tauri/src/registry/mod.rs`, `src-tauri/src/worktree_watch/mod.rs` (new), `src-tauri/src/watch/mod.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/bridge.rs`, `src/core/bindings.ts`, `docs/architecture/tech-stack.md`, `docs/seams/git.md`.
+- Verify: `pnpm bindings` regenerated; `cargo fmt --check` clean; `cargo clippy --all-targets -- -D warnings` clean; `cargo test` 30 passed (new: `classify` units, `layout` and `ignored` on real git, incl. a tracked file under an ignored folder); `pnpm typecheck && pnpm lint && pnpm test` green (14); both seam Check greps print nothing; `check-docs` 0 failing. Not run: the GUI app.
 
 ## Protected
 _Filled in by the protect step after the last mission._
