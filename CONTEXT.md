@@ -40,6 +40,10 @@ _Avoid_: Layout, state
 A **Project** hidden in one **Window view**: out of that window's tree, tabs and search, still in the **Registry**.
 _Avoid_: Closed project, removed project
 
+**Hidden worktree**:
+A **Worktree** hidden in one **Window view** while its **Project** stays shown: out of that window's tree, tabs and search.
+_Avoid_: Closed worktree
+
 **Split**:
 One of up to three side-by-side reading panes in a **Window**. Each shows one **Tab**'s file or its **Diff**, or nothing.
 _Avoid_: Pane, column, editor group
@@ -92,6 +96,7 @@ _Avoid_: Preferences, config, prefs, Customize
 
 - The **Registry** holds many **Projects**; a **Project** has one **Main worktree** and zero or more linked **Worktrees**.
 - Each **Window** has exactly one **Window view**; hiding a **Project** changes only that view.
+- A **Project** or **Worktree** that appears after a **Window** opened shows in it, unless that **Window** was opened for a chosen set of **Projects**, one **Worktree** or one file; there it starts hidden.
 - A **Window view** holds many **Tabs**, at most one **Preview tab**, and one to three **Splits**; a **Tab** shows in at most one **Split**.
 - A **Search scope** never includes a **Hidden project** of the searching **Window**.
 

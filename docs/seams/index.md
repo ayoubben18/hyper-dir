@@ -6,3 +6,4 @@
 - [File watcher](file-watcher.md) — the core watches files only through one managed `watch::Watcher`; a `Watch` handle stops on drop · introducing
 - [Worktree files](worktree-files.md) — the core reads a Worktree's files only through `worktree_files`, which confines every path to a registered Worktree · introducing
 - [Highlighter](highlighter.md) — code is coloured only through `src/reader/highlight/` (Shiki in a Web Worker), by syntax roles the Theme derives · introducing
+- [Window view](window-view.md) — Windows are opened, restored and closed only through `window_view`, one stored view per Window · introducing
