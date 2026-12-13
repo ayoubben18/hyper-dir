@@ -104,16 +104,8 @@ fn canonical(path: &Path) -> io::Result<PathBuf> {
 /// A Registry holding `worktree` as the Main worktree of its own Project.
 #[cfg(test)]
 pub(super) fn registry_of(worktree: &Path) -> Registry {
-    let main = serde_json::from_value(serde_json::json!({
-        "path": worktree,
-        "head": { "kind": "branch", "name": "main" },
-        "locked": false,
-        "main": true,
-    }))
-    .unwrap();
-    let mut registry = Registry::default();
-    registry.add(worktree.to_owned(), vec![main]).unwrap();
-    registry
+    let path = worktree.to_str().unwrap();
+    Registry::of(&[(path, &[path])])
 }
 
 /// `path` confined to `worktree`, registered as above: what the reads are handed.

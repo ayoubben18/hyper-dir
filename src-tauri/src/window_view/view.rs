@@ -543,25 +543,16 @@ mod tests {
     /// A Registry of `/code/app` (with a linked `/code/app-feat` when `linked`) and
     /// `/code/api`.
     fn registry(linked: bool, api: bool) -> Registry {
-        let worktree = |path: &str| -> crate::git::Worktree {
-            serde_json::from_value(serde_json::json!({
-                "path": path,
-                "head": { "kind": "branch", "name": "main" },
-                "locked": false,
-                "main": !path.ends_with("-feat"),
-            }))
-            .unwrap()
+        let app: &[&str] = if linked {
+            &[PROJECT, "/code/app-feat"]
+        } else {
+            &[PROJECT]
         };
-        let mut registry = Registry::default();
-        let mut app = vec![worktree(PROJECT)];
-        if linked {
-            app.push(worktree("/code/app-feat"));
-        }
-        registry.add(PROJECT.into(), app).unwrap();
+        let mut projects = vec![(PROJECT, app)];
         if api {
-            (registry.add("/code/api".into(), vec![worktree("/code/api")])).unwrap();
+            projects.push(("/code/api", &["/code/api"]));
         }
-        registry
+        Registry::of(&projects)
     }
 
     #[test]

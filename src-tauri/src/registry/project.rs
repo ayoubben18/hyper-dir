@@ -50,6 +50,28 @@ impl Persisted for Registry {
 }
 
 impl Registry {
+    /// A Registry of `(project, worktrees)`, each Worktree on branch `main`, the first the
+    /// Main worktree.
+    #[cfg(test)]
+    pub fn of(projects: &[(&str, &[&str])]) -> Registry {
+        let mut registry = Registry::default();
+        for (path, worktrees) in projects {
+            let worktrees = (worktrees.iter().enumerate())
+                .map(|(i, worktree)| {
+                    serde_json::from_value(serde_json::json!({
+                        "path": worktree,
+                        "head": { "kind": "branch", "name": "main" },
+                        "locked": false,
+                        "main": i == 0,
+                    }))
+                    .unwrap()
+                })
+                .collect();
+            registry.add(path.into(), worktrees).unwrap();
+        }
+        registry
+    }
+
     pub fn find(&self, path: &Path) -> Option<&Project> {
         self.projects.iter().find(|project| project.path == path)
     }

@@ -198,33 +198,14 @@ mod tests {
     const API: &str = "/code/api-server";
 
     /// `projects`: each Project path with its Worktree paths, the first one its Main.
-    fn registry(projects: &[(&str, &[&str])]) -> Registry {
-        let mut registry = Registry::default();
-        for (path, worktrees) in projects {
-            let worktrees = (worktrees.iter().enumerate())
-                .map(|(i, worktree)| {
-                    serde_json::from_value(serde_json::json!({
-                        "path": worktree,
-                        "head": { "kind": "branch", "name": "main" },
-                        "locked": false,
-                        "main": i == 0,
-                    }))
-                    .unwrap()
-                })
-                .collect();
-            registry.add(path.into(), worktrees).unwrap();
-        }
-        registry
-    }
-
     /// web (Main and web-feat) and api-server.
     fn before() -> Registry {
-        registry(&[(WEB, &[WEB, WEB_FEAT]), (API, &[API])])
+        Registry::of(&[(WEB, &[WEB, WEB_FEAT]), (API, &[API])])
     }
 
     /// `before`, then a Worktree web-fix detected and a Project docs registered.
     fn after() -> Registry {
-        registry(&[
+        Registry::of(&[
             (WEB, &[WEB, WEB_FEAT, "/code/web-fix"]),
             (API, &[API]),
             ("/code/docs", &["/code/docs"]),

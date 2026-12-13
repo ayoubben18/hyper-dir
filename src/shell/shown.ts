@@ -20,8 +20,6 @@ export type Shown = {
   hiddenProjects: Project[];
   /** By shown Project path: its hidden Worktrees. */
   hiddenWorktrees: Map<string, Worktree[]>;
-  /** Every shown Worktree's path. */
-  worktrees: Set<string>;
 };
 
 export function shownIn(registry: Registry, view: WindowView): Shown {
@@ -39,8 +37,7 @@ export function shownIn(registry: Registry, view: WindowView): Shown {
     const hidden = project.worktrees.filter((w) => !shown.has(w.path));
     if (hidden.length > 0) hiddenWorktrees.set(project.path, hidden);
   }
-  const worktrees = new Set(view.shown.flatMap((project) => project.worktrees));
-  return { registry, view, projects, hiddenProjects, hiddenWorktrees, worktrees };
+  return { registry, view, projects, hiddenProjects, hiddenWorktrees };
 }
 
 /** The Registry and this Window's view, read together as what the Window shows. */
