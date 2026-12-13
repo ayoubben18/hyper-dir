@@ -1,6 +1,6 @@
 # Task: Git status
 
-**Status**: Validated
+**Status**: In dev
 **Type**: Full-stack
 **Created**: 2026-12-13
 **Roadmap**: mac-daily-driver (depends on project-registry, worktree-watching, file-reader)
@@ -63,7 +63,7 @@ Checked 2026-12-13.
 Design supplied: `docs/prototypes/rail-git.html` (prototype step skipped). Copy its markup and styles, not its code: Changes overview (`changesHTML`, `.cg`, `.cw`, `.cnt`, `.side-sum`, `.watch`), Git panel (`renderGit`, `.gitp`, `.gh`, `.up`, `.gsec`, `.cm`, `.ow`, `.clean-note`), shared (`.gs` letters, `.ab`, `.pill`, `.bdg`, `.dd`). Not in the prototype: the Operation badge uses `.bdg` with `--warn`; a "Conflicts" section first with U letters; "and N more" as a `.hint` under the list; deleted rows dimmed with a title.
 
 ## Missions
-- [ ] Mission 1: Git seam — status, operation in progress and recent commits — verify: build
+- [x] Mission 1: Git seam — status, operation in progress and recent commits — verify: build
   - `Repository::status(worktree)`: `status --porcelain=v2 -z --branch -uall` + two `diff --numstat -z` → `WorktreeStatus { head, upstream, ahead, behind, changes, total }`; each `Change { path, from, staged, unstaged, untracked, conflict }` with letter and counts per side; cap 5 000
   - `Repository::operation(worktree)` → Merging / Rebasing { step, total } / CherryPicking / Reverting
   - `Repository::log(worktree, n)` → `Commit { sha, subject, time, pushed }`
@@ -77,7 +77,14 @@ Design supplied: `docs/prototypes/rail-git.html` (prototype step skipped). Copy 
   - docs: tech-stack (commands, event, Settings field)
 
 ## Mission Summaries
-_Filled in as each mission completes._
+### Mission 1: Git seam — status, operation in progress and recent commits
+- **Files**: `src-tauri/src/git/{mod.rs,status.rs,operation.rs,log.rs,layout.rs}`, `docs/seams/git.md`, `docs/seams/worktree-files.md`
+- **Built**: three read queries on `Repository`, all through `git/run.rs`. `status` runs `status --porcelain=v2 -z --branch -uall`, then (only when something is staged or not staged) `diff --numstat -z --no-ext-diff --no-textconv` with `--cached` and without, and `diff HEAD` only when a file is on both sides and HEAD has a commit. `operation` reads `rebase-merge/msgnum,end`, `rebase-apply/next,last` (not `git am`), `MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD` in the Worktree's own git dir (`rev-parse --git-dir`). `log` finds the checked-out branch's live Upstream (`for-each-ref` `%(HEAD)`/`%(upstream)`/`%(upstream:track)`), lists `rev-list --ignore-missing HEAD --not <upstream>` as unpushed, then `log --max-count=n -z --no-show-signature --ignore-missing HEAD`. `REVERT_HEAD` added to `layout.rs` `WORKTREE_STATE` so a revert reaches the watcher.
+- **Verified**: `build` — `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, `cargo test` (51 pass; `git::` 17), `check-docs.js` pass; seam checks (no `git` spawn outside `git/`, fs reads only in allowed modules) clean.
+- **Tests changed**: parser tests in `status.rs`, `log.rs`; three repository tests in `git/mod.rs` (counts per side and against HEAD, unborn branch, linked Worktree Upstream/unpushed/its own Operation).
+- **Integrates with**: re-exported `git::{WorktreeStatus, Operation, Commit}` (all `Serialize + Deserialize + specta::Type`). `repo.status(worktree: &Path) -> CoreResult<WorktreeStatus>`; `WorktreeStatus { head: Head, upstream: Option<Upstream { name: String, ahead: u32, behind: u32 }>, changes: Vec<Change>, total: u32 }`; `Change { path: PathBuf, from: Option<PathBuf>, letter: Letter, lines: Option<Lines>, staged: Option<Side>, unstaged: Option<Side> }`; `Side { letter, lines: Option<Lines> }`; `Lines { added: u32, removed: u32 }`; `Letter` serializes as `"M" | "A" | "D" | "R" | "?" | "U"`. Untracked = `letter == Untracked` (both sides `None`, `lines: None`: Mission 2 fills `lines` from `line_count`); conflict = `letter == Conflicted`; Staged/Not staged lists = `staged`/`unstaged` is `Some`. `repo.operation(worktree: &Path) -> CoreResult<Option<Operation>>`, `Operation` tagged by `kind`: `merging | rebasing { step: u32, total: u32 } | cherryPicking | reverting`. `repo.log(worktree: &Path, count: usize) -> CoreResult<Vec<Commit>>`, `Commit { sha: String (short), subject: String, time: f64 (Unix seconds), unpushed: bool }`. `status::MAX_CHANGES` (5 000) is crate-private in `git/`; re-export it if the UI needs it.
+- **Shortcuts**: `#[cfg_attr(not(test), expect(dead_code, reason = "git_status calls it in mission 2"))]` on `status`, `operation`, `log` in `git/mod.rs`: Mission 2 removes them once `git_status` calls them.
+- **Gotchas**: Shape differs from the plan's `{ head, upstream, ahead, behind }` and `{ untracked, conflict, pushed }`: ahead/behind live inside `Upstream`, untracked/conflict are `letter` values, and `pushed` became `unpushed` (false without an Upstream). A file deleted in the index but present on disk is two Changes with the same `path` (staged `D`, untracked `?`): key UI rows by more than `path`. Upstream is `None` when its remote branch is gone (no `# branch.ab`), and `log` marks nothing then. Before a first commit, a file on both sides has `lines: None`. `operation` uses `rev-parse --git-dir` (one run) rather than `layout()` (one run per Worktree).
 
 ## Protected
 _Filled in by the protect step after the last mission._

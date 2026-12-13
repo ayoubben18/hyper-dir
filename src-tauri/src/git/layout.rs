@@ -36,11 +36,12 @@ pub enum GitChange {
 }
 
 /// A Worktree's own state, kept in its own git dir.
-const WORKTREE_STATE: [&str; 6] = [
+const WORKTREE_STATE: [&str; 7] = [
     "index",
     "MERGE_HEAD",
     "REBASE_HEAD",
     "CHERRY_PICK_HEAD",
+    "REVERT_HEAD",
     "rebase-merge",
     "rebase-apply",
 ];
