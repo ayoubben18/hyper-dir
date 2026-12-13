@@ -1,0 +1,36 @@
+# Post-Implementation Review: Project registry
+**Reviewed**: 2026-12-13   **Scope**: missions 1–3 + protect / commits `c4ef5ca..b881b62`
+
+## Applied — safe fixes ✅ (commit c086d89)
+- [slop-defender, reusability-inspector] the add card's errors used a new `.err` class beside the app's `.error`; now `.error` (rule `.addc .error` keeps the colour over `.addc p`) — src/shell/add-project.tsx, src/shell/projects.css
+
+## Open — need your judgment ⬜
+### [cleaner-architecture] the Git seam discards what `discover` learned, so the Registry runs git twice
+- **Files**: src-tauri/src/git/mod.rs:26-51, src-tauri/src/registry/folder.rs:51-79
+- **Why it matters**: `Repository::discover` runs `git worktree list`, keeps only the Main worktree, then callers call `worktrees()`, which runs it again. Every inspect, add and per-Project refresh spawns git twice. Telling a linked worktree from a subfolder (canonicalize + compare with `main_worktree()`) is git knowledge living in `registry/folder.rs`, outside the seam.
+- **Suggested change**: let `Repository::discover` keep the parsed Worktrees and report how it resolved (Main / linked worktree / subfolder); `folder::discover` then only maps it into a `Candidate`. A seam interface change: update `docs/seams/git.md`.
+
+### [cleaner-architecture] sidebar navigation is three separately updated states in `Shell`
+- **Files**: src/shell/shell.tsx:14-20,43-62, src/shell/panels.tsx:6-30
+- **Why it matters**: `mode`, `adding` and `reveal` are one fact (what the sidebar shows and where it points), passed through `Sidebar` and reset by hand in `onMode` / `showAdding`. The next cross-panel jump (file-reader pointing at the tree) adds another prop and another reset to remember.
+- **Suggested change**: one navigation value, e.g. `{ mode: "projects", adding?, reveal? } | { mode: "files" } | …`, set by intent functions (`openProjects({ adding })`, `revealProject(path)`).
+
+### [reusability-inspector] "already registered" wording lives in Rust and TS
+- **Files**: src/shell/add-project.tsx:22, src-tauri/src/registry/project.rs (~75)
+- **Why it matters**: inspect shows the TS copy, add shows the Rust copy; they already differ by a full stop, and a wording change must be made twice.
+- **Suggested change**: have `registry_inspect` fail with the same `alreadyRegistered` `CoreError` through one `Registry` helper; drop `Candidate.alreadyRegistered`. Changes the `Candidate` interface and bindings.
+
+### [reusability-inspector] `.confirm div` repeats `.row`
+- **Files**: src/shell/projects.css:176-180 (vs :109-113)
+- **Why it matters**: two rules for one button-row look; a spacing change misses one.
+- **Suggested change**: give the confirm's button group `className="row"` and delete `.confirm div`. Styling, not test-covered, so left open.
+
+## Clean lenses
+- slop-defender: no further findings (comments, wrappers, `Persisted`, tests checked).
+
+## Checked, dropped
+- [all] `registry::refresh` applies the result twice — deliberate: the second apply merges onto what `Store` holds at save time, so concurrent adds and removes survive.
+- [cleaner-architecture, reusability-inspector] save-then-emit in Registry mirrors `settings_update`; folding the emit into `Store` would tie it to Tauri.
+- [slop-defender] `registry_get` returning `CoreResult` though it cannot fail — matches `settings_get` / `themes_get`.
+- [reusability-inspector] temp-folder helpers in three test modules — test-only, not worth a shared module yet.
+- [slop-defender] `folderMissing` as the kind for a relative typed path — debatable naming, not slop.
