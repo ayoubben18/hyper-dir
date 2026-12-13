@@ -33,6 +33,8 @@ pub enum CoreErrorKind {
     OutsideWorktree,
     /// The Worktree is not one of a registered Project's.
     NotRegistered,
+    /// A link to open outside the app is not http, https or mailto.
+    UnsupportedLink,
 }
 
 pub type CoreResult<T> = Result<T, CoreError>;

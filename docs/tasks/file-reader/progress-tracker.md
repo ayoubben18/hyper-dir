@@ -93,7 +93,7 @@ Reference: `docs/prototypes/rail-git.html` (user-supplied design; prototype-ui s
   - `window_view`: Tabs, Preview tab, 1–3 Splits, focus, top line; `window_view_open(target)`, `_keep`, `_close_tab`, `_split`, `_close_split`, `_focus`, `_scrolled`; ignored open files followed
   - UI `src/reader/`: Tabs in the titlebar slot, Splits with headers and the empty-Split chooser, virtualized code view with line numbers and open-at-line, image view, notes (binary, too large, lossy, deleted, Worktree gone, Reveal in Finder); `file` stale resource
   - tree single click → Preview tab, double-click → kept; keys ⌘W, ⌘\, ⌘1–⌘3, ⌃Tab / ⌃⇧Tab
-- [ ] Mission 4: Rendered Markdown with links between files — verify: build
+- [x] Mission 4: Rendered Markdown with links between files — verify: build
   - install `react-markdown@10.1.0`, `remark-gfm@4.0.1`, `rehype-raw@7.0.0`, `rehype-sanitize@6.0.0`
   - `src/reader/markdown/`: GFM, sanitize schema (`details`/`summary` kept, `style` stripped), heading slugs, fenced code through the Highlighter, images through `file_read`
   - links: relative and backticked existing paths (`files_exist` in one batch, `:line`) open beside, ⌘-click here, `#heading` scrolls, missing struck through; `external_open(url)` for http(s)/mailto
@@ -125,6 +125,14 @@ Reference: `docs/prototypes/rail-git.html` (user-supplied design; prototype-ui s
 - **Not verified**: the GUI app (rendering, keys, scroll restore, worker in WKWebView).
 - **Integrates with**: Mission 4 — add a `markdown` case in `file-view.tsx` and `mode` to `Split`. Mission 5 — Find over `CodeView`'s `lines` via `VirtualRows.reveal`.
 - **Shortcuts**: Close Window moved to ⌘⇧W so ⌘W reaches the reader. `size` is `f64` (specta forbids `u64`). A removed Worktree's Tab refreshes only on a watcher event.
+
+### Mission 4: Rendered Markdown with links between files
+- **Files**: `package.json` (react-markdown 10.1.0, remark-gfm 4.0.1, rehype-raw 7.0.0, rehype-sanitize 6.0.0, dev `@types/hast` 3.0.5); `external.rs` (new), `error.rs`, `lib.rs`, `bridge.rs`, `worktree_files/{mod,file}.rs`, `window_view/{mod,view}.rs`, `bindings.ts`, `src/core/{worktree-files,window-view,index}.ts`; `src/reader/markdown/{index.tsx,elements.tsx,tree.ts,links.ts,markdown.css}` (new), `top-line.ts`, `use-highlighting.ts` (extracted from `code-view.tsx`), `file-view.tsx`, `split.tsx`, `reader.css`, `highlight/{index,languages}.ts`; tech-stack, worktree-files and highlighter seam docs.
+- **Built**: `files_exist(worktree, paths) -> FilesExist { revision, exist: bool[] }` (outside → false), `filesExist` stale resource; `external_open(url)` (http/https/mailto, else `unsupportedLink`); `Split.mode` + `window_view_set_mode`. `MarkdownView` calls `Markdown()` in a memo; plugin `readerTree` slugs headings, stamps `data-line`/`data-end`, marks the line's block, collects link paths.
+- **Verified**: `build` — full gate green (14 UI, 34 Rust), bindings current, seam Checks empty, check-docs 0 failing. Throwaway render test (removed): sanitizing, slugs, task lists, link resolution, mark.
+- **Not verified**: the GUI app.
+- **Integrates with**: Mission 5 — Find walks text nodes under `article.md` inside `.md-scroll`; code lines via `linesOf`.
+- **Shortcuts**: a bare `[x](file.md:12)` loses its href to sanitizing (looks like a scheme); folder links read as "not found"; `source` tags dropped; main chunk 315 → 672 kB (not lazy-loaded).
 
 ## Protected
 _Filled in by the protect step after the last mission._

@@ -65,6 +65,8 @@ pub struct Split {
     pub top: u32,
     /// The line the last open asked for (from 1), marked until another file shows here.
     pub line: Option<u32>,
+    /// How a Markdown file shows; back to `rendered` when another file shows here.
+    pub mode: SplitMode,
 }
 
 impl Default for Split {
@@ -73,8 +75,18 @@ impl Default for Split {
             tab: None,
             top: 1,
             line: None,
+            mode: SplitMode::Rendered,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SplitMode {
+    #[default]
+    Rendered,
+    /// The text, as code.
+    Source,
 }
 
 /// Where `window_view_open` shows a file.
@@ -233,6 +245,12 @@ impl WindowView {
     pub fn scrolled(&mut self, split: usize, top: u32) {
         if let Some(split) = self.splits.get_mut(split) {
             split.top = top;
+        }
+    }
+
+    pub fn set_mode(&mut self, split: usize, mode: SplitMode) {
+        if let Some(split) = self.splits.get_mut(split) {
+            split.mode = mode;
         }
     }
 

@@ -73,3 +73,8 @@ export function languageOf(path: string): Language | null {
     extension;
   return NAMES.has(found) ? found : null;
 }
+
+/** The grammar for a fenced code block's info word (`ts`, `rust`, `sh`, …); null for plain text. */
+export function languageOfFence(info: string): Language | null {
+  return languageOf(`fence.${info}`);
+}

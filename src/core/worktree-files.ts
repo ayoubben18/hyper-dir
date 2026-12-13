@@ -25,7 +25,7 @@ function isGitignore(path: string): boolean {
   return path === ".gitignore" || path.endsWith("/.gitignore");
 }
 
-export type { FileContent, ReadFile } from "./bindings";
+export type { FileContent, FilesExist, ReadFile } from "./bindings";
 
 /** A file of a Worktree, relative to it with `/`. */
 export type FileArgs = { worktree: string; path: string };
@@ -37,4 +37,19 @@ export const file = defineResource({
   stale: (change, { worktree, path }) =>
     change.worktree === worktree &&
     (change.rescan || change.files.some((file) => file === path || path.startsWith(`${file}/`))),
+});
+
+/** Paths of one Worktree, relative to it with `/`, asked about together. */
+export type FilesExistArgs = { worktree: string; paths: string[] };
+
+/** Whether each path is a file, in order; follows files appearing and going. */
+export const filesExist = defineResource({
+  read: (commands, { worktree, paths }: FilesExistArgs) => commands.filesExist(worktree, paths),
+  event: "worktreeChanged",
+  stale: (change, { worktree, paths }) =>
+    change.worktree === worktree &&
+    (change.rescan ||
+      change.files.some((file) =>
+        paths.some((path) => file === path || path.startsWith(`${file}/`)),
+      )),
 });

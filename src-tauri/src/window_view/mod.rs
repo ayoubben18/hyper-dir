@@ -23,7 +23,7 @@ use crate::store::Store;
 use crate::worktree_files;
 use crate::worktree_watch::WorktreeWatchState;
 use view::WindowViews;
-pub use view::{OpenTarget, TabFile, WindowView, WindowViewChanged};
+pub use view::{OpenTarget, SplitMode, TabFile, WindowView, WindowViewChanged};
 
 pub struct WindowViewState {
     store: Store<WindowViews>,
@@ -214,6 +214,19 @@ pub fn window_view_scrolled(
 ) -> CoreResult<WindowView> {
     change(&app, window.label(), |view| {
         view.scrolled(split as usize, top)
+    })
+}
+
+/// Shows the Markdown file in the Split at `split` rendered or as source.
+#[tauri::command]
+pub fn window_view_set_mode(
+    app: AppHandle,
+    window: WebviewWindow,
+    split: u32,
+    mode: SplitMode,
+) -> CoreResult<WindowView> {
+    change(&app, window.label(), |view| {
+        view.set_mode(split as usize, mode)
     })
 }
 

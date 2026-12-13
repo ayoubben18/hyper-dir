@@ -1,7 +1,8 @@
-import { type Registry, type Split, useCommand, type WindowView } from "../core";
+import { type Registry, type Split, type SplitMode, useCommand, type WindowView } from "../core";
 import { Icon } from "../shell/icons";
 import { FileView } from "./file-view";
 import { identityStyle, labelOf, sameFile } from "./labels";
+import { isMarkdown } from "./markdown";
 
 const MOST_SPLITS = 3;
 
@@ -48,6 +49,7 @@ export function SplitPane({ view, registry, split, index }: SplitPaneProps) {
           </div>
         )}
         <div className="pa">
+          {tab && isMarkdown(tab.file.path) && <ModeSwitch mode={split.mode} index={index} />}
           <button
             type="button"
             className="btn ghost sm"
@@ -83,6 +85,31 @@ export function SplitPane({ view, registry, split, index }: SplitPaneProps) {
         )}
       </div>
     </section>
+  );
+}
+
+const MODES: [SplitMode, string][] = [
+  ["rendered", "Rendered"],
+  ["source", "Source"],
+];
+
+/** Rendered / Source, for a Markdown file. */
+function ModeSwitch({ mode, index }: { mode: SplitMode; index: number }) {
+  const setMode = useCommand((c) => c.windowViewSetMode);
+  return (
+    <fieldset className="seg sm" aria-label="Show as">
+      {MODES.map(([option, text]) => (
+        <label key={option}>
+          <input
+            type="radio"
+            name={`mode-${index}`}
+            checked={option === mode}
+            onChange={() => void setMode.run(index, option)}
+          />
+          {text}
+        </label>
+      ))}
+    </fieldset>
   );
 }
 

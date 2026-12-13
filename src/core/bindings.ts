@@ -33,8 +33,19 @@ export const commands = {
 	 * `notRegistered`.
 	 */
 	fileRead: (worktree: string, path: string, options?: InvokeOptions) => typedError<ReadFile, CoreError>(__TAURI_INVOKE("file_read", { worktree, path }, options)),
+	/**
+	 * Whether each of `paths` (relative to `worktree`) is a file, in order: one call per
+	 * Markdown document's links. A path leaving the Worktree, a folder or nothing is `false`;
+	 * an unregistered or gone Worktree fails as for `file_read`.
+	 */
+	filesExist: (worktree: string, paths: string[], options?: InvokeOptions) => typedError<FilesExist, CoreError>(__TAURI_INVOKE("files_exist", { worktree, paths }, options)),
 	/** Shows the file at `path` (relative to `worktree`) selected in Finder. */
 	fileReveal: (worktree: string, path: string, options?: InvokeOptions) => typedError<null, CoreError>(__TAURI_INVOKE("file_reveal", { worktree, path }, options)),
+	/**
+	 * Opens `url` in its default app. Only http, https and mailto links open; any other fails
+	 * as `unsupportedLink`, since the URL comes from a file's text.
+	 */
+	externalOpen: (url: string, options?: InvokeOptions) => typedError<null, CoreError>(__TAURI_INVOKE("external_open", { url }, options)),
 	/**
 	 * The calling Window's view. Also hands its Followed paths to `worktree_watch`, which
 	 * forgets them when a Window closes.
@@ -67,6 +78,8 @@ export const commands = {
 	windowViewFocus: (split: number, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_focus", { split }, options)),
 	/** Saves the first line in view (from 1) of the Split at `split`; the UI debounces it. */
 	windowViewScrolled: (split: number, top: number, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_scrolled", { split, top }, options)),
+	/** Shows the Markdown file in the Split at `split` rendered or as source. */
+	windowViewSetMode: (split: number, mode: SplitMode, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_set_mode", { split, mode }, options)),
 };
 
 /** Events */
@@ -175,7 +188,9 @@ export type CoreErrorKind =
  */
 "outsideWorktree" | 
 /**  The Worktree is not one of a registered Project's. */
-"notRegistered";
+"notRegistered" | 
+/**  A link to open outside the app is not http, https or mailto. */
+"unsupportedLink";
 
 export type Density = "compact" | "normal" | "roomy";
 
@@ -216,6 +231,13 @@ export type FileContent =
 { kind: "image"; mime: string; base64: string } | { kind: "binary"; size: number | null } | { kind: "tooLarge"; size: number | null } | 
 /**  Gone from disk (the Worktree itself is still there). */
 { kind: "missing" };
+
+export type FilesExist = {
+	/**  From `revision::next()`, taken before the first check. */
+	revision: number,
+	/**  One per path asked about, in order. */
+	exist: boolean[],
+};
 
 export type Folder = {
 	/**  From `revision::next()`: the UI drops a listing older than the one it holds. */
@@ -365,6 +387,10 @@ export type Settings_Serialize = {
 
 export type Split = Split_Serialize | Split_Deserialize;
 
+export type SplitMode = "rendered" | 
+/**  The text, as code. */
+"source";
+
 export type Split_Deserialize = {
 	/**  Unset: an empty Split, offering the Tabs no Split shows. */
 	tab?: TabFile | null,
@@ -372,6 +398,8 @@ export type Split_Deserialize = {
 	top?: number,
 	/**  The line the last open asked for (from 1), marked until another file shows here. */
 	line?: number | null,
+	/**  How a Markdown file shows; back to `rendered` when another file shows here. */
+	mode?: SplitMode,
 };
 
 export type Split_Serialize = {
@@ -381,6 +409,8 @@ export type Split_Serialize = {
 	top: number,
 	/**  The line the last open asked for (from 1), marked until another file shows here. */
 	line: number | null,
+	/**  How a Markdown file shows; back to `rendered` when another file shows here. */
+	mode: SplitMode,
 };
 
 export type Tab = {

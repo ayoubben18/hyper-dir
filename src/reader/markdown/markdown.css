@@ -1,0 +1,163 @@
+/* Rendered Markdown, ported from the Rail prototype's `.md` and `.flink`. */
+.md-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.md {
+  font-size: var(--prose-size);
+  line-height: 1.68;
+  padding: 22px 26px 64px;
+  max-width: 74ch;
+  overflow-wrap: anywhere;
+}
+.md > :first-child {
+  margin-top: 0;
+}
+.md h1 {
+  font-size: calc(var(--prose-size) * 1.65);
+  line-height: 1.2;
+  letter-spacing: -0.018em;
+  font-weight: 600;
+  margin: 0 0 0.7em;
+}
+.md h2 {
+  font-size: calc(var(--prose-size) * 1.14);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  margin: 1.7em 0 0.5em;
+}
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+  font-size: var(--prose-size);
+  font-weight: 600;
+  margin: 1.4em 0 0.4em;
+}
+.md p,
+.md ul,
+.md ol,
+.md pre,
+.md blockquote,
+.md details,
+.md .tbl {
+  margin: 0 0 1em;
+}
+.md ul,
+.md ol {
+  padding-left: 1.3em;
+}
+.md li {
+  margin: 0.2em 0;
+}
+.md li.task-list-item {
+  list-style: none;
+}
+.md li.task-list-item input {
+  margin: 0 0.5em 0 -1.3em;
+  accent-color: var(--accent);
+}
+.md code {
+  font: calc(var(--prose-size) * 0.84) var(--font-code);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 0.08em 0.35em;
+  border-radius: var(--radius-s);
+}
+.md pre {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  padding: 10px 14px;
+  font: var(--code-size) / 1.6 var(--font-code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+.md pre code {
+  font: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.md pre .pl {
+  display: block;
+}
+.md blockquote {
+  border-left: 3px solid var(--border-strong);
+  padding: 0.1em 0 0.1em 1em;
+  color: var(--text-2);
+}
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 1.6em 0;
+}
+.md img {
+  max-width: 100%;
+  height: auto;
+}
+.md summary {
+  cursor: pointer;
+}
+.md .tbl {
+  overflow-x: auto;
+}
+.md table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: calc(var(--prose-size) * 0.92);
+}
+.md th,
+.md td {
+  text-align: left;
+  padding: 0.45em 0.8em 0.45em 0;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.md th {
+  font-weight: 600;
+  color: var(--text-2);
+  border-bottom-color: var(--border-strong);
+}
+.md a {
+  color: var(--accent);
+  text-decoration: none;
+}
+.md a:hover {
+  text-decoration: underline;
+}
+.md .flink code {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+  background: var(--accent-soft);
+}
+.md .missing {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+.md .nf,
+.md .img-note {
+  font-size: var(--ui-size-2xs);
+  color: var(--text-3);
+}
+.md .nf {
+  display: inline-block;
+  margin-left: 0.4em;
+  text-decoration: none;
+}
+.md .img-note {
+  display: inline-block;
+  padding: 0.2em 0.5em;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-s);
+}
+.md .mark {
+  background: var(--mark-bg);
+  box-shadow: 0 0 0 6px var(--mark-bg);
+  border-radius: 2px;
+}

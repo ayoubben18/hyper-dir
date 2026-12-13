@@ -1,6 +1,7 @@
 mod blocking;
 mod bridge;
 mod error;
+mod external;
 mod git;
 mod menu;
 mod registry;

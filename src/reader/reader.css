@@ -298,3 +298,12 @@
   color: var(--text-3);
   font-size: var(--ui-size-xs);
 }
+
+.seg.sm {
+  margin: 0 4px 0 0;
+  border: 0;
+}
+.seg.sm label {
+  height: 22px;
+  padding: 0 8px;
+}

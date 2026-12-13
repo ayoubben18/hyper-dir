@@ -1,8 +1,9 @@
 import { type FileContent, file, type Split, type TabFile, useCommand, useResource } from "../core";
 import { CodeView } from "./code-view";
 import { languageOf } from "./highlight";
+import { isMarkdown, MarkdownView } from "./markdown";
 
-/** A Split's file, by what it holds: code, an image, or a note saying why it isn't shown. */
+/** A Split's file, by what it holds: code, rendered Markdown, an image, or a note saying why it isn't shown. */
 export function FileView({
   file: tabFile,
   split,
@@ -38,12 +39,16 @@ function Content({
         <>
           {content.lossy && <Note text="Not valid UTF-8: some characters are shown as �." />}
           {content.plain && <Note text="Too large to colour, so shown plain." />}
-          <CodeView
-            text={content.text}
-            language={content.plain ? null : languageOf(file.path)}
-            split={split}
-            index={index}
-          />
+          {isMarkdown(file.path) && split.mode === "rendered" && !content.plain ? (
+            <MarkdownView text={content.text} file={file} split={split} index={index} />
+          ) : (
+            <CodeView
+              text={content.text}
+              language={content.plain ? null : languageOf(file.path)}
+              split={split}
+              index={index}
+            />
+          )}
         </>
       );
     case "image":

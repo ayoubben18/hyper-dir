@@ -2,7 +2,7 @@
 import type { Request, Response } from "./protocol";
 import type { Token } from "./roles";
 
-export { type Language, languageOf } from "./languages";
+export { type Language, languageOf, languageOfFence } from "./languages";
 export type { Role, Token } from "./roles";
 
 /** One text being coloured in the Highlighter's worker. */

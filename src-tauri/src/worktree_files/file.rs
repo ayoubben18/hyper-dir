@@ -23,6 +23,14 @@ pub struct ReadFile {
     pub content: FileContent,
 }
 
+#[derive(Debug, Clone, Serialize, Type)]
+pub struct FilesExist {
+    /// From `revision::next()`, taken before the first check.
+    pub revision: u32,
+    /// One per path asked about, in order.
+    pub exist: Vec<bool>,
+}
+
 /// Sizes are in bytes.
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -57,6 +65,11 @@ pub fn read(file: &Confined) -> CoreResult<ReadFile> {
         content => content?,
     };
     Ok(ReadFile { revision, content })
+}
+
+/// A file (not a folder) is there, symlinks followed.
+pub fn exists(file: &Confined) -> bool {
+    file.path().is_file()
 }
 
 fn content(path: &Path) -> io::Result<FileContent> {
