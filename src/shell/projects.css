@@ -212,7 +212,7 @@
   color: var(--text-2);
   font-size: var(--ui-size-s);
 }
-.addc .err {
+.addc .error {
   color: var(--danger);
 }
 .found {

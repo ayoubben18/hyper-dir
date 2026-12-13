@@ -54,7 +54,7 @@ export function AddProject({ onClose }: { onClose: () => void }) {
           ))}
         </div>
         {refusal && (
-          <p className="err" role="alert">
+          <p className="error" role="alert">
             {refusal}
           </p>
         )}
@@ -117,7 +117,7 @@ export function AddProject({ onClose }: { onClose: () => void }) {
         />
       </label>
       {refusal && (
-        <p className="err" role="alert">
+        <p className="error" role="alert">
           {refusal}
         </p>
       )}
