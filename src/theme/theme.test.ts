@@ -4,38 +4,38 @@ import type { Settings, Theme, ThemeColors } from "../core";
 import { applyAppearance } from "./appearance";
 import { applyTheme } from "./apply-theme";
 
-const COLOR_KEYS: (keyof ThemeColors)[] = [
-  "bg",
-  "surface",
-  "surface2",
-  "surface3",
-  "border",
-  "borderStrong",
-  "text",
-  "text2",
-  "text3",
-  "accent",
-  "accentSoft",
-  "onAccent",
-  "match",
-  "ok",
-  "warn",
-  "danger",
-  "p1",
-  "p2",
-  "p3",
-  "p4",
-  "p5",
-];
+const COLOR_KEYS = Object.keys({
+  bg: true,
+  surface: true,
+  surface2: true,
+  surface3: true,
+  border: true,
+  borderStrong: true,
+  text: true,
+  text2: true,
+  text3: true,
+  accent: true,
+  accentSoft: true,
+  onAccent: true,
+  match: true,
+  ok: true,
+  warn: true,
+  danger: true,
+  p1: true,
+  p2: true,
+  p3: true,
+  p4: true,
+  p5: true,
+} satisfies Record<keyof ThemeColors, true>) as (keyof ThemeColors)[];
 
 /** A Theme whose every value names its kind and key, so a block shows which Theme it came from. */
 function theme(kind: Theme["kind"], tag: string = kind): Theme {
-  const colors = Object.fromEntries(COLOR_KEYS.map((key) => [key, `${tag}-${key}`]));
+  const colors = Object.fromEntries(COLOR_KEYS.map((key) => [key, `${tag}-${key}`])) as ThemeColors;
   return {
     id: `builtin/${kind}`,
     name: kind,
     kind,
-    colors: colors as ThemeColors,
+    colors,
     fonts: { ui: `${tag} UI`, code: `${tag} Code` },
   };
 }

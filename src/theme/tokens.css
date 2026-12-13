@@ -13,10 +13,8 @@
 
   --radius-s: 4px;
   --radius-m: 7px;
-  --radius-l: 11px;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --dur-fast: 120ms;
-  --dur: 180ms;
 
   --shadow-raise: color-mix(in srgb, var(--text) 5%, transparent);
 }
