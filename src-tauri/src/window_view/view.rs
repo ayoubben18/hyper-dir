@@ -6,7 +6,7 @@ use std::{
 };
 use tauri_specta::Event;
 
-use super::visibility::{ShownProject, Visibility};
+use super::visibility::{Showing, ShownProject, Visibility};
 use crate::registry::Registry;
 use crate::store::Persisted;
 
@@ -299,6 +299,23 @@ impl WindowView {
         }
     }
 
+    /// The native title: `All projects` while no Project is hidden, else the shown
+    /// Projects' names, comma separated.
+    pub fn title(&self, registry: &Registry) -> String {
+        if matches!(&self.visibility.projects, Showing::All { hidden } if hidden.is_empty()) {
+            return "All projects".into();
+        }
+        let names: Vec<&str> = (self.shown.iter())
+            .filter_map(|shown| registry.find(&shown.path))
+            .map(|project| project.name.as_str())
+            .collect();
+        if names.is_empty() {
+            "No projects".into()
+        } else {
+            names.join(", ")
+        }
+    }
+
     /// The Tab the focused Split shows.
     fn focused_tab(&self) -> Option<&TabFile> {
         (self.splits.get(self.focused as usize)).and_then(|split| split.tab.as_ref())
@@ -338,8 +355,34 @@ impl WindowViews {
         view
     }
 
-    /// Call inside `Store::update`, which then bumps the file's revision to the one the view
-    /// takes here.
+    /// The labels of every stored view: the Windows open, or reopened at launch.
+    pub fn labels(&self) -> impl Iterator<Item = &String> {
+        self.views.keys()
+    }
+
+    /// `w<n>`, with the smallest n neither a stored view nor an `open` Window has.
+    pub fn unused_label(&self, open: &[String]) -> String {
+        (1..)
+            .map(|n| format!("w{n}"))
+            .find(|label| !self.views.contains_key(label) && !open.contains(label))
+            .unwrap()
+    }
+
+    /// Stores `view` for a new Window `label`, inside `Store::update`.
+    pub fn insert(&mut self, label: &str, mut view: WindowView, registry: &Registry) {
+        view.resolve(registry);
+        view.revision = self.revision + 1;
+        self.views.insert(label.to_owned(), view);
+    }
+
+    /// Drops the view of a Window the user closed, inside `Store::update`.
+    pub fn remove(&mut self, label: &str) {
+        self.views.remove(label);
+    }
+
+    /// Changes the stored view of `label`, inside `Store::update`, which then bumps the
+    /// file's revision to the one the view takes here. A label without one (its Window
+    /// closed) is left alone, so a late command never brings a closed Window back.
     pub fn change(
         &mut self,
         label: &str,
@@ -347,7 +390,9 @@ impl WindowViews {
         change: impl FnOnce(&mut WindowView),
     ) {
         let revision = self.revision + 1;
-        let view = self.views.entry(label.to_owned()).or_default();
+        let Some(view) = self.views.get_mut(label) else {
+            return;
+        };
         let focused = view.focused_tab().cloned();
         change(view);
         view.resolve(registry);
@@ -360,20 +405,14 @@ impl WindowViews {
         view.revision = revision;
     }
 
-    /// Brings every view, and one for each `open` Window label, in line with `registry`,
-    /// inside `Store::update`: drops the Projects that left it (their expanded folders and
-    /// Tabs) and resolves the rest again. Returns each view that changed with its label and
-    /// the Worktrees it no longer holds.
+    /// Brings every view in line with `registry`, inside `Store::update`: drops the
+    /// Projects that left it (their expanded folders and Tabs) and resolves the rest again.
+    /// Returns each view that changed with its label and the Worktrees it no longer holds.
     pub fn follow_registry(
         &mut self,
         registry: &Registry,
-        open: &[String],
     ) -> Vec<(String, WindowView, BTreeSet<PathBuf>)> {
         let revision = self.revision + 1;
-        for label in open {
-            // A Window that never changed its view still shows Projects that come and go.
-            self.views.entry(label.clone()).or_default();
-        }
         let removed = |project: &Path| registry.find(project).is_none();
         let mut changed = Vec::new();
         for (label, view) in &mut self.views {
@@ -528,6 +567,7 @@ mod tests {
     #[test]
     fn removing_a_project_drops_its_tabs_and_expanded_folders_and_empties_its_splits() {
         let mut views = WindowViews::default();
+        views.insert("main", WindowView::default(), &registry(false, true));
         views.change("main", &registry(false, true), |view| {
             open(view, "a.rs", Place::Here, true);
             view.open(
@@ -549,7 +589,7 @@ mod tests {
             registry
         };
 
-        let dropped = views.follow_registry(&without_app, &[]);
+        let dropped = views.follow_registry(&without_app);
 
         let view = views.view("main", &without_app);
         assert_eq!(tabs(&view), [("lib.rs", false)]);
@@ -563,6 +603,7 @@ mod tests {
     fn a_view_saved_before_the_git_panel_and_visibility_existed_loads_showing_everything() {
         let registry = registry(true, false);
         let mut views = WindowViews::default();
+        views.insert("main", WindowView::default(), &registry);
         views.change("main", &registry, |view| {
             open(view, "a.rs", Place::Here, true)
         });
@@ -586,6 +627,7 @@ mod tests {
         let linked = PathBuf::from("/code/app-feat");
         let mut views = WindowViews::default();
         for label in ["main", "other"] {
+            views.insert(label, WindowView::default(), &registry(true, false));
             views.change(label, &registry(true, false), |view| {
                 view.git = GitPanel {
                     open: true,
@@ -599,7 +641,7 @@ mod tests {
         }
 
         let without_linked = registry(false, false);
-        let dropped = views.follow_registry(&without_linked, &[]);
+        let dropped = views.follow_registry(&without_linked);
 
         assert_eq!(
             views.view("main", &without_linked).git,

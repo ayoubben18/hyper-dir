@@ -1,11 +1,13 @@
 //! The Window view: what one Window shows, kept per Window label in `window-views.json` and
 //! restored on relaunch: which Projects and Worktrees it shows, what its Files tree has
-//! expanded, its Tabs, its Splits and its Git panel. Commands act on the calling Window's
+//! expanded, its Tabs, its Splits and its Git panel. The stored views are the open Windows:
+//! `lifecycle` opens, restores and closes them. Commands act on the calling Window's
 //! view; `WindowViewChanged` goes to that Window only. Expanded folders and open files git
 //! ignores become that Window's Followed paths in `worktree_watch`. On `RegistryChanged`,
 //! Projects removed from the Registry leave every view, closing their Tabs, and every view's
 //! `shown` is resolved again; each Window whose view changed is told.
 
+mod lifecycle;
 mod view;
 mod visibility;
 
@@ -24,6 +26,7 @@ use crate::registry::{Registry, RegistryChanged, RegistryState};
 use crate::store::Store;
 use crate::worktree_files;
 use crate::worktree_watch::WorktreeWatchState;
+pub use lifecycle::{OpenWindow, Opening, Windows, WindowsChanged};
 use view::WindowViews;
 pub use view::{OpenTarget, SplitMode, TabFile, WindowView, WindowViewChanged};
 pub use visibility::Hideable;
@@ -33,6 +36,8 @@ pub struct WindowViewState {
     /// Held from reading a view to handing its Followed paths over, so an older set never
     /// lands after a newer one.
     following: Mutex<()>,
+    /// The open Windows with their titles, as `WindowsChanged` last listed them.
+    windows: Mutex<Vec<OpenWindow>>,
 }
 
 /// The view of the Window `label`, resolved against the current Registry.
@@ -41,18 +46,40 @@ fn current_view(app: &AppHandle, label: &str) -> WindowView {
     (app.state::<WindowViewState>().store.current()).view(label, &registry)
 }
 
-/// Call after `registry::setup` and `worktree_watch::setup`.
+/// Call after `registry::setup` and `worktree_watch::setup`. Opens one Window per stored
+/// view, or one showing everything when none is stored.
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let store = Store::open(app.path().app_config_dir()?.join("window-views.json"));
     app.manage(WindowViewState {
         store,
         following: Mutex::new(()),
+        windows: Mutex::new(Vec::new()),
     });
     let handle = app.clone();
     RegistryChanged::listen_any(app, move |event| follow_registry(&handle, &event.payload.0));
+    lifecycle::restore(app)?;
     // The Registry may have changed while the app was closed, or before the listener above.
     follow_registry(app, &app.state::<RegistryState>().current());
     Ok(())
+}
+
+/// Opens a new Window showing `opening` (see `Opening`) and returns its label.
+#[tauri::command]
+pub async fn window_open(app: AppHandle, opening: Opening) -> CoreResult<String> {
+    off_main(move || lifecycle::open(&app, opening)).await
+}
+
+/// Fronts the Window `label`.
+#[tauri::command]
+pub fn window_focus(app: AppHandle, label: String) -> CoreResult<()> {
+    lifecycle::focus(&app, &label);
+    Ok(())
+}
+
+/// The open Windows with their titles.
+#[tauri::command]
+pub fn windows_get(app: AppHandle) -> CoreResult<Windows> {
+    Ok(lifecycle::windows(&app))
 }
 
 /// The calling Window's view. Also hands its Followed paths to `worktree_watch`, which
@@ -342,6 +369,7 @@ fn change(
     let view = views.view(label, &registry);
     // Saved already; a Window that misses the event reads it on its next get.
     let _ = WindowViewChanged(view.clone()).emit_to(app, label);
+    lifecycle::refresh(app, None);
     Ok(view)
 }
 
@@ -364,18 +392,14 @@ fn follow(app: &AppHandle, window: &WebviewWindow, project: &Path, worktree: &Pa
 
 fn follow_registry(app: &AppHandle, registry: &Registry) {
     let state = app.state::<WindowViewState>();
-    let open: Vec<String> = app.webview_windows().into_keys().collect();
-    if state
-        .store
-        .current()
-        .follow_registry(registry, &open)
-        .is_empty()
-    {
+    // Titles name the shown Projects, which a Registry change may rename or hide.
+    lifecycle::refresh(app, None);
+    if state.store.current().follow_registry(registry).is_empty() {
         return;
     }
     let mut changed = Vec::new();
     let saved = state.store.update(|views| {
-        changed = views.follow_registry(registry, &open);
+        changed = views.follow_registry(registry);
         Ok(())
     });
     if saved.is_err() {

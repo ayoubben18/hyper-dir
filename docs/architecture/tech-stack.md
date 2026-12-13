@@ -33,13 +33,15 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 - `git_status_get` → `GitStatuses { revision, worktrees }`, every computed Worktree's `GitStatus { project, worktree, revision, checked, status, operation, commits }`; `git_status_refresh` recomputes every Worktree (answers arrive as events).
 - `window_view_get` → the calling Window's `WindowView` (expanded folders, Tabs, Splits, focused Split, `visibility`, resolved `shown: [{ path, worktrees }]`); `window_view_expand_project(project, open)`, `window_view_expand(worktree, folder, open)`, `window_view_open(target)`, `window_view_keep(file)`, `window_view_close_tab(file)`, `window_view_split`, `window_view_close_split(split)`, `window_view_focus(split)`, `window_view_scrolled(split, top)`, `window_view_set_mode(split, mode)` (`rendered` · `source`, for Markdown), `window_view_git(open?, worktree?)` (the Git panel) → `WindowView`.
 - `window_view_hide(target)` / `window_view_show(target)` (`{ kind: project | worktree, path }`), `window_view_adopt(project, hiddenWorktrees)` (after `registry_add`) → `WindowView`.
+- `window_open(opening)` → the new Window's label; `opening` is `{ kind: everything | project(path) | worktree(path) | folder(worktree, folder) | file(worktree, path) | group(paths) }`, checked against the Registry. `window_focus(label)` fronts a Window; `windows_get` → `Windows { revision, windows: [{ label, title }] }`.
 
 **Events** (emitted to every Window, except `WindowViewChanged`):
 - `SettingsChanged` after each saved update; `ThemesChanged` when the chosen light or dark Theme changes or a file in the themes folder changes; `RegistryChanged` after each saved add, remove or refresh that changed the Registry.
 - `WorktreeChanged { project, worktree, files, git, rescan }` when files under a Worktree (relative, gitignored left out unless followed) or its git state change; `rescan: true` with no files over ~1000 files or when the OS dropped events.
 - `GitStatusChanged(GitStatus)` each time one Worktree's git status is computed: at launch, for a Worktree new to the Registry, after its `WorktreeChanged`, on refresh. At most 4 Worktrees compute at once, one run each plus one queued; a Missing project has none.
 - `WindowViewChanged` after a saved change to one Window's view, to that Window only; also when a Registry change alters what it shows.
-- `SettingsRequested` from the native menu's Settings… ⌘,; a stream, not state. Close Window is ⌘⇧W: ⌘W closes a Tab.
+- `WindowsChanged(Windows)` when a Window opens, closes or changes its title.
+- `SettingsRequested` from the native menu's Settings… ⌘,; `NewWindowRequested` from File › New Window ⌘N, to the focused Window only; streams, not state. Close Window is ⌘⇧W: ⌘W closes a Tab.
 
 **pnpm scripts:**
 - `pnpm tauri dev` — run the app (Vite on fixed port 1420).
@@ -58,10 +60,10 @@ None. The app makes no network requests; the CSP allows only `'self'` (plus `dat
 - User Themes: `*.json` in `themes/` in the same folder, created at launch and watched; dotfiles are skipped. If the watcher cannot start, files are read only at launch.
 - Watching: every registered Project's Worktrees, hidden or not, recursively, through one 100 ms debounce; a git common dir outside the Main worktree too, and a Missing project's parent folder. A change to git's worktree list, a HEAD or a Project's folder refreshes that Project in the Registry. A Worktree whose watch can't start is listed without live events.
 - Reading repositories needs the `git` CLI on `PATH` (on macOS, the Xcode Command Line Tools); without it every git read fails as `gitMissing`.
-- The window frame (position, size, maximized, fullscreen) is restored by `tauri-plugin-window-state`; decorations and visibility are never restored.
-- Overlay titlebar: the main Window needs `core:window:allow-start-dragging` and `core:window:allow-internal-toggle-maximize` (`src-tauri/capabilities/default.json`).
+- Windows are built only in `window_view/lifecycle.rs` (none in `tauri.conf.json`): one per stored view at launch. Each frame (position, size, maximized, fullscreen) is restored per label by `tauri-plugin-window-state`; decorations and visibility are never restored.
+- Overlay titlebar: every Window (`"windows": ["*"]`) gets `core:window:allow-start-dragging` and `core:window:allow-internal-toggle-maximize` (`src-tauri/capabilities/default.json`).
 - Unsigned build, `.app` bundle only: no `.dmg`, no auto-update.
-- Closing the Window quits the app.
+- Closing a Window drops its view; closing the last one keeps its view and quits the app. A quit (⌘Q) sends no `CloseRequested`, so every view reopens.
 
 ## Testing
 

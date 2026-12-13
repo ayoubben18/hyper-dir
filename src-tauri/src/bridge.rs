@@ -50,6 +50,9 @@ pub fn builder() -> Builder<Wry> {
             window_view::window_view_hide,
             window_view::window_view_show,
             window_view::window_view_adopt,
+            window_view::window_open,
+            window_view::window_focus,
+            window_view::windows_get,
         ])
         .events(collect_events![
             settings::SettingsChanged,
@@ -58,7 +61,9 @@ pub fn builder() -> Builder<Wry> {
             worktree_watch::WorktreeChanged,
             git_status::GitStatusChanged,
             window_view::WindowViewChanged,
+            window_view::WindowsChanged,
             menu::SettingsRequested,
+            menu::NewWindowRequested,
         ])
 }
 

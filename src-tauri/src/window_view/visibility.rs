@@ -85,6 +85,28 @@ impl Showing {
 }
 
 impl Visibility {
+    /// Shows only `projects`, each with every Worktree: a newcomer Worktree shows too.
+    pub fn only_projects(projects: impl IntoIterator<Item = PathBuf>) -> Self {
+        Self {
+            projects: Showing::Only {
+                shown: projects.into_iter().collect(),
+            },
+            worktrees: Showing::default(),
+        }
+    }
+
+    /// Shows only `worktree` of the Project `project`.
+    pub fn only_worktree(project: PathBuf, worktree: PathBuf) -> Self {
+        Self {
+            projects: Showing::Only {
+                shown: [project].into(),
+            },
+            worktrees: Showing::Only {
+                shown: [worktree].into(),
+            },
+        }
+    }
+
     /// The shown Projects, in Registry order. A Project shows only with at least one shown
     /// Worktree (or none at all in the Registry).
     pub fn shown(&self, registry: &Registry) -> Vec<ShownProject> {

@@ -25,7 +25,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(
-            // Only the frame: restored decorations or visibility would fight the config.
+            // Only the frame: restored decorations or visibility would fight `window_view`.
             tauri_plugin_window_state::Builder::new()
                 .with_state_flags(
                     StateFlags::POSITION

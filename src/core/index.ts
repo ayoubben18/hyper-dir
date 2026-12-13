@@ -56,6 +56,7 @@ export {
   type WindowView,
   windowView,
 } from "./window-view";
+export { type Opening, type OpenWindow, type Windows, windows } from "./windows";
 export {
   type Entry,
   type EntryKind,

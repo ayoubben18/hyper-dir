@@ -32,6 +32,14 @@ const PATHS = {
       <path d="M8 8.2v3M6.5 9.7h3" />
     </>
   ),
+  group: (
+    <>
+      <rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" />
+      <rect x="9" y="2.5" width="4.5" height="4.5" rx="1" />
+      <rect x="2.5" y="9" width="4.5" height="4.5" rx="1" />
+      <rect x="9" y="9" width="4.5" height="4.5" rx="1" />
+    </>
+  ),
   settings: (
     <>
       <path d="M3 5h5.5M11.5 5H13M3 11h1.5M7.5 11H13" />

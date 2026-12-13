@@ -6,6 +6,7 @@ import { Tabs } from "../reader/tabs";
 import type { Mode } from "./modes";
 import { GitPanel, Sidebar } from "./panels";
 import { Rail } from "./rail";
+import { WindowPopover } from "./window-popover";
 import "./shell.css";
 import "./projects.css";
 
@@ -13,6 +14,7 @@ import "./projects.css";
 export function Shell() {
   const [mode, setMode] = useState<Mode | null>("files");
   const [adding, setAdding] = useState(false);
+  const [popover, setPopover] = useState(false);
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const view = useResource(windowView);
   const setGit = useCommand((c) => c.windowViewGit);
@@ -28,6 +30,7 @@ export function Shell() {
   };
 
   useCoreEvent("settingsRequested", () => setMode("settings"));
+  useCoreEvent("newWindowRequested", () => setPopover(true));
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!event.metaKey || event.altKey || event.ctrlKey) return;
@@ -56,6 +59,8 @@ export function Shell() {
           }}
           gitOpen={gitOpen}
           onGit={toggleGit}
+          popover={popover}
+          onPopover={() => setPopover((open) => !open)}
           onProject={(path) => {
             setReveal({ path });
             setMode("files");
@@ -71,6 +76,7 @@ export function Shell() {
           />
         )}
         <Reader />
+        {popover && <WindowPopover onClose={() => setPopover(false)} />}
         {gitOpen && (
           <GitPanel
             onHide={() => void setGit.run(false, null)}

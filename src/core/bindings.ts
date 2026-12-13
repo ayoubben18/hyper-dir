@@ -109,16 +109,24 @@ export const commands = {
 	 * `hidden_worktrees` (Worktrees of that Project, else `notRegistered`).
 	 */
 	windowViewAdopt: (project: string, hiddenWorktrees: string[], options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_adopt", { project, hiddenWorktrees }, options)),
+	/** Opens a new Window showing `opening` (see `Opening`) and returns its label. */
+	windowOpen: (opening: Opening, options?: InvokeOptions) => typedError<string, CoreError>(__TAURI_INVOKE("window_open", { opening }, options)),
+	/** Fronts the Window `label`. */
+	windowFocus: (label: string, options?: InvokeOptions) => typedError<null, CoreError>(__TAURI_INVOKE("window_focus", { label }, options)),
+	/** The open Windows with their titles. */
+	windowsGet: (options?: InvokeOptions) => typedError<Windows, CoreError>(__TAURI_INVOKE("windows_get", undefined, options)),
 };
 
 /** Events */
 export const events = {
 	gitStatusChanged: makeEvent<GitStatusChanged_Serialize, GitStatusChanged_Deserialize>("git-status-changed"),
+	newWindowRequested: makeEvent<NewWindowRequested, NewWindowRequested>("new-window-requested"),
 	registryChanged: makeEvent<RegistryChanged_Serialize, RegistryChanged_Deserialize>("registry-changed"),
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
 	settingsRequested: makeEvent<SettingsRequested, SettingsRequested>("settings-requested"),
 	themesChanged: makeEvent<ThemesChanged_Serialize, ThemesChanged_Deserialize>("themes-changed"),
 	windowViewChanged: makeEvent<WindowViewChanged_Serialize, WindowViewChanged_Deserialize>("window-view-changed"),
+	windowsChanged: makeEvent<WindowsChanged, WindowsChanged>("windows-changed"),
 	worktreeChanged: makeEvent<WorktreeChanged, WorktreeChanged>("worktree-changed"),
 };
 
@@ -457,6 +465,12 @@ export type Lines = {
 	removed: number,
 };
 
+/**
+ *  The user chose New Window (⌘N); sent to the focused Window only, which opens its New
+ *  window popover.
+ */
+export type NewWindowRequested = null;
+
 /**  Where `window_view_open` shows a file. */
 export type OpenTarget = OpenTarget_Serialize | OpenTarget_Deserialize;
 
@@ -481,6 +495,27 @@ export type OpenTarget_Serialize = {
 	/**  Keep the Tab; otherwise a new Tab is the Preview tab, replacing the old one. */
 	keep: boolean,
 };
+
+export type OpenWindow = {
+	label: string,
+	/**  The native title: what the Window shows. */
+	title: string,
+};
+
+/**  What a new Window shows. */
+export type Opening = 
+/**  Every Project; newcomers show. */
+{ kind: "everything" } | 
+/**  One Project with all its Worktrees. */
+{ kind: "project"; path: string } | 
+/**  One Worktree of a Project. */
+{ kind: "worktree"; path: string } | 
+/**  One Worktree, with `folder` (relative) expanded in its tree. */
+{ kind: "folder"; worktree: string; folder: string } | 
+/**  One Worktree, with the file (relative) as a kept Tab. */
+{ kind: "file"; worktree: string; path: string } | 
+/**  Several Projects, each with all its Worktrees. */
+{ kind: "group"; paths: string[] };
 
 /**  An Operation in progress: git stopped part-way and waits for the user. */
 export type Operation = { kind: "merging" } | 
@@ -880,6 +915,15 @@ export type WindowView_Serialize = {
 	 */
 	shown: ShownProject[],
 };
+
+/**  The open Windows, by label. */
+export type Windows = {
+	revision: number,
+	windows: OpenWindow[],
+};
+
+/**  Emitted to every Window when a Window opens, closes or changes its title. */
+export type WindowsChanged = Windows;
 
 export type Worktree = {
 	path: string,
