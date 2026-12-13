@@ -5,10 +5,14 @@
 #[cfg(test)]
 pub mod fixtures;
 mod layout;
+mod log;
+mod operation;
 mod run;
+mod status;
 mod worktree;
 
 use std::{
+    collections::HashSet,
     ffi::OsStr,
     fs,
     os::unix::ffi::OsStrExt,
@@ -17,6 +21,9 @@ use std::{
 
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
 pub use layout::{GitChange, Layout};
+pub use log::Commit;
+pub use operation::Operation;
+pub use status::{Letter, Lines, WorktreeStatus};
 pub use worktree::Worktree;
 
 /// A non-bare repository, held by its Main worktree.
@@ -94,6 +101,93 @@ impl Repository {
             .map(|path| PathBuf::from(OsStr::from_bytes(path)))
             .collect())
     }
+
+    /// The git status of `worktree` (one of this repository's Worktrees): its HEAD, Upstream
+    /// and Changes with line counts per side. Every untracked file is listed (none counted);
+    /// past `MAX_CHANGES` the list stops and `total` stays exact.
+    pub fn status(&self, worktree: &Path) -> CoreResult<WorktreeStatus> {
+        let output = run::git(
+            worktree,
+            &["status", "--porcelain=v2", "-z", "--branch", "-uall"],
+        )?;
+        let status::Parsed { mut status, born } = status::parse(&output);
+        if status
+            .changes
+            .iter()
+            .all(|change| change.staged.is_none() && change.unstaged.is_none())
+        {
+            return Ok(status);
+        }
+        let numstat = |against: &[&str]| -> CoreResult<status::Numstat> {
+            let mut args = vec!["diff", "--numstat", "-z", "--no-ext-diff", "--no-textconv"];
+            args.extend_from_slice(against);
+            args.push("--");
+            Ok(status::parse_numstat(&run::git(worktree, &args)?))
+        };
+        let staged_and_not = status
+            .changes
+            .iter()
+            .any(|change| change.staged.is_some() && change.unstaged.is_some());
+        let combined = if born && staged_and_not {
+            numstat(&["HEAD"])?
+        } else {
+            status::Numstat::new()
+        };
+        status::count(
+            &mut status,
+            &numstat(&["--cached"])?,
+            &numstat(&[])?,
+            &combined,
+        );
+        Ok(status)
+    }
+
+    /// The Operation in progress in `worktree`, read from its own git dir (a linked
+    /// Worktree's `<common>/worktrees/<name>`).
+    pub fn operation(&self, worktree: &Path) -> CoreResult<Option<Operation>> {
+        Ok(operation::read(&git_dir(worktree, "--git-dir")?))
+    }
+
+    /// The last `count` commits of `worktree`'s HEAD, newest first; empty on a branch with no
+    /// commits yet. Marks the ones its Upstream lacks.
+    pub fn log(&self, worktree: &Path, count: usize) -> CoreResult<Vec<Commit>> {
+        let refs = run::git(
+            worktree,
+            &["for-each-ref", log::UPSTREAM_FORMAT, "refs/heads"],
+        )?;
+        let unpushed: HashSet<String> = match log::upstream(&refs) {
+            Some(upstream) => String::from_utf8_lossy(&run::git(
+                worktree,
+                &[
+                    "rev-list",
+                    "--ignore-missing",
+                    "HEAD",
+                    "--not",
+                    &upstream,
+                    "--",
+                ],
+            )?)
+            .lines()
+            .map(str::to_string)
+            .collect(),
+            None => HashSet::new(),
+        };
+        let max_count = format!("--max-count={count}");
+        let output = run::git(
+            worktree,
+            &[
+                "log",
+                &max_count,
+                "-z",
+                "--no-show-signature",
+                log::FORMAT,
+                "--ignore-missing",
+                "HEAD",
+                "--",
+            ],
+        )?;
+        Ok(log::parse(&output, &unpushed))
+    }
 }
 
 /// `git rev-parse <which>` in `folder`, as a canonical path.
@@ -122,7 +216,7 @@ fn canonical_folder(path: &Path) -> CoreResult<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fixtures::{TempDir, git};
+    use fixtures::{TempDir, git, git_fails};
 
     fn kind_of(result: CoreResult<Repository>) -> CoreErrorKind {
         match result {
@@ -232,6 +326,189 @@ mod tests {
             Some(GitChange::Head(app.clone()))
         );
         assert!(!layout.contains(&app.join("src")));
+    }
+
+    #[test]
+    fn status_counts_each_side_and_a_file_on_both_sides_against_head() {
+        let temp = TempDir::new();
+        let app = temp.0.join("app");
+        fs::create_dir_all(&app).unwrap();
+        git(&app, &["init", "-q", "-b", "main"]);
+        fs::write(app.join("f.txt"), "a\nb\n").unwrap();
+        fs::write(app.join("old.txt"), "x\n").unwrap();
+        fs::write(app.join("bin"), b"\0\x01").unwrap();
+        git(&app, &["add", "."]);
+        git(&app, &["commit", "-q", "-m", "first"]);
+        git(&app, &["mv", "old.txt", "new name.txt"]);
+        fs::write(app.join("f.txt"), "a\nb\nc\n").unwrap();
+        git(&app, &["add", "f.txt"]);
+        fs::write(app.join("f.txt"), "a\nc\nd\n").unwrap();
+        fs::write(app.join("bin"), b"\0\x02").unwrap();
+        fs::write(app.join("un tracked.txt"), "u\n").unwrap();
+
+        let status = Repository::discover(&app).unwrap().status(&app).unwrap();
+        let lines = |added, removed| Some(status::Lines { added, removed });
+        let change = |path: &str| {
+            status
+                .changes
+                .iter()
+                .find(|change| change.path == Path::new(path))
+                .unwrap()
+        };
+        assert_eq!(status.total, 4);
+        let both = change("f.txt");
+        assert_eq!(both.staged.unwrap().lines, lines(1, 0));
+        assert_eq!(both.unstaged.unwrap().lines, lines(1, 1));
+        assert_eq!(both.lines, lines(2, 1));
+        assert_eq!(change("bin").lines, None);
+        let renamed = change("new name.txt");
+        assert_eq!(renamed.letter, status::Letter::Renamed);
+        assert_eq!(renamed.from.as_deref(), Some(Path::new("old.txt")));
+        assert_eq!(change("un tracked.txt").letter, status::Letter::Untracked);
+    }
+
+    #[test]
+    fn status_never_runs_a_filter_driver_from_the_repository_config() {
+        let temp = TempDir::new();
+        let app = temp.0.join("app");
+        let ran = temp.0.join("filter ran");
+        fs::create_dir_all(&app).unwrap();
+        git(&app, &["init", "-q", "-b", "main"]);
+        fs::write(app.join("f.txt"), "a\n").unwrap();
+        git(&app, &["add", "."]);
+        git(&app, &["commit", "-q", "-m", "first"]);
+        fs::write(app.join("f.txt"), "a\nb\n").unwrap();
+        git(&app, &["add", "f.txt"]);
+        let clean = format!("touch '{}'; cat", ran.display());
+        git(&app, &["config", "filter.x.clean", &clean]);
+        git(&app, &["config", "filter.x.required", "true"]);
+        fs::write(app.join(".gitattributes"), "* filter=x\n").unwrap();
+        fs::write(app.join("f.txt"), "a\nb\nc\n").unwrap();
+
+        let status = Repository::discover(&app).unwrap().status(&app).unwrap();
+        assert!(!ran.exists(), "the repository's clean filter ran");
+        let changed = (status.changes.iter())
+            .find(|change| change.path == Path::new("f.txt"))
+            .unwrap();
+        assert_eq!(
+            changed.lines,
+            Some(status::Lines {
+                added: 2,
+                removed: 0
+            })
+        );
+    }
+
+    #[test]
+    fn a_branch_with_no_commits_has_a_status_and_no_log() {
+        let temp = TempDir::new();
+        let app = temp.0.join("app");
+        fs::create_dir_all(&app).unwrap();
+        git(&app, &["init", "-q", "-b", "main"]);
+        fs::write(app.join("f.txt"), "a\n").unwrap();
+        git(&app, &["add", "f.txt"]);
+        fs::write(app.join("f.txt"), "a\nb\n").unwrap();
+
+        let repository = Repository::discover(&app).unwrap();
+        let status = repository.status(&app).unwrap();
+        assert_eq!(
+            status.changes[0].staged.unwrap().letter,
+            status::Letter::Added
+        );
+        assert!(repository.log(&app, 10).unwrap().is_empty());
+        assert_eq!(repository.operation(&app).unwrap(), None);
+    }
+
+    #[test]
+    fn a_linked_worktree_reads_its_upstream_unpushed_commits_and_its_own_operation() {
+        let temp = TempDir::new();
+        let app = temp.0.join("app");
+        fs::create_dir_all(&app).unwrap();
+        git(&app, &["init", "-q", "-b", "main"]);
+        fs::write(app.join("f.txt"), "a\n").unwrap();
+        git(&app, &["add", "."]);
+        git(&app, &["commit", "-q", "-m", "first"]);
+        let linked = temp.0.join("app-feat");
+        git(
+            &app,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "feat",
+                linked.to_str().unwrap(),
+            ],
+        );
+        git(&linked, &["branch", "-q", "-u", "main"]);
+        fs::write(linked.join("f.txt"), "b\n").unwrap();
+        git(&linked, &["commit", "-q", "-am", "feat: b"]);
+        fs::write(app.join("f.txt"), "c\n").unwrap();
+        git(&app, &["commit", "-q", "-am", "main: c"]);
+
+        let repository = Repository::discover(&app).unwrap();
+        let status = repository.status(&linked).unwrap();
+        let upstream = status.upstream.unwrap();
+        assert_eq!(
+            (upstream.name.as_str(), upstream.ahead, upstream.behind),
+            ("main", 1, 1)
+        );
+        let log = repository.log(&linked, 10).unwrap();
+        let marks: Vec<_> = log
+            .iter()
+            .map(|c| (c.subject.as_str(), c.unpushed))
+            .collect();
+        assert_eq!(marks, [("feat: b", true), ("first", false)]);
+        assert!(
+            repository
+                .log(&app, 10)
+                .unwrap()
+                .iter()
+                .all(|c| !c.unpushed)
+        );
+
+        fs::write(app.join(".git/worktrees/app-feat/MERGE_HEAD"), "").unwrap();
+        assert_eq!(
+            repository.operation(&linked).unwrap(),
+            Some(Operation::Merging)
+        );
+        assert_eq!(repository.operation(&app).unwrap(), None);
+        fs::create_dir_all(app.join(".git/rebase-merge")).unwrap();
+        fs::write(app.join(".git/rebase-merge/msgnum"), "2\n").unwrap();
+        fs::write(app.join(".git/rebase-merge/end"), "5\n").unwrap();
+        assert_eq!(
+            repository.operation(&app).unwrap(),
+            Some(Operation::Rebasing { step: 2, total: 5 })
+        );
+    }
+
+    #[test]
+    fn a_merge_conflict_is_a_u_change_while_the_worktree_is_merging() {
+        let temp = TempDir::new();
+        let app = temp.0.join("app");
+        fs::create_dir_all(&app).unwrap();
+        git(&app, &["init", "-q", "-b", "main"]);
+        fs::write(app.join("f.txt"), "a\n").unwrap();
+        git(&app, &["add", "."]);
+        git(&app, &["commit", "-q", "-m", "first"]);
+        git(&app, &["checkout", "-q", "-b", "feat"]);
+        fs::write(app.join("f.txt"), "feat\n").unwrap();
+        git(&app, &["commit", "-q", "-am", "feat"]);
+        git(&app, &["checkout", "-q", "main"]);
+        fs::write(app.join("f.txt"), "main\n").unwrap();
+        git(&app, &["commit", "-q", "-am", "main"]);
+        git_fails(&app, &["merge", "-q", "feat"]);
+
+        let repository = Repository::discover(&app).unwrap();
+        let status = repository.status(&app).unwrap();
+        let letters: Vec<_> = (status.changes.iter())
+            .map(|change| (change.path.to_str().unwrap(), change.letter))
+            .collect();
+        assert_eq!(letters, [("f.txt", status::Letter::Conflicted)]);
+        assert_eq!(
+            repository.operation(&app).unwrap(),
+            Some(Operation::Merging)
+        );
     }
 
     #[test]

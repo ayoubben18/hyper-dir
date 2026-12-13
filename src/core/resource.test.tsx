@@ -8,6 +8,9 @@ import {
   type FakeCore,
   fakeCore,
   file,
+  type GitStatus,
+  type GitStatuses,
+  gitStatus,
   type ReadFile,
   type Result,
   type Settings,
@@ -23,6 +26,7 @@ const saved = (revision: number, density: Settings["density"] = "normal"): Setti
   density,
   textSize: "medium",
   lightTheme: "builtin/light",
+  terminalApp: "",
   darkTheme: "builtin/dark",
   revision,
 });
@@ -198,4 +202,64 @@ test("signals during a read collapse into one more read, and an older answer is 
   await act(async () => answers[1]({ status: "ok", data: textOf(1, "older") }));
   expect(shownText(result.current)).toBe("newer");
   expect(answers).toHaveLength(2);
+});
+
+const statusOf = (worktree: string, revision: number, changed: string[]): GitStatus => ({
+  project: "/code/app",
+  worktree,
+  revision,
+  checked: 0,
+  status: {
+    head: { kind: "branch", name: "main" },
+    upstream: null,
+    changes: changed.map((path) => ({
+      path,
+      from: null,
+      letter: "M",
+      lines: null,
+      staged: null,
+      unstaged: null,
+    })),
+    total: changed.length,
+  },
+  operation: null,
+  commits: [],
+});
+
+function changedBy(state: { status: string; data?: GitStatuses }): Record<string, string[]> {
+  const worktrees = readyData(state)?.worktrees ?? [];
+  return Object.fromEntries(
+    worktrees.map((s) => [s.worktree, s.status.changes.map((change) => change.path)]),
+  );
+}
+
+test("git status replaces one Worktree at a time, drops an older one, and keeps those sent before the read", async () => {
+  const fake = fakeCore();
+  let answer: ((read: Result<GitStatuses>) => void) | undefined;
+  const core: Core = {
+    listen: fake.listen,
+    commands: {
+      gitStatusGet: () => new Promise<Result<GitStatuses>>((resolve) => (answer = resolve)),
+    } as unknown as Core["commands"],
+  };
+  const { result } = renderHook(() => useResource(gitStatus), { wrapper: providedBy(core) });
+  await waitFor(() => expect(answer).toBeDefined());
+
+  fake.emit("gitStatusChanged", statusOf("/code/app-feat", 6, ["feat.ts"]));
+  fake.emit("gitStatusChanged", statusOf("/code/app", 4, ["stale.ts"]));
+  const read = { revision: 5, worktrees: [statusOf("/code/app", 5, ["a.ts"])] };
+  await act(async () => answer?.({ status: "ok", data: read }));
+  await waitFor(() =>
+    expect(changedBy(result.current)).toEqual({
+      "/code/app": ["a.ts"],
+      "/code/app-feat": ["feat.ts"],
+    }),
+  );
+
+  act(() => fake.emit("gitStatusChanged", statusOf("/code/app", 7, ["b.ts"])));
+  act(() => fake.emit("gitStatusChanged", statusOf("/code/app", 3, ["older.ts"])));
+  expect(changedBy(result.current)).toEqual({
+    "/code/app": ["b.ts"],
+    "/code/app-feat": ["feat.ts"],
+  });
 });

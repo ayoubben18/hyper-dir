@@ -21,6 +21,13 @@ export type Resource<T extends Revisioned, A, E extends EventName> = {
       /** True when the event changed what `read` returns for `args`: it is read again. */
       stale: (payload: EventPayload<E>, args: A) => boolean;
     }
+  | {
+      /**
+       * Merges the event's payload (a patch) into the held value; returns `held` itself to
+       * drop it. Patches arriving before the first read lands are folded in after it.
+       */
+      fold: (held: T, payload: EventPayload<E>, args: A) => T;
+    }
 );
 
 /** Declares a piece of live core state: how to read it and which event replaces it or marks it stale. */
@@ -39,6 +46,8 @@ type Entry = {
   closed: boolean;
   reading: boolean;
   readAgain: boolean;
+  /** Patches held until the first read lands (`fold` resources). */
+  patches: unknown[];
 };
 
 const entriesByCore = new WeakMap<Core, Map<object, Map<string, Entry>>>();
@@ -60,6 +69,18 @@ function settle(entry: Entry, next: Result<Revisioned>) {
     if (held.status === "ready" && next.data.revision <= held.data.revision) return;
     entry.state = { status: "ready", data: next.data };
   }
+  for (const notify of entry.subscribers) notify();
+}
+
+// A patch carries its own revisions; `fold` decides what is older, not the held revision.
+function foldPatches<T, P, A>(entry: Entry, fold: (held: T, payload: P, args: A) => T, args: A) {
+  const held = entry.state;
+  const patches = entry.patches;
+  entry.patches = [];
+  if (held.status !== "ready") return;
+  const next = patches.reduce<T>((value, patch) => fold(value, patch as P, args), held.data as T);
+  if (next === held.data) return;
+  entry.state = { status: "ready", data: next as Revisioned };
   for (const notify of entry.subscribers) notify();
 }
 
@@ -94,6 +115,7 @@ function open<T extends Revisioned, A, E extends EventName>(
     closed: false,
     reading: false,
     readAgain: false,
+    patches: [],
   };
   entries.set(key, entry);
   const read = () => resource.read(core.commands, args);
@@ -101,6 +123,9 @@ function open<T extends Revisioned, A, E extends EventName>(
     const listening = await core.listen(resource.event, (payload) => {
       if ("apply" in resource) {
         settle(entry, { status: "ok", data: resource.apply(payload, args) });
+      } else if ("fold" in resource) {
+        entry.patches.push(payload);
+        if (entry.state.status === "ready") foldPatches(entry, resource.fold, args);
       } else if (resource.stale(payload, args)) {
         void reread(entry, read);
       }
@@ -109,6 +134,7 @@ function open<T extends Revisioned, A, E extends EventName>(
     if (entry.closed) return listening.data();
     entry.unlisten = listening.data;
     await reread(entry, read);
+    if ("fold" in resource) foldPatches(entry, resource.fold, args);
   })();
   return entry;
 }

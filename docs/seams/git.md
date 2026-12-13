@@ -2,11 +2,13 @@
 
 **Interface:**
 - `git::Repository::discover(path) -> CoreResult<Repository>` resolves any folder inside a repository (a subfolder, a linked worktree) to its **Main worktree**.
-- `repo.main_worktree() -> &Path` (canonical), `repo.worktrees() -> CoreResult<Vec<Worktree>>`.
-- `Worktree { path, head: Head::Branch { name } | Head::Detached { sha }, locked, main }`. Entries git reports as prunable are left out.
+- `repo.main_worktree() -> &Path` (canonical), `repo.worktrees()`.
+- `Worktree { path, head: Head::Branch { name } | Head::Detached { sha }, locked, main }`. Prunable entries are left out.
 - `repo.layout() -> CoreResult<Layout>`: the git dirs, canonical; `layout.common()`, `layout.contains(path)` (under any of its git dirs), `layout.classify(path) -> Option<GitChange>` (`Head(worktree)`, `Worktree(worktree)`, `Refs`, `WorktreeList`, `Excludes`).
 - `repo.ignored(worktree, paths) -> CoreResult<Vec<PathBuf>>`: which relative paths git's ignore rules exclude (`check-ignore`; a tracked file, or a folder holding one, never is).
-- Later tasks add read queries on `Repository` (status, log); each returns typed data, never raw output.
+- `repo.status(worktree) -> CoreResult<WorktreeStatus { head, upstream: Option<Upstream { name, ahead, behind }>, changes, total }>`: each `Change { path, from (rename), letter, lines, staged, unstaged }`, a side `{ letter, lines }`; letters `M A D R ? U`; `lines { added, removed }` against HEAD, `None` for binary, untracked, conflicted; at most 5 000 listed, `total` exact.
+- `repo.operation(worktree) -> CoreResult<Option<Operation>>`: `merging`, `rebasing { step, total }`, `cherryPicking`, `reverting`, from its own git dir.
+- `repo.log(worktree, n) -> CoreResult<Vec<Commit { sha, subject, time, unpushed }>>`: `time` in Unix seconds, `unpushed` only with an Upstream.
 
 Invariants:
 - Read-only: no method writes to a repository, and every run sets `GIT_OPTIONAL_LOCKS=0`, so reading never takes the index lock.

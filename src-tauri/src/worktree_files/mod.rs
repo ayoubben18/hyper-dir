@@ -14,7 +14,7 @@ use crate::blocking::off_main;
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
 use crate::revision;
 pub use confine::{Confined, confine};
-pub use file::{FilesExist, ReadFile};
+pub use file::{FilesExist, ReadFile, line_count};
 pub use folder::Folder;
 
 /// The entries of `folder` (relative to `worktree`; `""` is the Worktree itself).

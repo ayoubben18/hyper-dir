@@ -6,7 +6,7 @@ import type { Find } from "./find";
 import { identityStyle, labelOf, sameFile, showHere, tabKey } from "./labels";
 import { isMarkdown } from "./markdown";
 
-const MOST_SPLITS = 3;
+export const MOST_SPLITS = 3;
 
 type SplitPaneProps = { view: WindowView; registry: Registry; split: Split; index: number };
 

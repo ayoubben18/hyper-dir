@@ -46,6 +46,11 @@ export function showHere(file: TabFile): OpenTarget {
   return { ...file, line: null, where: "here", keep: false };
 }
 
+/** Opens a file as a click in the tree does: the Preview tab, or a kept Tab on a double-click. */
+export function openFromList(file: TabFile, keep: boolean): OpenTarget {
+  return { ...file, line: null, where: "here", keep };
+}
+
 function baseName(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);
 }

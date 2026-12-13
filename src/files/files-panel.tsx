@@ -1,7 +1,9 @@
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import {
   type FolderArgs,
   folder,
+  type GitStatus,
+  gitStatus,
   type Project,
   registry,
   useCommand,
@@ -10,10 +12,13 @@ import {
   type WindowView,
   windowView,
 } from "../core";
+import { byWorktree, letterClass, type TreeMarks, treeMarks } from "../git/changes";
+import { AheadBehind, ChangedPill, StatusLetter } from "../git/marks";
+import { openFromList } from "../reader/labels";
 import { VirtualRows, type VirtualRowsHandle } from "../reader/virtual-rows";
 import { ProjectAvatar } from "../shell/avatar";
 import { Icon } from "../shell/icons";
-import { headName } from "../shell/worktree-row";
+import { BranchName } from "../shell/worktree-row";
 import { type Row, shownFolders, treeRows } from "./rows";
 import "./files.css";
 
@@ -48,10 +53,20 @@ function Tree({
   const listings = useResources(folder, shown);
   const byFolder = new Map(shown.map((args, i) => [folderKey(args), listings[i]]));
   const rows = treeRows(projects, view, (args) => byFolder.get(folderKey(args)));
+  const statusState = useResource(gitStatus);
+  const statuses = useMemo(
+    () => byWorktree(statusState.status === "ready" ? statusState.data : null),
+    [statusState],
+  );
+  const marks = useMemo(
+    () => new Map([...statuses].map(([worktree, status]) => [worktree, treeMarks(status)])),
+    [statuses],
+  );
 
   const expandProject = useCommand((c) => c.windowViewExpandProject);
   const expand = useCommand((c) => c.windowViewExpand);
   const open = useCommand((c) => c.windowViewOpen);
+  const pickWorktree = useCommand((c) => c.windowViewGit);
   const [selected, setSelected] = useState<string | null>(null);
   const list = useRef<VirtualRowsHandle>(null);
   const revealed = useRef<Reveal | null>(null);
@@ -71,7 +86,7 @@ function Tree({
   // A single click opens the Preview tab; a double-click keeps it.
   const pickFile = (row: Row & { kind: "entry" }, keep: boolean) => {
     setSelected(row.key);
-    void open.run({ worktree: row.worktree, path: row.path, line: null, where: "here", keep });
+    void open.run(openFromList({ worktree: row.worktree, path: row.path }, keep));
   };
 
   const onRow = (row: Row) => {
@@ -79,6 +94,7 @@ function Tree({
       case "project":
         return void expandProject.run(row.project.path, !row.open);
       case "worktree":
+        void pickWorktree.run(null, row.worktree.path);
         return void expand.run(row.worktree.path, "", !row.open);
       case "entry":
         if (row.entry.kind === "file") return pickFile(row, false);
@@ -104,6 +120,8 @@ function Tree({
         row={(index) => (
           <TreeRow
             row={rows[index]}
+            statuses={statuses}
+            marks={marks}
             selected={rows[index].key === selected}
             onClick={() => onRow(rows[index])}
             onDoubleClick={() => {
@@ -119,12 +137,15 @@ function Tree({
 
 type TreeRowProps = {
   row: Row;
+  /** By Worktree path. */
+  statuses: Map<string, GitStatus>;
+  marks: Map<string, TreeMarks>;
   selected: boolean;
   onClick: () => void;
   onDoubleClick: () => void;
 };
 
-function TreeRow({ row, selected, onClick, onDoubleClick }: TreeRowProps) {
+function TreeRow({ row, statuses, marks, selected, onClick, onDoubleClick }: TreeRowProps) {
   switch (row.kind) {
     case "project": {
       const { project } = row;
@@ -140,11 +161,16 @@ function TreeRow({ row, selected, onClick, onDoubleClick }: TreeRowProps) {
           <Icon name="chev" />
           <ProjectAvatar project={project} small />
           <span className="rn">{project.name}</span>
-          {project.missing && <span className="bdg miss">Folder missing</span>}
+          {project.missing ? (
+            <span className="bdg miss">Folder missing</span>
+          ) : (
+            <ChangedPill statuses={project.worktrees.map((w) => statuses.get(w.path))} />
+          )}
         </button>
       );
     }
-    case "worktree":
+    case "worktree": {
+      const status = statuses.get(row.worktree.path);
       return (
         <button
           type="button"
@@ -154,16 +180,27 @@ function TreeRow({ row, selected, onClick, onDoubleClick }: TreeRowProps) {
           onClick={onClick}
         >
           <Icon name="chev" />
-          <span className="brn">
-            <Icon name="branch" />
-            <span>{headName(row.worktree.head)}</span>
+          <BranchName head={row.worktree.head} />
+          <span className="gst">
+            <ChangedPill statuses={[status]} />
+            <AheadBehind status={status} />
           </span>
           <span className="pth">{row.worktree.path}</span>
         </button>
       );
+    }
     case "entry": {
       const isFolder = row.entry.kind === "folder";
-      const classes = ["tr", isFolder && "dir", row.entry.ignored && "ign", selected && "on"];
+      const worktreeMarks = marks.get(row.worktree);
+      const letter = isFolder ? undefined : worktreeMarks?.letters.get(row.path);
+      const holdsChanges = isFolder && !row.open && worktreeMarks?.folders.has(row.path);
+      const classes = [
+        "tr",
+        isFolder && "dir",
+        row.entry.ignored && "ign",
+        letter && letterClass(letter),
+        selected && "on",
+      ];
       return (
         <button
           type="button"
@@ -176,6 +213,8 @@ function TreeRow({ row, selected, onClick, onDoubleClick }: TreeRowProps) {
         >
           <Icon name={isFolder ? "chev" : "files"} />
           <span className="nm">{row.entry.name}</span>
+          {letter && <StatusLetter letter={letter} />}
+          {holdsChanges && <span className="dd" title="Has changes" />}
         </button>
       );
     }

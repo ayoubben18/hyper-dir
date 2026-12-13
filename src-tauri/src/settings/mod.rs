@@ -18,6 +18,8 @@ pub struct Settings {
     /// Theme ids; one that names no Theme of its kind shows the built-in.
     pub light_theme: String,
     pub dark_theme: String,
+    /// The app "Open in terminal" opens a Worktree with; empty means Terminal.
+    pub terminal_app: String,
     /// Increments on every save; the UI drops any payload older than the one it holds.
     pub revision: u32,
 }
@@ -30,6 +32,7 @@ impl Default for Settings {
             text_size: TextSize::Medium,
             light_theme: BUILTIN_LIGHT.into(),
             dark_theme: BUILTIN_DARK.into(),
+            terminal_app: String::new(),
             revision: 0,
         }
     }
@@ -73,6 +76,8 @@ pub struct SettingsChanges {
     pub light_theme: Option<String>,
     #[specta(optional)]
     pub dark_theme: Option<String>,
+    #[specta(optional)]
+    pub terminal_app: Option<String>,
 }
 
 impl Settings {
@@ -91,6 +96,9 @@ impl Settings {
         }
         if let Some(dark_theme) = changes.dark_theme {
             self.dark_theme = dark_theme;
+        }
+        if let Some(terminal_app) = changes.terminal_app {
+            self.terminal_app = terminal_app;
         }
     }
 }
@@ -174,5 +182,24 @@ mod tests {
             ..Settings::default()
         };
         assert_eq!(settings, expected);
+    }
+
+    #[test]
+    fn settings_saved_before_the_terminal_app_existed_still_load() {
+        let saved = serde_json::json!({
+            "appearance": "dark",
+            "density": "roomy",
+            "textSize": "medium",
+            "lightTheme": "paper",
+            "darkTheme": "mine",
+            "revision": 7,
+        });
+
+        let settings: Settings = serde_json::from_value(saved).unwrap();
+        assert_eq!(settings.terminal_app, "");
+        assert_eq!(
+            (settings.dark_theme.as_str(), settings.revision),
+            ("mine", 7)
+        );
     }
 }

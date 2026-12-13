@@ -23,6 +23,7 @@ pub struct WindowView {
     pub splits: Vec<Split>,
     /// Index into `splits`.
     pub focused: u32,
+    pub git: GitPanel,
 }
 
 impl Default for WindowView {
@@ -33,8 +34,19 @@ impl Default for WindowView {
             tabs: Vec::new(),
             splits: vec![Split::default()],
             focused: 0,
+            git: GitPanel::default(),
         }
     }
+}
+
+/// The Git panel of one Window.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GitPanel {
+    pub open: bool,
+    /// The Worktree it shows: the last one picked, or the focused Split's once focus moves
+    /// to another Tab. Unset until then, and once the Worktree leaves the Registry.
+    pub worktree: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
@@ -254,6 +266,11 @@ impl WindowView {
         }
     }
 
+    /// The Tab the focused Split shows.
+    fn focused_tab(&self) -> Option<&TabFile> {
+        (self.splits.get(self.focused as usize)).and_then(|split| split.tab.as_ref())
+    }
+
     fn showing(&self, file: &TabFile) -> Option<usize> {
         (self.splits.iter()).position(|split| split.tab.as_ref() == Some(file))
     }
@@ -290,42 +307,58 @@ impl WindowViews {
     pub fn change(&mut self, label: &str, change: impl FnOnce(&mut WindowView)) {
         let revision = self.revision + 1;
         let view = self.views.entry(label.to_owned()).or_default();
+        let focused = view.focused_tab().cloned();
         change(view);
+        // The Git panel follows focus to another Tab.
+        if let Some(now) = view.focused_tab()
+            && focused.as_ref() != Some(now)
+        {
+            view.git.worktree = Some(now.worktree.clone());
+        }
         view.revision = revision;
     }
 
-    pub fn holds_any(&self, matches: impl Fn(&Path) -> bool) -> bool {
+    /// Whether any view holds a Project `removed` picks, or shows a Worktree `gone` picks in
+    /// its Git panel.
+    pub fn holds_any(&self, removed: impl Fn(&Path) -> bool, gone: impl Fn(&Path) -> bool) -> bool {
         (self.views.values()).any(|view| {
-            view.projects.keys().any(|p| matches(p))
-                || view.tabs.iter().any(|t| matches(&t.project))
+            view.projects.keys().any(|p| removed(p))
+                || view.tabs.iter().any(|t| removed(&t.project))
+                || view.git.worktree.as_deref().is_some_and(&gone)
         })
     }
 
-    /// Drops the Projects `matches` picks from every view, inside `Store::update`. Returns
-    /// each changed view with its label and the Worktrees it no longer holds.
-    pub fn drop_projects(
+    /// Drops the Projects `removed` picks from every view, and lets go of a Git panel
+    /// Worktree `gone` picks, inside `Store::update`. Returns each changed view with its
+    /// label and the Worktrees it no longer holds.
+    pub fn forget(
         &mut self,
-        matches: impl Fn(&Path) -> bool,
+        removed: impl Fn(&Path) -> bool,
+        gone: impl Fn(&Path) -> bool,
     ) -> Vec<(String, WindowView, BTreeSet<PathBuf>)> {
         let revision = self.revision + 1;
         let mut dropped = Vec::new();
         for (label, view) in &mut self.views {
-            let (gone, kept) = std::mem::take(&mut view.projects)
+            let (left, kept) = std::mem::take(&mut view.projects)
                 .into_iter()
-                .partition::<BTreeMap<_, _>, _>(|(project, _)| matches(project));
+                .partition::<BTreeMap<_, _>, _>(|(project, _)| removed(project));
             view.projects = kept;
             let (closed, tabs) = std::mem::take(&mut view.tabs)
                 .into_iter()
-                .partition::<Vec<_>, _>(|tab| matches(&tab.project));
+                .partition::<Vec<_>, _>(|tab| removed(&tab.project));
             view.tabs = tabs;
-            if gone.is_empty() && closed.is_empty() {
+            let let_go = view.git.worktree.as_deref().is_some_and(&gone);
+            if let_go {
+                view.git.worktree = None;
+            }
+            if left.is_empty() && closed.is_empty() && !let_go {
                 continue;
             }
             for tab in &closed {
                 view.unshow(&tab.file);
             }
             view.revision = revision;
-            let worktrees = (gone.into_values())
+            let worktrees = (left.into_values())
                 .flat_map(|expanded| expanded.folders.into_keys())
                 .chain(closed.into_iter().map(|tab| tab.file.worktree))
                 .collect();
@@ -451,7 +484,7 @@ mod tests {
                 .insert(PROJECT.into(), [PathBuf::from("src")].into());
         });
 
-        let dropped = views.drop_projects(|project| project == Path::new(PROJECT));
+        let dropped = views.forget(|project| project == Path::new(PROJECT), |_| false);
 
         let view = views.view("main");
         assert_eq!(tabs(&view), [("lib.rs", false)]);
@@ -459,5 +492,57 @@ mod tests {
         assert!(view.projects.is_empty());
         assert_eq!(dropped.len(), 1);
         assert_eq!(dropped[0].2, [PathBuf::from(PROJECT)].into());
+    }
+
+    #[test]
+    fn a_view_saved_before_the_git_panel_existed_still_loads_with_its_tabs() {
+        let mut views = WindowViews::default();
+        views.change("main", |view| open(view, "a.rs", Place::Here, true));
+        let mut saved = serde_json::to_value(&views).unwrap();
+        saved["views"]["main"]
+            .as_object_mut()
+            .unwrap()
+            .remove("git");
+
+        let loaded: WindowViews = serde_json::from_value(saved).unwrap();
+        let view = loaded.view("main");
+        assert_eq!(tabs(&view), [("a.rs", false)]);
+        assert_eq!(view.git, GitPanel::default());
+    }
+
+    #[test]
+    fn a_git_panel_lets_go_of_a_worktree_that_left_the_registry() {
+        let linked = PathBuf::from("/code/app-feat");
+        let mut views = WindowViews::default();
+        for label in ["main", "other"] {
+            views.change(label, |view| {
+                view.git = GitPanel {
+                    open: true,
+                    worktree: Some(if label == "main" {
+                        linked.clone()
+                    } else {
+                        PROJECT.into()
+                    }),
+                }
+            });
+        }
+        let gone = |worktree: &Path| worktree == linked;
+        assert!(views.holds_any(|_| false, gone));
+
+        let dropped = views.forget(|_| false, gone);
+
+        assert_eq!(
+            views.view("main").git,
+            GitPanel {
+                open: true,
+                worktree: None
+            }
+        );
+        assert_eq!(
+            views.view("other").git.worktree,
+            Some(PathBuf::from(PROJECT))
+        );
+        let labels: Vec<_> = dropped.iter().map(|(label, ..)| label.as_str()).collect();
+        assert_eq!(labels, ["main"]);
     }
 }

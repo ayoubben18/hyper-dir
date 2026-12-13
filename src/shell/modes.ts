@@ -12,7 +12,7 @@ export const MODES: Record<Mode, { label: string; icon: IconName; keys?: string;
       keys: "⌘⇧F",
       empty: "Search arrives with cross-project search.",
     },
-    changes: { label: "Changes", icon: "diff", empty: "Changes arrive with git status." },
+    changes: { label: "Changes", icon: "diff" },
     projects: { label: "Projects", icon: "projects" },
     window: {
       label: "Window",

@@ -33,6 +33,13 @@
   --syn-punctuation: var(--text-2);
   --syn-link: color-mix(in srgb, var(--accent) 90%, var(--text));
 
+  /* git status letters: modified, added, deleted, conflicted, untracked. */
+  --st-M: color-mix(in srgb, var(--warn) 85%, var(--text));
+  --st-A: color-mix(in srgb, var(--ok) 85%, var(--text));
+  --st-D: color-mix(in srgb, var(--danger) 85%, var(--text));
+  --st-U: color-mix(in srgb, var(--danger) 85%, var(--text));
+  --st-Q: color-mix(in srgb, var(--ok) 60%, var(--text-2));
+
   /* A line an open landed on. */
   --mark-bg: color-mix(in srgb, var(--accent) 13%, transparent);
   /* Find's matches, and the one it is on. */

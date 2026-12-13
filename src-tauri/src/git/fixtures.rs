@@ -4,7 +4,7 @@
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Output},
     sync::atomic::{AtomicU32, Ordering},
 };
 
@@ -33,7 +33,18 @@ impl Drop for TempDir {
 
 /// Sets up fixtures with git, isolated from the machine's git configuration.
 pub fn git(folder: &Path, args: &[&str]) {
-    let output = Command::new("git")
+    let output = run(folder, args);
+    assert!(output.status.success(), "git {args:?}: {output:?}");
+}
+
+/// Like `git`, for a step that must fail, such as a merge that conflicts.
+pub fn git_fails(folder: &Path, args: &[&str]) {
+    let output = run(folder, args);
+    assert!(!output.status.success(), "git {args:?} succeeded");
+}
+
+fn run(folder: &Path, args: &[&str]) -> Output {
+    Command::new("git")
         .arg("-C")
         .arg(folder)
         .args(args)
@@ -44,6 +55,5 @@ pub fn git(folder: &Path, args: &[&str]) {
         .env("GIT_COMMITTER_NAME", "Test")
         .env("GIT_COMMITTER_EMAIL", "test@example.invalid")
         .output()
-        .unwrap();
-    assert!(output.status.success(), "git {args:?}: {output:?}");
+        .unwrap()
 }

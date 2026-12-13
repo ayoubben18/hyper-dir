@@ -1,5 +1,6 @@
 import type {
   ExpandedProject_Serialize,
+  GitPanel_Serialize,
   OpenTarget_Deserialize,
   Split_Serialize,
   WindowView_Serialize,
@@ -9,6 +10,7 @@ import { defineResource } from "./resource";
 export type WindowView = WindowView_Serialize;
 export type ExpandedProject = ExpandedProject_Serialize;
 export type Split = Split_Serialize;
+export type GitPanel = GitPanel_Serialize;
 export type OpenTarget = OpenTarget_Deserialize;
 export type { Place, SplitMode, Tab, TabFile } from "./bindings";
 

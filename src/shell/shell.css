@@ -29,7 +29,8 @@ body {
   -webkit-user-select: none;
 }
 button,
-select {
+select,
+input {
   font: inherit;
   color: inherit;
 }
@@ -165,6 +166,7 @@ svg.i {
   scrollbar-width: none;
 }
 .rb {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -181,6 +183,20 @@ svg.i {
   transition:
     background-color var(--dur-fast) var(--ease-out),
     transform 100ms var(--ease-out);
+}
+.rb .badge {
+  position: absolute;
+  top: 3px;
+  right: 9px;
+  min-width: 16px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  font: 600 var(--ui-size-3xs) var(--font-ui);
+  line-height: 15px;
+  text-align: center;
+  color: color-mix(in srgb, var(--warn) 70%, var(--text));
+  background: color-mix(in srgb, var(--warn) 20%, var(--surface));
 }
 .rb kbd {
   font-size: var(--ui-size-3xs);
@@ -345,10 +361,15 @@ svg.i {
 }
 
 .picker {
+  color: var(--text);
   height: 28px;
   padding: 0 8px;
   border-radius: var(--radius-m);
   border: 1px solid var(--border);
   background: var(--surface);
   font-size: var(--ui-size-s);
+}
+input.picker {
+  user-select: text;
+  -webkit-user-select: text;
 }
