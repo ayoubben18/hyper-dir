@@ -16,6 +16,7 @@ Invariants:
 **Files:**
 - `src-tauri/src/git/` — process runner, porcelain parsers, `Repository`, `Worktree`
 **Callers never:** spawn `git` or parse git output outside `src-tauri/src/git/`; link a git library (ADR-0001: the `git` CLI).
+**Exceptions:** `src-tauri/resources/hd` (outside the app) runs `git rev-parse` as an advisory pre-check only, to print "not a git repository" in the terminal; the core's `discover` is the verdict (it still refuses bare repositories the script passes).
 **Check:** `grep -rnE 'Command::new\("git"\)|"--porcelain' src-tauri/src | grep -v '^src-tauri/src/git/'`
 **Status:** settled
 **Decision:** see ADR-0001

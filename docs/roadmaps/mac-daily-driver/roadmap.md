@@ -39,7 +39,7 @@ hyper-dir is the app kept open all day on the user's Mac: every part of the Rail
       plan: ⬜ unplanned      status: pending
 - [ ] **open-from-cli** — `hd <path>` command and a Finder action that register the folder if needed and open it in a Window
       depends-on: [project-registry, window-views]
-      plan: ⬜ unplanned      status: pending
+      plan: ✅ planned      status: pending
 
 ## Not yet specified
 - Plugins — wanted, but what a first plugin does is unknown. Until then the core keeps clean internal seams; graduates once a first real plugin is named.
