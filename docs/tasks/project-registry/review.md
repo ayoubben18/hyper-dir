@@ -37,3 +37,9 @@
 
 ## Architecture sync
 No open findings. Applied in place: tech-stack Entry Points gain the six `registry_*` commands and `RegistryChanged`; Stack gains `tauri-plugin-dialog` =2.9.0 (Rust only); Constraints cover `registry.json` through `store::Store` and the `git` CLI requirement; the Core testing exemplar moves to `src-tauri/src/store.rs` plus the git temp-repo tests. Git seam gains the blocking-call invariant and moves to `settled` (code landed, Check empty, its one caller goes through it); theme-tokens lists `--p1`…`--p6`.
+
+## PR review
+PR #2, 2026-12-13. Seams: 1 applied ✅. Rules: 1 applied ✅. Security: clean.
+
+- ✅ seams — `docs/seams/git.md` now states that `Worktree` / `Head` are a persisted format (`registry.json`) and sent to the UI: new fields take a serde default, never rename one. A Registry-owned stored type would be the heavier alternative if the format needs to diverge from git's.
+- ✅ rules — add card said "checkouts" (a CONTEXT.md _Avoid_ term); now "worktrees".

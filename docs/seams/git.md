@@ -10,6 +10,7 @@ Invariants:
 - Read-only: no method writes to a repository, and every run sets `GIT_OPTIONAL_LOCKS=0`, so reading never takes the index lock.
 - Runs are non-interactive (`LC_ALL=C`, no pager, no credential prompts) and time out.
 - Errors are `CoreError` kinds: `gitMissing`, `notARepository`, `bareRepository`, `folderMissing`, `gitFailed` (with git's stderr, or a timeout).
+- `Worktree` and `Head` are serialized (camelCase, `Head` tagged by `kind`), stored in `registry.json` and sent to the UI: a new field takes a serde default, and a field is never renamed.
 - Calls block until git exits (20 s timeout); callers run them off the main thread and never inside `Store::update`.
 
 **Files:**

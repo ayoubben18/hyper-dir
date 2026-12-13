@@ -45,7 +45,7 @@ export function AddProject({ onClose }: { onClose: () => void }) {
         </h3>
         {candidate.resolvedFrom && <p>{resolveNote(candidate.resolvedFrom, candidate.name)}</p>}
         <p>
-          Git knows these checkouts of <b>{candidate.name}</b>. New worktrees show up when you press
+          Git knows these worktrees of <b>{candidate.name}</b>. New worktrees show up when you press
           Refresh.
         </p>
         <div className="found">
