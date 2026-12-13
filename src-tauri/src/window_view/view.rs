@@ -493,4 +493,56 @@ mod tests {
         assert_eq!(dropped.len(), 1);
         assert_eq!(dropped[0].2, [PathBuf::from(PROJECT)].into());
     }
+
+    #[test]
+    fn a_view_saved_before_the_git_panel_existed_still_loads_with_its_tabs() {
+        let mut views = WindowViews::default();
+        views.change("main", |view| open(view, "a.rs", Place::Here, true));
+        let mut saved = serde_json::to_value(&views).unwrap();
+        saved["views"]["main"]
+            .as_object_mut()
+            .unwrap()
+            .remove("git");
+
+        let loaded: WindowViews = serde_json::from_value(saved).unwrap();
+        let view = loaded.view("main");
+        assert_eq!(tabs(&view), [("a.rs", false)]);
+        assert_eq!(view.git, GitPanel::default());
+    }
+
+    #[test]
+    fn a_git_panel_lets_go_of_a_worktree_that_left_the_registry() {
+        let linked = PathBuf::from("/code/app-feat");
+        let mut views = WindowViews::default();
+        for label in ["main", "other"] {
+            views.change(label, |view| {
+                view.git = GitPanel {
+                    open: true,
+                    worktree: Some(if label == "main" {
+                        linked.clone()
+                    } else {
+                        PROJECT.into()
+                    }),
+                }
+            });
+        }
+        let gone = |worktree: &Path| worktree == linked;
+        assert!(views.holds_any(|_| false, gone));
+
+        let dropped = views.forget(|_| false, gone);
+
+        assert_eq!(
+            views.view("main").git,
+            GitPanel {
+                open: true,
+                worktree: None
+            }
+        );
+        assert_eq!(
+            views.view("other").git.worktree,
+            Some(PathBuf::from(PROJECT))
+        );
+        let labels: Vec<_> = dropped.iter().map(|(label, ..)| label.as_str()).collect();
+        assert_eq!(labels, ["main"]);
+    }
 }

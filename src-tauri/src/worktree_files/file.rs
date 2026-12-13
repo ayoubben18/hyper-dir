@@ -194,6 +194,23 @@ mod tests {
     }
 
     #[test]
+    fn a_text_file_counts_its_lines_as_git_does_and_a_binary_or_large_one_has_no_count() {
+        let temp = TempDir::new();
+        let count = |name: &str, bytes: &[u8]| {
+            fs::write(temp.0.join(name), bytes).unwrap();
+            line_count(&confined_in(&temp.0, name))
+        };
+        assert_eq!(count("ended.txt", b"a\nb\n"), Some(2));
+        assert_eq!(count("unended.txt", b"a\nb"), Some(2));
+        assert_eq!(count("empty.txt", b""), Some(0));
+        assert_eq!(count("bin", b"a\n\0b\n"), None);
+        let large = [b"a\n".as_slice()]
+            .repeat(PLAIN_LIMIT as usize / 2 + 1)
+            .concat();
+        assert_eq!(count("large.txt", &large), None);
+    }
+
+    #[test]
     fn a_file_over_the_text_limit_is_too_large_and_a_gone_one_is_missing() {
         let temp = TempDir::new();
         let huge = fs::File::create(temp.0.join("huge.log")).unwrap();

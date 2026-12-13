@@ -216,7 +216,7 @@ fn canonical_folder(path: &Path) -> CoreResult<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fixtures::{TempDir, git};
+    use fixtures::{TempDir, git, git_fails};
 
     fn kind_of(result: CoreResult<Repository>) -> CoreErrorKind {
         match result {
@@ -447,6 +447,35 @@ mod tests {
         assert_eq!(
             repository.operation(&app).unwrap(),
             Some(Operation::Rebasing { step: 2, total: 5 })
+        );
+    }
+
+    #[test]
+    fn a_merge_conflict_is_a_u_change_while_the_worktree_is_merging() {
+        let temp = TempDir::new();
+        let app = temp.0.join("app");
+        fs::create_dir_all(&app).unwrap();
+        git(&app, &["init", "-q", "-b", "main"]);
+        fs::write(app.join("f.txt"), "a\n").unwrap();
+        git(&app, &["add", "."]);
+        git(&app, &["commit", "-q", "-m", "first"]);
+        git(&app, &["checkout", "-q", "-b", "feat"]);
+        fs::write(app.join("f.txt"), "feat\n").unwrap();
+        git(&app, &["commit", "-q", "-am", "feat"]);
+        git(&app, &["checkout", "-q", "main"]);
+        fs::write(app.join("f.txt"), "main\n").unwrap();
+        git(&app, &["commit", "-q", "-am", "main"]);
+        git_fails(&app, &["merge", "-q", "feat"]);
+
+        let repository = Repository::discover(&app).unwrap();
+        let status = repository.status(&app).unwrap();
+        let letters: Vec<_> = (status.changes.iter())
+            .map(|change| (change.path.to_str().unwrap(), change.letter))
+            .collect();
+        assert_eq!(letters, [("f.txt", status::Letter::Conflicted)]);
+        assert_eq!(
+            repository.operation(&app).unwrap(),
+            Some(Operation::Merging)
         );
     }
 

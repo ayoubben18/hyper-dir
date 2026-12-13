@@ -183,4 +183,23 @@ mod tests {
         };
         assert_eq!(settings, expected);
     }
+
+    #[test]
+    fn settings_saved_before_the_terminal_app_existed_still_load() {
+        let saved = serde_json::json!({
+            "appearance": "dark",
+            "density": "roomy",
+            "textSize": "medium",
+            "lightTheme": "paper",
+            "darkTheme": "mine",
+            "revision": 7,
+        });
+
+        let settings: Settings = serde_json::from_value(saved).unwrap();
+        assert_eq!(settings.terminal_app, "");
+        assert_eq!(
+            (settings.dark_theme.as_str(), settings.revision),
+            ("mine", 7)
+        );
+    }
 }

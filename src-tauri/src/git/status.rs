@@ -344,6 +344,18 @@ mod tests {
     }
 
     #[test]
+    fn past_the_cap_the_list_stops_and_the_total_stays_exact() {
+        let mut output = b"# branch.oid 1111\0# branch.head main\0".to_vec();
+        for n in 0..=MAX_CHANGES {
+            output.extend_from_slice(format!("? file-{n}.txt\0").as_bytes());
+        }
+
+        let status = parse(&output).status;
+        assert_eq!(status.changes.len(), 5_000);
+        assert_eq!(status.total, 5_001);
+    }
+
+    #[test]
     fn numstat_reads_renames_by_their_new_path_and_binary_files_without_counts() {
         let numstat = parse_numstat(b"-\t-\tbin\x002\t0\tf.txt\x000\t3\t\0old.txt\0new name.txt\0");
         assert_eq!(numstat[&PathBuf::from("bin")], None);
