@@ -1,6 +1,6 @@
 # Task: App foundation
 
-**Status**: In dev
+**Status**: Completed
 **Type**: Full-stack
 **Created**: 2026-12-12
 **Roadmap**: mac-daily-driver (root task)
