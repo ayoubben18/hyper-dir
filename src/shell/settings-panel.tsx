@@ -141,8 +141,10 @@ function ThemePicker({
           </option>
         ))}
       </select>
-      {chosen?.problems.map((problem) => (
-        <small key={problem}>{problem}</small>
+      {chosen?.problems.map((problem, i) => (
+        // Problem lines are not guaranteed unique, and the list is replaced whole.
+        // biome-ignore lint/suspicious/noArrayIndexKey: position is the identity here
+        <small key={i}>{problem}</small>
       ))}
     </label>
   );

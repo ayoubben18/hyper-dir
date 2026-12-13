@@ -21,3 +21,9 @@ Applied in place (commit below): tech-stack Entry Points (two commands, entry `s
 ### ⬜ [needs-judgment] "Missing Theme" as a domain term → `/domain-model`
 - **What**: a chosen Theme whose file is gone; the built-in of its kind shows and the choice is kept until the file returns (`ThemeStatus::Missing`). Mirrors **Missing project**.
 - **Proposed**: add **Missing Theme** to `CONTEXT.md` Language after **Theme** (_Avoid_: deleted theme, broken theme), or keep it only in the seam doc.
+
+## PR review
+PR #3, 2026-12-13. Seams: clean. Rules: 1 applied ✅, 1 open ⬜. Security: clean.
+
+- ✅ rules — problem rows in the Theme pickers were keyed by their text, which isn't unique (a key unknown both at top level and in `colors` yields two identical lines → duplicate React keys). Now keyed by position (`src/shell/settings-panel.tsx`).
+- ⬜ rules (needs-judgment) — problem lines from `src-tauri/src/themes/file.rs` don't name their section: `{ "accnt": …, "colors": { "accnt": … } }` gives "accnt: unknown key, ignored" twice. Prefixing nested ones (`colors.accnt: …`, `fonts.ui: …`) changes the message format the UI Spec shows; update UC3–UC5 expectations if adopted.
