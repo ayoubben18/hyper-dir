@@ -46,6 +46,17 @@ impl CoreError {
             message: message.into(),
         }
     }
+
+    /// `folderMissing` when `folder` is not found; any other failure as `io`.
+    pub fn at_folder(error: std::io::Error, folder: &std::path::Path) -> Self {
+        match error.kind() {
+            std::io::ErrorKind::NotFound => Self::new(
+                CoreErrorKind::FolderMissing,
+                format!("{} does not exist", folder.display()),
+            ),
+            _ => error.into(),
+        }
+    }
 }
 
 impl From<std::io::Error> for CoreError {

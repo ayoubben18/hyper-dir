@@ -1,9 +1,9 @@
 use serde::Serialize;
 use specta::Type;
-use std::{fs, io, path::PathBuf};
+use std::{fs, path::PathBuf};
 
 use super::Confined;
-use crate::error::{CoreError, CoreErrorKind, CoreResult};
+use crate::error::{CoreError, CoreResult};
 use crate::git::Repository;
 use crate::revision;
 
@@ -36,7 +36,9 @@ pub fn list(folder: &Confined) -> CoreResult<Folder> {
     // Taken before reading, so a listing that started later always carries a newer one.
     let revision = revision::next();
     let mut entries = Vec::new();
-    for entry in fs::read_dir(folder.path()).map_err(|error| missing(error, folder))? {
+    for entry in
+        fs::read_dir(folder.path()).map_err(|error| CoreError::at_folder(error, folder.path()))?
+    {
         let entry = entry?;
         let name = entry.file_name();
         if name == ".git" {
@@ -73,16 +75,6 @@ fn mark_ignored(folder: &Confined, entries: &mut [Entry]) {
     };
     for (entry, path) in entries.iter_mut().zip(&paths) {
         entry.ignored = ignored.contains(path);
-    }
-}
-
-fn missing(error: io::Error, folder: &Confined) -> CoreError {
-    match error.kind() {
-        io::ErrorKind::NotFound => CoreError::new(
-            CoreErrorKind::FolderMissing,
-            format!("{} does not exist", folder.path().display()),
-        ),
-        _ => error.into(),
     }
 }
 

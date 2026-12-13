@@ -67,13 +67,7 @@ fn within(registry: &Registry, worktree: &Path, path: &Path) -> CoreResult<Confi
     if !path.components().all(|c| matches!(c, Component::Normal(_))) {
         return Err(outside());
     }
-    let root = fs::canonicalize(worktree).map_err(|error| match error.kind() {
-        io::ErrorKind::NotFound => CoreError::new(
-            CoreErrorKind::FolderMissing,
-            format!("{} does not exist", worktree.display()),
-        ),
-        _ => error.into(),
-    })?;
+    let root = fs::canonicalize(worktree).map_err(|error| CoreError::at_folder(error, worktree))?;
     let canonical = canonical(&root.join(path))?;
     let relative = canonical.strip_prefix(&root).map_err(|_| outside())?;
     if relative.components().any(|c| c.as_os_str() == ".git") {
