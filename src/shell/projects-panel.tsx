@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { type Project, registry, useCommand, useResource } from "../core";
+import type { Reveal } from "../files/files-panel";
 import { AddProject } from "./add-project";
 import { ProjectAvatar } from "./avatar";
 import { Icon } from "./icons";
 import { plural } from "./plural";
 import { WorktreeRow } from "./worktree-row";
-
-/** A request to bring one Project's card into view; a new object for every request. */
-export type Reveal = { path: string };
 
 type ProjectsPanelProps = {
   adding: boolean;

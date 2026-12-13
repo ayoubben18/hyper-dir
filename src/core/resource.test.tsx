@@ -7,6 +7,9 @@ import {
   CoreProvider,
   type FakeCore,
   fakeCore,
+  file,
+  type ReadFile,
+  type Result,
   type Settings,
   settings,
   useCommand,
@@ -140,4 +143,59 @@ test("a failed command surfaces as the command's error instead of throwing", asy
   expect(outcome).toEqual({ status: "error", error });
   expect(result.current.error).toEqual(error);
   expect(result.current.pending).toBe(false);
+});
+
+const readme = { worktree: "/code/app", path: "README.md" };
+
+const textOf = (revision: number, text: string): ReadFile => ({
+  revision,
+  content: { kind: "text", text, lossy: false, plain: false },
+});
+
+const changed = (files: string[]) => ({
+  project: "/code/app",
+  worktree: "/code/app",
+  files,
+  git: false,
+  rescan: false,
+});
+
+function shownText(state: { status: string; data?: ReadFile }): string | undefined {
+  const content = readyData(state)?.content;
+  return content?.kind === "text" ? content.text : undefined;
+}
+
+test("a signal that makes a resource stale re-reads it, and one that does not leaves it", async () => {
+  let reads = 0;
+  const core = fakeCore({ fileRead: () => textOf(++reads, `read ${reads}`) });
+  const { result } = renderHook(() => useResource(file, readme), { wrapper: providedBy(core) });
+  await waitFor(() => expect(shownText(result.current)).toBe("read 1"));
+
+  await act(async () => core.emit("worktreeChanged", changed(["docs/other.md"])));
+  expect(reads).toBe(1);
+
+  await act(async () => core.emit("worktreeChanged", changed(["README.md"])));
+  await waitFor(() => expect(shownText(result.current)).toBe("read 2"));
+});
+
+test("signals during a read collapse into one more read, and an older answer is dropped", async () => {
+  const fake = fakeCore();
+  const answers: ((read: Result<ReadFile>) => void)[] = [];
+  const core: Core = {
+    listen: fake.listen,
+    commands: {
+      fileRead: () => new Promise<Result<ReadFile>>((answer) => answers.push(answer)),
+    } as unknown as Core["commands"],
+  };
+  const { result } = renderHook(() => useResource(file, readme), { wrapper: providedBy(core) });
+  await waitFor(() => expect(answers).toHaveLength(1));
+
+  for (let i = 0; i < 3; i++) fake.emit("worktreeChanged", changed(["README.md"]));
+  await act(async () => answers[0]({ status: "ok", data: textOf(2, "newer") }));
+  await waitFor(() => expect(answers).toHaveLength(2));
+  expect(shownText(result.current)).toBe("newer");
+
+  await act(async () => answers[1]({ status: "ok", data: textOf(1, "older") }));
+  expect(shownText(result.current)).toBe("newer");
+  expect(answers).toHaveLength(2);
 });

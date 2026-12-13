@@ -47,7 +47,6 @@ impl WorktreeWatchState {
     /// Sets the gitignored `paths` (relative to `worktree`) that `window` follows there,
     /// replacing its previous set: changes to them, or to anything under them, are sent
     /// after all. Each Window's sets are dropped when it is destroyed.
-    #[expect(dead_code, reason = "first caller: file-reader's window_view module")]
     pub fn follow(&self, window: &WebviewWindow, worktree: &Path, paths: Vec<PathBuf>) {
         let label = window.label().to_owned();
         let mut followed = self.0.lock().unwrap();

@@ -10,7 +10,7 @@ mod worktree;
 
 use std::{
     ffi::OsStr,
-    fs, io,
+    fs,
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
@@ -109,13 +109,7 @@ fn list(folder: &Path) -> CoreResult<Vec<Worktree>> {
 }
 
 fn canonical_folder(path: &Path) -> CoreResult<PathBuf> {
-    let canonical = fs::canonicalize(path).map_err(|error| match error.kind() {
-        io::ErrorKind::NotFound => CoreError::new(
-            CoreErrorKind::FolderMissing,
-            format!("{} does not exist", path.display()),
-        ),
-        _ => error.into(),
-    })?;
+    let canonical = fs::canonicalize(path).map_err(|error| CoreError::at_folder(error, path))?;
     if !canonical.is_dir() {
         return Err(CoreError::new(
             CoreErrorKind::NotARepository,

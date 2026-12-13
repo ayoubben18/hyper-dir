@@ -1,6 +1,6 @@
 # Task: File reader
 
-**Status**: Validated
+**Status**: Completed
 **Type**: Full-stack
 **Created**: 2026-12-13
 **Roadmap**: mac-daily-driver (depends on project-registry, worktree-watching)
@@ -74,35 +74,91 @@ Checked 2026-12-13 (full evidence: `sub-agents-outputs/adopt-or-build.md`).
 Reference: `docs/prototypes/rail-git.html` (user-supplied design; prototype-ui skipped) — Files tree (`filesHTML`, `.root`, `.wtg`, `.tr`), titlebar Tabs (`.tabs`, `.tab.vis/.focus`), Splits (`.pane`, `.pane-h` crumb + actions, `.empty` chooser), code (`.code .l` with `.n` line numbers), Markdown (`.md`, `.flink`). Not in the prototype: Preview tab = the Tab title in italics; ignored rows use `--text-3`; the find bar sits at the top right of the Split body (input, "n of m", previous, next, close); notes (binary, too large, lossy, deleted, Worktree gone) are a `.hint` block with Reveal in Finder where it applies. Git status letters, change pills and diffs from the prototype are not built here.
 
 ## Missions
-- [ ] Mission 1: Groundwork — `off_main` extracted, Core bridge gains `stale` resources and Window events — verify: build
+- [x] Mission 1: Groundwork — `off_main` extracted, Core bridge gains `stale` resources and Window events — verify: build
   - `src-tauri/src/blocking.rs`: `off_main` moved from `registry/mod.rs`; Registry calls it
   - core-wide revision counter for reads that are not Store state
   - `defineResource` accepts `stale(payload, args)` instead of `apply`: overlapping re-reads collapse, older revisions dropped
   - Window state: Rust side `emit_to(window label)`; `tauriCore().listen` goes through the current Window so it hears app-wide and its own Window's events; `fakeCore` unchanged
-- [ ] Mission 2: The tree, end to end — verify: build
+- [x] Mission 2: The tree, end to end — verify: build
   - install `@tanstack/react-virtual@3.14.34`; `virtual-rows.tsx` wrapper
   - `worktree_files`: `confine` (Registry lookup, canonical paths, new kinds `outsideWorktree`, `notRegistered`), `folder_list(worktree, folder)` with ignored marks from `Repository::ignored`, `.git` left out
   - `window_view`: `Store<WindowViews>` on `window-views.json` keyed by Window label; expanded folders; `window_view_get`, `window_view_expand(worktree, folder, open)`; `WindowViewChanged` to that Window; follow set per Worktree pushed to `worktree_watch`; entries of removed Projects dropped on `RegistryChanged`
   - UI: `folder` (stale on `worktreeChanged`) and `windowView` resources; `src/files/` tree (Projects → Worktrees → folders/files, flattened and virtualized, dimmed ignored, Missing project marked) in the Files panel
   - rail avatar → Files with that Project expanded and scrolled into view
   - `bridge.rs`, `pnpm bindings`; tech-stack (commands, events, `window-views.json`)
-- [ ] Mission 3: Reading code and images in Tabs and Splits — verify: build
+- [x] Mission 3: Reading code and images in Tabs and Splits — verify: build
   - install `shiki@4.6.1`, `@shikijs/langs@4.6.1`, `@shikijs/engine-javascript@4.6.1`, `@shikijs/core@4.6.1`; `base64 = "=0.23.1"`
   - `worktree_files`: `file_read` (text / image / binary / tooLarge / missing, limits), `file_reveal`
   - Highlighter seam `src/reader/highlight/`: worker, lazy grammars, 500-line chunks, `languageOf`; `--syn-*` roles in `tokens.css`
   - `window_view`: Tabs, Preview tab, 1–3 Splits, focus, top line; `window_view_open(target)`, `_keep`, `_close_tab`, `_split`, `_close_split`, `_focus`, `_scrolled`; ignored open files followed
   - UI `src/reader/`: Tabs in the titlebar slot, Splits with headers and the empty-Split chooser, virtualized code view with line numbers and open-at-line, image view, notes (binary, too large, lossy, deleted, Worktree gone, Reveal in Finder); `file` stale resource
   - tree single click → Preview tab, double-click → kept; keys ⌘W, ⌘\, ⌘1–⌘3, ⌃Tab / ⌃⇧Tab
-- [ ] Mission 4: Rendered Markdown with links between files — verify: build
+- [x] Mission 4: Rendered Markdown with links between files — verify: build
   - install `react-markdown@10.1.0`, `remark-gfm@4.0.1`, `rehype-raw@7.0.0`, `rehype-sanitize@6.0.0`
   - `src/reader/markdown/`: GFM, sanitize schema (`details`/`summary` kept, `style` stripped), heading slugs, fenced code through the Highlighter, images through `file_read`
   - links: relative and backticked existing paths (`files_exist` in one batch, `:line`) open beside, ⌘-click here, `#heading` scrolls, missing struck through; `external_open(url)` for http(s)/mailto
   - Rendered / Source switch per Split (kept in the Window view); open-at-line lands on the block holding the line
-- [ ] Mission 5: Find in file — verify: build
+- [x] Mission 5: Find in file — verify: build
   - ⌘F find bar per Split over the whole text (code: all lines, scrolling the virtual list to each match; Markdown: the rendered text), smart case, "n of m", Enter / ⇧Enter, Esc closes
 
 ## Mission Summaries
-_Filled in as each mission completes._
+### Mission 1: Groundwork — `off_main` extracted, Core bridge gains `stale` resources and Window events
+- **Files**: `src-tauri/src/blocking.rs` (new), `src-tauri/src/revision.rs` (new), `src-tauri/src/registry/mod.rs`, `src-tauri/src/lib.rs`, `src/core/resource.ts`, `src/core/tauri-core.ts`, `docs/seams/core-bridge.md`
+- **Built**: `blocking::off_main(work)` (moved verbatim; the Registry imports it). `revision::next() -> u32`: process-wide `AtomicU32`, first value 1, for reads that are not `Store` state. `defineResource` takes either `apply(payload, args) => T` or `stale(payload, args) => boolean`; a `stale` hit re-reads through one queue per entry (a read in flight + at most one queued read, however many signals arrive), and `settle` drops anything not newer than the held `revision`. The first read goes through the same queue. `tauriCore().listen` now listens via `events[name](getCurrentWindow()).listen`, i.e. target `Window{label}`: it hears global `emit` and `emit_to(own label)`, not other Windows' `emit_to` (checked in tauri 2.13 `event/listener.rs` and `@tauri-apps/api` `window.js`; a bare `events[name].listen` targets `Any` and hears every Window's events). `fakeCore` unchanged.
+- **Verified**: `build` — `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm test` (14 passed); `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (34 passed, bindings current, unchanged); core-bridge seam Check grep prints nothing; `check-docs` 0 failing. A throwaway `stale` resource typechecked with inferred payload and args.
+- **Not verified**: the GUI app (Window-targeted listening only observable at runtime).
+- **Integrates with**: Mission 2 — `folder`/`file` resources use `defineResource({ read, event: "worktreeChanged", stale })`, reads stamp `revision: revision::next()` (removing its `#[expect(dead_code)]`, which then fails until removed); `WindowViewChanged` is emitted with tauri-specta's `.emit_to(app, window.label())`; blocking commands use `crate::blocking::off_main`.
+- **Shortcuts**: `revision::next` carries `#[expect(dead_code)]` until `worktree_files` calls it. No Rust `emit_to` helper: tauri-specta's `Event::emit_to` is already the one call, and nothing emits Window state until `window_view` (Mission 2).
+
+### Mission 2: The tree, end to end
+- **Files**: `package.json`/`pnpm-lock.yaml` (`@tanstack/react-virtual` 3.14.34); `src-tauri/src/worktree_files/{mod,confine,folder}.rs` (new), `src-tauri/src/window_view/{mod,view}.rs` (new), `error.rs`, `registry/project.rs`, `revision.rs`, `worktree_watch/mod.rs`, `lib.rs`, `bridge.rs`, `src/core/bindings.ts`; `src/core/{resource,worktree-files,window-view,index}.ts`; `src/reader/virtual-rows.{tsx,css}` (new); `src/files/{files-panel.tsx,rows.ts,files.css}` (new); `src/shell/{panels,shell,modes,icons,worktree-row}.tsx`; `docs/architecture/tech-stack.md`, `docs/seams/core-bridge.md`
+- **Built**: `worktree_files::confine(app, worktree, path) -> CoreResult<Confined>` (Registry lookup via new `Registry::owner_of`; only `Normal` components; canonical root and canonical nearest existing ancestor, so missing tails are allowed; any `.git` component → `outsideWorktree`; unregistered → `notRegistered`; gone Worktree → `folderMissing`). `Confined` has private fields, accessors `project()`, `worktree()`, `relative()`, `path()`. `folder_list(worktree, folder)` → `Folder { revision: revision::next(), entries: [{ name, kind: folder|file, ignored }] }`, folders first then case-insensitive, `.git` dropped, marks from `Repository::ignored` (none when git fails). `window_view`: `WindowViewState { Store<WindowViews> on window-views.json, following: Mutex }`; `WindowView { revision, projects: { [project]: { open, folders: { [worktree]: string[] } } } }`, `""` = the Worktree's own row; revision = the file's revision at that view's last change. Commands take `WebviewWindow` (label from it): `window_view_get` (pushes Followed paths on a spawned thread), `window_view_expand_project(project, open)` (Missing → `folderMissing`), `window_view_expand(worktree, folder, open)` (confined; then follows that Worktree's ignored expanded folders, under `following`). `WindowViewChanged` via `.emit_to(app, label)`. `RegistryChanged::listen_any` drops removed Projects from every view, emits to each changed Window, and clears their follow sets. UI: `useResources(res, argsList)` (new in the Core bridge; `useResource` now calls it; opens new keys before closing gone ones), `folder` stale resource (same Worktree and rescan, git, a path directly inside, or any `.gitignore`), `windowView` resource. `VirtualRows({ count, estimate, rowKey, row, className, ref })` with handle `reveal(index)`, rows measured. `FilesPanel({ reveal })`: flattened rows (`rows.ts`: `shownFolders`, `treeRows`), ignored dimmed, Missing project marked and disabled. Rail avatar → Files, Project expanded and scrolled into view.
+- **Verified**: `build` — `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm test` (14 passed); `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (34 passed, bindings current); worktree-files and core-bridge seam Checks print nothing; `check-docs` 0 failing. A throwaway test (removed) on a temp repo showed: `..`, absolute, `.git/config` and a symlink outside are refused; a missing path confines; an unregistered Worktree is refused; the listing is sorted with `dist/` marked ignored.
+- **Not verified**: the GUI app (tree rendering, virtual scroll, rail reveal, `emit_to` reaching only its Window). No test edits were needed.
+- **Integrates with**: Mission 3 — a file row click goes through `pickFile(row)` in `src/files/files-panel.tsx` (it only selects for now): call `window_view_open` there. The code view uses `VirtualRows` (`rowKey: (i) => i`; `reveal(index)` for open-at-line). Tabs/Splits extend `WindowView` in `window_view/view.rs` and change it through `WindowViews::change`; followed open files reuse `follow()` in `window_view/mod.rs` (extend its path set beyond expanded folders).
+- **Shortcuts**: added `window_view_expand_project` (not in the plan) because Project rows need persisted expansion and the rail reveal expands one. `ProjectsPanel` keeps its `reveal` prop but `Sidebar` now passes `null` (the file stays untouched per the constraint); its reveal is dead until something inside the panel drives it. Each listing runs git twice (`Repository::discover` + `check-ignore`), unmeasured. Every `git: true` change re-reads all shown folders of that Worktree.
+
+### Mission 3: Reading code and images in Tabs and Splits
+- **Files**: `package.json`, `vite.config.ts` (`worker.format: "es"`); `Cargo.toml` (`base64`), `worktree_files/{mod,file}.rs`, `window_view/{mod,view}.rs`, `menu.rs`, `bridge.rs`, `src/core/{bindings,index,window-view,worktree-files}.ts`; `src/reader/{reader,tabs,split,file-view,code-view}.tsx`, `labels.ts`, `reader.css`, `highlight/{index,worker,protocol,roles,languages}.ts` (new); `virtual-rows.tsx`, `files-panel.tsx`, `shell.{tsx,css}`, `icons.tsx`, `tokens.css`; tech-stack, highlighter and worktree-files seam docs.
+- **Built**: `file_read` → `ReadFile { revision, content: FileContent }`; a gone Worktree errors `folderMissing`/`notRegistered`. `file_reveal`. `WindowView` gains `tabs: Tab { project, file: TabFile { worktree, path }, preview }`, `splits: Split { tab, top, line }` (1–3), `focused`; rules in `WindowView::{open, keep, close_tab, split, close_split, focus, scrolled}`; Tabs' ignored files join Followed paths (`read_paths`). Highlighter: `highlight(text, language|null) → { line(index), subscribe, dispose }`, `languageOf`, role theme encoding roles as colours. UI: Tabs in the titlebar, Splits with crumb/Split/Close and chooser, `FileView` switches on `content.kind` (text → `CodeView`, image, notes with Reveal).
+- **Verified**: `build` — full gate green (14 UI, 34 Rust tests), bindings current, seam Checks empty, check-docs 0 failing. Throwaway tests (removed): open/keep/close/split/drop rules; file kinds; TS roles across a chunk boundary. Main chunk 302 → 315 kB; worker 207 kB; ~240 grammar chunks (dist 9 MB).
+- **Not verified**: the GUI app (rendering, keys, scroll restore, worker in WKWebView).
+- **Integrates with**: Mission 4 — add a `markdown` case in `file-view.tsx` and `mode` to `Split`. Mission 5 — Find over `CodeView`'s `lines` via `VirtualRows.reveal`.
+- **Shortcuts**: Close Window moved to ⌘⇧W so ⌘W reaches the reader. `size` is `f64` (specta forbids `u64`). A removed Worktree's Tab refreshes only on a watcher event.
+
+### Mission 4: Rendered Markdown with links between files
+- **Files**: `package.json` (react-markdown 10.1.0, remark-gfm 4.0.1, rehype-raw 7.0.0, rehype-sanitize 6.0.0, dev `@types/hast` 3.0.5); `external.rs` (new), `error.rs`, `lib.rs`, `bridge.rs`, `worktree_files/{mod,file}.rs`, `window_view/{mod,view}.rs`, `bindings.ts`, `src/core/{worktree-files,window-view,index}.ts`; `src/reader/markdown/{index.tsx,elements.tsx,tree.ts,links.ts,markdown.css}` (new), `top-line.ts`, `use-highlighting.ts` (extracted from `code-view.tsx`), `file-view.tsx`, `split.tsx`, `reader.css`, `highlight/{index,languages}.ts`; tech-stack, worktree-files and highlighter seam docs.
+- **Built**: `files_exist(worktree, paths) -> FilesExist { revision, exist: bool[] }` (outside → false), `filesExist` stale resource; `external_open(url)` (http/https/mailto, else `unsupportedLink`); `Split.mode` + `window_view_set_mode`. `MarkdownView` calls `Markdown()` in a memo; plugin `readerTree` slugs headings, stamps `data-line`/`data-end`, marks the line's block, collects link paths.
+- **Verified**: `build` — full gate green (14 UI, 34 Rust), bindings current, seam Checks empty, check-docs 0 failing. Throwaway render test (removed): sanitizing, slugs, task lists, link resolution, mark.
+- **Not verified**: the GUI app.
+- **Integrates with**: Mission 5 — Find walks text nodes under `article.md` inside `.md-scroll`; code lines via `linesOf`.
+- **Shortcuts**: a bare `[x](file.md:12)` loses its href to sanitizing (looks like a scheme); folder links read as "not found"; `source` tags dropped; main chunk 315 → 672 kB (not lazy-loaded).
+
+### Mission 5: Find in file
+- **Files**: `src/reader/find/{index,match,find-bar,rendered}.ts(x)` (new), `split.tsx`, `file-view.tsx`, `code-view.tsx`, `markdown/index.tsx`, `reader.tsx` (comment), `reader.css`, `shell/icons.tsx` (`up`, `down`), `theme/tokens.css` (`--found-bg`, `--found-current-bg`).
+- **Built**: `findInLines(lines, query) -> Match[]` (`{ line, start, end }`, from 0, UTF-16; smart case via an escaped `RegExp`), the one matcher cross-project-search swaps for `search_in_lines`. Find state `{ query, asked }` lives in `SplitPane`, tied to its file (another file closes it); ⌘F in the focused Split opens/refocuses. `FindBar` (n of m, ↑ ↓ ×, Enter / ⇧Enter wrap, Esc closes and restores focus); `useCurrentMatch`. Code: every line matched, `<mark>`s cut into Tokens, `VirtualRows.reveal`. Markdown: text nodes grouped by block element, Ranges painted with `CSS.highlights` (`::highlight(found)`), re-found on DOM mutation, current scrolled into the upper third.
+- **Verified**: `build` — `pnpm typecheck`, `lint`, `build`, `test` (14 passed); seam Checks empty; no Rust touched; no test edits.
+- **Not verified**: the GUI app.
+- **Shortcuts**: matches inside a closed `<details>` count but are not shown; without the Highlight API only the current match is selected; no match cap.
 
 ## Protected
-_Filled in by the protect step after the last mission._
+- UC1 Every UI path is confined → Worktree files seam, through `within(&Registry, …)` (what `confine` calls with the app's Registry) · `src-tauri/src/worktree_files/confine.rs`
+  red: dropped the `.git` check → "confined to …/app/.git/config"; ignored the outside-root result of `strip_prefix` → "confined to …/outside/secret" (`..` and the symlink); Registry lookup → first Project → the unregistered Worktree confined; kept only the existing ancestor → `left: "docs"`, `right: "docs/new/plan.md"` · green after restore
+  limit: removing the `Normal`-components check alone stays green: `..` and absolute paths are also caught by the canonical root check (defence in depth, not a defect)
+- UC2 Folder listing → `folder::list` on a git fixture repo · `src-tauri/src/worktree_files/folder.rs`
+  red: let `.git` through → `.git` first in `left`; sorted by name with case → `Zeta` before `alpha`; inverted ignore marks → `dist`/`notes.log` unmarked, the rest marked · green after restore
+- UC3 Reading a file → `file::read` · `src-tauri/src/worktree_files/file.rs`
+  red: NUL probe over the whole file → "matches!(…late.txt…, Text)" failed; `plain` never set → "assertion failed: plain"; `lossy: false` → `left: ("a�b", false)`; text limit raised → TooLarge assertion failed; NotFound not mapped → `Err CoreError { kind: Io, … }`; `png` mime unmatched → "not an image" · green after restore
+- UC4 Window view rules → `WindowView` / `WindowViews::drop_projects` · `src-tauri/src/window_view/view.rs`
+  red: Preview tab never replaced → `[("a.rs", true), ("b.rs", true)]`; an open file pushed a new Tab → 4 Tabs, `c.rs` twice; beside past three → `[a, b, d]` not `[d, b, c]`; close_tab never closed its Split → `[d, None, c]`; mode kept across files → `left: Source`; dropped Tabs left shown → `[Some("a.rs"), Some("lib.rs")]` · green after restore
+- UC5 Links leaving the app → `external::allowed` (the scheme check `external_open` runs before opening) · `src-tauri/src/external.rs`
+  red: any scheme allowed → panics on `file:///etc/hosts`; case-sensitive compare → panics on `HTTP://example.com` · green after restore
+- UC6 Stale resources → Core bridge `defineResource({ stale })` + `useResource`, with `fakeCore` and the `file` resource · `src/core/resource.test.tsx`
+  red: re-read on every signal → "expected 2 to be 1"; never re-read → "expected 'read 1' to be 'read 2'"; no queue (a read per signal) → "length of 2 but got 4"; no revision check → "expected 'older' to be 'newer'" · green after restore
+- UC7 Markdown is safe and links resolve → `MarkdownView` with `fakeCore` · `src/reader/markdown/markdown-view.test.tsx`
+  red: sanitizing removed → "expected <script></script> to be null"; `style` not stripped → text contains "display: none"; `details` dropped from the schema → "expected undefined to be 'More'"; ⌘ ignored or `line` dropped → `opened` differs; missing target not struck → "expected undefined to be 'gonenot found'" · green after restore
+  limit: no fenced code in the fixtures, so the Highlighter worker never starts (nothing stubbed)
+- UC8 Find matching → `findInLines` · `src/reader/find/match.test.ts`
+  red: always ignore case → 4 matches for "Find"; never ignore case → 2 of 4; query not escaped → `a.b` matches `a+b` too; first match per line only → 2 of 4 · green after restore
+
+No defects found. Counts: Rust 34 → 43, UI 14 → 21; full gate green.

@@ -13,12 +13,12 @@ hyper-dir is the app kept open all day on the user's Mac: every part of the Rail
 - [x] **project-registry** — register a Project from a folder, detect its Worktrees with git at registration and on refresh, remove from the Registry; the Registry persists and is shared by every Window
       depends-on: [app-foundation]
       plan: ✅ planned      status: done
-- [ ] **worktree-watching** — watch every registered Worktree's files (respecting .gitignore) and its git dir (index, HEAD, refs, worktree list), publish both as one event stream that the tree, git status and open files react to, and pick up new or removed Worktrees from it
+- [x] **worktree-watching** — watch every registered Worktree's files (respecting .gitignore) and its git dir (index, HEAD, refs, worktree list), publish both as one event stream that the tree, git status and open files react to, and pick up new or removed Worktrees from it
       depends-on: [project-registry]
-      plan: ✅ planned      status: in-dev
+      plan: ✅ planned      status: done
 - [ ] **file-reader** — the tree (Projects → Worktrees → files, virtualized), read-only file viewing: highlighted code (likely adopt Shiki), rendered Markdown with links between files (likely adopt), tabs and up to three Splits, held in a Window view from the start (one Window until `window-views`)
       depends-on: [project-registry, worktree-watching]
-      plan: ✅ planned      status: pending
+      plan: ✅ planned      status: in-dev
 - [ ] **git-status** — per Worktree: branch, ahead/behind upstream, staged / not staged / untracked Changes, per-file status letters, recent commits; the Changes overview and the Git panel; refreshes on watcher events
       depends-on: [project-registry, worktree-watching, file-reader]
       plan: ✅ planned      status: pending

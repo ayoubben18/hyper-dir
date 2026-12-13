@@ -8,5 +8,7 @@ export default defineConfig({
   clearScreen: false,
   server: { port: 1420, strictPort: true, watch: { ignored: ["**/src-tauri/**"] } },
   build: { target: "safari16" },
+  // ES workers can split: the Highlighter's grammars load as chunks of their own.
+  worker: { format: "es" },
   test: { include: ["src/**/*.test.{ts,tsx}"], passWithNoTests: true },
 });

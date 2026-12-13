@@ -40,6 +40,15 @@ const PATHS = {
     </>
   ),
   x: <path d="m4.5 4.5 7 7M11.5 4.5l-7 7" />,
+  split: (
+    <>
+      <rect x="2.5" y="3" width="11" height="10" rx="1.6" />
+      <path d="M8 3v10" />
+    </>
+  ),
+  chev: <path d="m6 4 4 4-4 4" />,
+  up: <path d="m4 10 4-4 4 4" />,
+  down: <path d="m4 6 4 4 4-4" />,
   folder: (
     <path d="M2.5 4.6c0-.6.4-1.1 1-1.1h2.8l1.5 1.5h4.7c.6 0 1 .4 1 1v5.9c0 .6-.4 1-1 1h-9c-.6 0-1-.4-1-1z" />
   ),

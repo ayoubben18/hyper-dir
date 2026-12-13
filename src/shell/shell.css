@@ -270,15 +270,6 @@ svg.i {
   color: var(--danger);
 }
 
-.reader {
-  flex: 1;
-  min-width: 0;
-  background: var(--surface);
-}
-.reader .hint {
-  margin: 28px 24px;
-}
-
 .set {
   display: grid;
   gap: 18px;

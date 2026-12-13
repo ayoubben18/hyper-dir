@@ -11,7 +11,7 @@ export {
   registry,
   type Worktree,
 } from "./registry";
-export { defineResource, type ResourceState, useResource } from "./resource";
+export { defineResource, type ResourceState, useResource, useResources } from "./resource";
 export {
   type Appearance,
   type Density,
@@ -30,3 +30,28 @@ export {
   type Themes,
   themes,
 } from "./themes";
+export {
+  type ExpandedProject,
+  type OpenTarget,
+  type Place,
+  type Split,
+  type SplitMode,
+  type Tab,
+  type TabFile,
+  type WindowView,
+  windowView,
+} from "./window-view";
+export {
+  type Entry,
+  type EntryKind,
+  type FileArgs,
+  type FileContent,
+  type FilesExist,
+  type FilesExistArgs,
+  type Folder,
+  type FolderArgs,
+  file,
+  filesExist,
+  folder,
+  type ReadFile,
+} from "./worktree-files";

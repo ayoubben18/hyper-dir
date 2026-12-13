@@ -1,12 +1,17 @@
+mod blocking;
 mod bridge;
 mod error;
+mod external;
 mod git;
 mod menu;
 mod registry;
+mod revision;
 mod settings;
 mod store;
 mod themes;
 mod watch;
+mod window_view;
+mod worktree_files;
 mod worktree_watch;
 
 use tauri_plugin_window_state::StateFlags;
@@ -41,6 +46,7 @@ pub fn run() {
             themes::setup(app.handle())?;
             registry::setup(app.handle())?;
             worktree_watch::setup(app.handle());
+            window_view::setup(app.handle())?;
             Ok(())
         })
         .run(tauri::generate_context!())

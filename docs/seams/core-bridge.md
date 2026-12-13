@@ -1,10 +1,10 @@
 # Core bridge
 
 **Interface:**
-- Live state: `defineResource({ read, event, apply })` once per resource, then `useResource(res, args?)` in components → `{ status: 'loading' } | { status: 'ready', data } | { status: 'error', error }`.
+- Live state: `defineResource({ read, event, apply })` once per resource, then `useResource(res, args?)` in components (`useResources(res, argsList)`: one state per args, kept ones not re-read) → `{ status: 'loading' } | { status: 'ready', data } | { status: 'error', error }`.
 - State the event only signals: `defineResource({ read, event, stale })` instead of `apply`; `stale(payload, args)` true → read again. Overlapping re-reads collapse.
 - Patches: `fold(held, payload, args)` replaces `apply`, merging into the held value.
-- Actions: `useCommand(c => c.<command>)` → `{ run, pending, error? }`. Command names and types come from the generated bindings.
+- Actions: `useCommand(c => c.<command>)` → `{ run, pending, error? }`, typed by the generated bindings.
 - Streams that are not state: `useCoreEvent(name, handler)`.
 - `<CoreProvider core={...}>` supplies the core: `tauriCore()` in the app, `fakeCore(seed)` in tests.
 
@@ -13,7 +13,7 @@ Invariants:
 - A resource subscribes before it reads. Payloads carry a `revision`, and anything older than what the UI holds is dropped.
 - One listener per resource per Window, closed when its last user unmounts.
 - The core emits a state event only after the change is persisted. App-wide events reach every Window; Window state (the Window view) is read for the calling Window and its event is emitted only to it (`emit_to`). The UI listens through its own Window.
-- A `stale` resource's reads carry a fresh `revision` from a core-wide counter, so a slow old read never replaces a newer one.
+- A `stale` resource's reads carry a fresh `revision` from a core-wide counter (`revision::next()`), so a slow old read never replaces a newer one.
 
 Rust side: each feature module owns its `#[tauri::command]` functions, `Event` structs and managed State, returns `CoreResult<T>`, and is listed once in `bridge.rs`, the only `tauri_specta::Builder`; `pnpm bindings` then regenerates `bindings.ts` (`cargo test` fails while it is stale).
 
@@ -27,5 +27,5 @@ A module's `setup(app)` is called from `lib.rs` in dependency order; it reacts t
 **Adapters:** `tauriCore()` over the generated bindings; `fakeCore(seed)` in memory, with `emit` and `fail` for tests.
 **Callers never:** import `@tauri-apps/api`, a Tauri plugin's JS package or `bindings.ts` outside `src/core/`; read files, git or search in the UI.
 **Check:** `grep -rlE "@tauri-apps/|/bindings" src --include='*.ts' --include='*.tsx' | grep -v '^src/core/'`
-**Status:** settled; `stale`, `fold` and Window events introducing
+**Status:** settled; `fold` introducing
 **Decision:** see ADR-0001

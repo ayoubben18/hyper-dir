@@ -1,8 +1,8 @@
 # Highlighter
 
 **Interface:**
-- `highlight(text, language) -> Highlighting`: starts colouring in the Highlighter's Web Worker and returns at once. `Highlighting` exposes `line(n) -> Token[] | null` (null = not coloured yet, render plain) and `subscribe(onChunk)`; `dispose()` cancels it.
-- `languageOf(path) -> Language | null` (extension and file-name rules; null = plain text).
+- `highlight(text, language) -> Highlighting`: starts colouring in the Highlighter's Web Worker and returns at once. `Highlighting` exposes `line(index) -> Token[] | null` (from 0; null = not coloured yet, render plain) and `subscribe(onChunk) -> unsubscribe`; `dispose()` cancels it. A null `language` never reaches the worker.
+- `languageOf(path) -> Language | null` (extension and file-name rules; null = plain text); `languageOfFence(info)` the same for a Markdown fence's info word.
 - `Token { text, role }`; `role` is one of the syntax roles (`keyword`, `string`, `comment`, `constant`, `function`, `parameter`, `punctuation`, `link`, `plain`), styled only by `var(--syn-<role>)` from `src/theme/tokens.css`.
 
 Invariants:
@@ -14,4 +14,4 @@ Invariants:
 - `src/reader/highlight/` — the worker, the Shiki setup, `languageOf`, the role map
 **Callers never:** import `shiki` or `@shikijs/*` outside `src/reader/highlight/`; write a syntax colour (a `--syn-*` value lives in `tokens.css`, derived from the Theme).
 **Check:** `grep -rlE "from ['\"](shiki|@shikijs/)" src | grep -v '^src/reader/highlight/'`
-**Status:** introducing
+**Status:** settled

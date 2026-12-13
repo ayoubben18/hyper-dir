@@ -6,10 +6,13 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 
 - **Shell:** Tauri 2.13.0 (`tauri`, `@tauri-apps/api`, `@tauri-apps/cli`); `tauri-build` 2. Rust edition 2024.
 - **Core ↔ UI types:** `tauri-specta` =2.0.0-rc.30, `specta` =2.0.0-rc.29, `specta-typescript` =0.0.16. Generates `src/core/bindings.ts`; see the Core bridge seam.
-- **Core:** `serde` 1, `serde_json` 1; `tauri-plugin-window-state` =2.5.1, `tauri-plugin-dialog` =2.9.0 (folder picker) and `tauri-plugin-opener` =2.7.3 (reveal in Finder), all Rust only: no JS package, no capability permission.
+- **Core:** `serde` 1, `serde_json` 1; `tauri-plugin-window-state` =2.5.1, `tauri-plugin-dialog` =2.9.0 (folder picker) and `tauri-plugin-opener` =2.7.3 (reveal in Finder, open web and mail links), all Rust only: no JS package, no capability permission.
 - **Watching:** `notify-debouncer-full` =0.8.0 (behind `src-tauri/src/watch/`; `notify` 9 through its re-export).
 - **Theme files:** `csscolorparser` =0.9.2 (colours), `fontdb` =0.24.0 (installed fonts).
-- **UI:** React 19.3.1, TypeScript 7.0.2 (typecheck only), Vite 8.4.2 + `@vitejs/plugin-react` 6.3.1, build target `safari16`.
+- **Worktree files:** `base64` =0.23.1 (image `data:` URLs, in `worktree_files`).
+- **Highlighting:** `shiki`, `@shikijs/core`, `@shikijs/engine-javascript`, `@shikijs/langs` 4.6.1, only in `src/reader/highlight/` (a Web Worker; Vite `worker.format: "es"` so each grammar is its own lazy chunk).
+- **Markdown:** `react-markdown` 10.1.0, `remark-gfm` 4.0.1, `rehype-raw` 7.0.0, `rehype-sanitize` 6.0.0 (+ `@types/hast` 3.0.5, dev), only in `src/reader/markdown/` (GitHub schema, `style` stripped; heading slugs built there).
+- **UI:** `@tanstack/react-virtual` 3.14.34 (only in `src/reader/virtual-rows.tsx`); React 19.3.1, TypeScript 7.0.2 (typecheck only), Vite 8.4.2 + `@vitejs/plugin-react` 6.3.1, build target `safari16`.
 - **Fonts:** `@fontsource/geist-sans` and `@fontsource/geist-mono` 5.3.1, bundled; family names `Geist Sans`, `Geist Mono`.
 - **Lint/format:** Biome 2.6.10 (UI), `rustfmt` + `clippy` (core).
 - **Tooling:** pnpm, Node 24 (Vitest requires `^24`).
@@ -22,11 +25,17 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 - `theme_create_from_current(kind)` → writes the shown Theme of that kind to a new file and reveals it in Finder; `themes_open_folder` opens the themes folder.
 - `registry_get` → `Registry`; `registry_pick_folder` → folder path or `null` (native sheet); `registry_inspect(path)` → `Candidate` (Main worktree, name, Worktrees, how the path resolved, `alreadyRegistered`).
 - `registry_add(path)`, `registry_remove(path)`, `registry_refresh` → `Registry`; `registry_add` refuses a registered folder as `alreadyRegistered`.
+- `folder_list(worktree, folder)` → `Folder { revision, entries }` (`name`, `kind`, `ignored`; folders first, `.git` left out); paths confined, else `outsideWorktree` / `notRegistered`.
+- `file_read(worktree, path)` → `ReadFile { revision, content }`, `content` `text { text, lossy, plain }` · `image { mime, base64 }` · `binary { size }` · `tooLarge { size }` · `missing`; a gone Worktree fails as `folderMissing` / `notRegistered`.
+- `file_reveal(worktree, path)` reveals it in Finder; `files_exist(worktree, paths)` → `FilesExist { revision, exist }` (one boolean per path: a file inside the Worktree).
+- `external_open(url)` opens an http, https or mailto link in its default app; any other scheme fails as `unsupportedLink`.
+- `window_view_get` → the calling Window's `WindowView` (expanded folders, Tabs, Splits, focused Split); `window_view_expand_project(project, open)`, `window_view_expand(worktree, folder, open)`, `window_view_open(target)`, `window_view_keep(file)`, `window_view_close_tab(file)`, `window_view_split`, `window_view_close_split(split)`, `window_view_focus(split)`, `window_view_scrolled(split, top)`, `window_view_set_mode(split, mode)` (`rendered` · `source`, for Markdown) → `WindowView`.
 
-**Events** (emitted to every Window):
+**Events** (emitted to every Window, except `WindowViewChanged`):
 - `SettingsChanged` after each saved update; `ThemesChanged` when the chosen light or dark Theme changes or a file in the themes folder changes; `RegistryChanged` after each saved add, remove or refresh that changed the Registry.
 - `WorktreeChanged { project, worktree, files, git, rescan }` when files under a Worktree (relative, gitignored left out unless followed) or its git state change; `rescan: true` with no files over ~1000 files or when the OS dropped events.
-- `SettingsRequested` from the native menu's Settings… ⌘,; a stream, not state.
+- `WindowViewChanged` after a saved change to one Window's view, to that Window only.
+- `SettingsRequested` from the native menu's Settings… ⌘,; a stream, not state. Close Window is ⌘⇧W: ⌘W closes a Tab.
 
 **pnpm scripts:**
 - `pnpm tauri dev` — run the app (Vite on fixed port 1420).
@@ -36,12 +45,12 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 
 ## External Services
 
-None. The app makes no network requests; the CSP allows only `'self'` (plus `data:` images and inline styles).
+None. The app makes no network requests; the CSP allows only `'self'` (plus `data:` images and inline styles). Remote images in Markdown are never loaded; web links open in the default browser through `external_open`.
 
 ## Constraints
 
 - Bundle identifier `dev.hyperdir.app`. Changing it orphans Settings and the Registry.
-- Settings and the Registry: `settings.json` and `registry.json` in `~/Library/Application Support/dev.hyperdir.app/`, each a `store::Store` (`src-tauri/src/store.rs`): written atomically; an unreadable file is renamed `<name>.json.bad` and defaults load.
+- Settings, the Registry and Window views: `settings.json`, `registry.json` and `window-views.json` (by Window label) in `~/Library/Application Support/dev.hyperdir.app/`, each a `store::Store` (`src-tauri/src/store.rs`): written atomically; an unreadable file is renamed `<name>.json.bad` and defaults load.
 - User Themes: `*.json` in `themes/` in the same folder, created at launch and watched; dotfiles are skipped. If the watcher cannot start, files are read only at launch.
 - Watching: every registered Project's Worktrees, hidden or not, recursively, through one 100 ms debounce; a git common dir outside the Main worktree too, and a Missing project's parent folder. A change to git's worktree list, a HEAD or a Project's folder refreshes that Project in the Registry. A Worktree whose watch can't start is listed without live events.
 - Reading repositories needs the `git` CLI on `PATH` (on macOS, the Xcode Command Line Tools); without it every git read fails as `gitMissing`.

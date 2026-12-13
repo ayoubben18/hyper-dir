@@ -28,6 +28,13 @@ pub enum CoreErrorKind {
     GitFailed,
     /// The folder's repository is already a Project; the message names it.
     AlreadyRegistered,
+    /// The path leaves its Worktree: `..`, an absolute path, a symlink pointing outside, or
+    /// anything under `.git`.
+    OutsideWorktree,
+    /// The Worktree is not one of a registered Project's.
+    NotRegistered,
+    /// A link to open outside the app is not http, https or mailto.
+    UnsupportedLink,
 }
 
 pub type CoreResult<T> = Result<T, CoreError>;
@@ -37,6 +44,17 @@ impl CoreError {
         Self {
             kind,
             message: message.into(),
+        }
+    }
+
+    /// `folderMissing` when `folder` is not found; any other failure as `io`.
+    pub fn at_folder(error: std::io::Error, folder: &std::path::Path) -> Self {
+        match error.kind() {
+            std::io::ErrorKind::NotFound => Self::new(
+                CoreErrorKind::FolderMissing,
+                format!("{} does not exist", folder.display()),
+            ),
+            _ => error.into(),
         }
     }
 }

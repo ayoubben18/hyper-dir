@@ -1,0 +1,51 @@
+import type { CSSProperties } from "react";
+import type { OpenTarget, Registry, Tab, TabFile } from "../core";
+import { headName } from "../shell/worktree-row";
+
+/** How a Tab or a Split names its file: `project › worktree › folder/ name`. */
+export type FileLabel = {
+  project: string;
+  worktree: string;
+  /** The folders above the file, ending in `/`; empty at the Worktree's root. */
+  folder: string;
+  name: string;
+  /** The Project's identity colour slot; null once it left the Registry. */
+  colour: number | null;
+};
+
+/** Falls back to folder names for a Worktree no longer in the Registry. */
+export function labelOf(registry: Registry, { file, project: projectPath }: Tab): FileLabel {
+  const project = registry.projects.find((p) => p.path === projectPath);
+  const worktree = project?.worktrees.find((w) => w.path === file.worktree);
+  const slash = file.path.lastIndexOf("/");
+  return {
+    project: project?.name ?? baseName(projectPath),
+    worktree: worktree ? headName(worktree.head) : baseName(file.worktree),
+    folder: file.path.slice(0, slash + 1),
+    name: file.path.slice(slash + 1),
+    colour: project?.colour ?? null,
+  };
+}
+
+/** Sets `--pc` to the Project's identity colour, for a dot or bar. */
+export function identityStyle({ colour }: FileLabel): CSSProperties {
+  return { "--pc": colour ? `var(--p${colour})` : "var(--text-3)" } as CSSProperties;
+}
+
+export function sameFile(a: TabFile | null, b: TabFile | null): boolean {
+  return a?.worktree === b?.worktree && a?.path === b?.path && a !== null;
+}
+
+/** One string per (Worktree, path), for React keys. */
+export function tabKey({ worktree, path }: TabFile): string {
+  return `${worktree}\n${path}`;
+}
+
+/** Shows an open Tab in the focused Split, as it is (a Preview tab stays one). */
+export function showHere(file: TabFile): OpenTarget {
+  return { ...file, line: null, where: "here", keep: false };
+}
+
+function baseName(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1);
+}
