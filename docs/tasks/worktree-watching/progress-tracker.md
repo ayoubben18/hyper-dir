@@ -1,0 +1,65 @@
+# Task: Worktree watching
+
+**Status**: Validated
+**Type**: Backend
+**Created**: 2026-12-13
+**Roadmap**: mac-daily-driver (depends on project-registry)
+
+## Problem
+Nothing in the app notices changes on disk: Worktrees are refreshed only at launch and on Refresh, and the coming tree, git status and open files would have nothing to react to.
+
+## Outcome
+Every registered Worktree is watched, and one `WorktreeChanged` event tells every Window which files changed and whether git state moved. New, removed and missing Worktrees and Projects show up in the Registry on their own.
+
+## Constraints / Notes
+- Event: `WorktreeChanged { project, worktree, files, git, rescan }`, to every Window. `files` are relative to the Worktree. Over ~1000 paths, or when the OS dropped events, `rescan: true` and `files` is empty.
+- Every registered Project is watched, hidden or not (Window views come later).
+- Files: recursive on each Worktree, gitignored paths dropped by git's own rules (`git check-ignore`; tracked files are never ignored). A path is attributed to the deepest Worktree containing it, since linked Worktrees can sit inside the Main worktree.
+- Followed paths: `worktree_watch_follow(worktree, paths)` sets the calling Window's followed ignored paths for that Worktree (replaces the previous set); ignored-but-followed paths are sent. Sets are unioned across Windows and dropped when a Window is destroyed. First caller: file-reader.
+- Git dir: `HEAD`, `index`, `refs/`, `packed-refs`, `worktrees/`, plus `MERGE_HEAD`, `REBASE_HEAD`, `rebase-merge/`, `rebase-apply/`, `CHERRY_PICK_HEAD`. `objects/` and `logs/` are ignored. Per-worktree files (`worktrees/<name>/HEAD`, `index`) flag only that Worktree; common refs flag every Worktree of the Project.
+- A change under `worktrees/` refreshes that Project's Worktrees (Registry saved, `RegistryChanged`), then the watch set follows the Registry.
+- A watched Main worktree that disappears → that Project refreshed (marked missing), its watches dropped, its parent folder watched (`Depth::Folder`); the folder returning → refreshed and re-armed.
+- A Worktree whose watch can't start is still listed and readable, without live events (as Themes today).
+- One debounce window (~100 ms) for every watch; Themes moves from 200 ms.
+- Outside the blast radius: `registry/mod.rs` `off_main` may want to be shared once a third module needs blocking work off the main thread.
+
+## Architecture
+Fit, plus one new seam. The current shape holds the feature: feature modules own their state, react to each other through events (`RegistryChanged::listen_any`), and git goes through `git::Repository`. What is missing is a shared file watcher: Themes owns a private `notify` debouncer inline, and a second one per Worktree would be the "second path" the code rules forbid. Target: a `watch` module (seam: `docs/seams/file-watcher.md`) owning the only OS watcher; Themes and a new `worktree_watch` feature module hold `Watch` handles. `worktree_watch` follows the Registry through `RegistryChanged`, asks the Git seam for the git-dir layout and ignored paths, asks the Registry to refresh one Project, and emits `WorktreeChanged`. The Registry's "never refreshed automatically" becomes "refreshed when git's worktree list or the folder changes". Unlocks: file-reader and git-status consume one stream; always-on can rely on state staying current without a Refresh button.
+
+## Placement
+- one OS watcher, routing, rescan → introduce `src-tauri/src/watch/` (seam `docs/seams/file-watcher.md`, design A), over the installed `notify-debouncer-full@=0.8.0` (checked 2026-12-13, see ## Adopt or Build)
+- Themes folder watching → migrate `src-tauri/src/themes/mod.rs` onto the watch seam; delete its own debouncer (mission 1)
+- git-dir layout and classifying a git-dir path → extend the Git seam: `Repository::layout()` (`git rev-parse --git-common-dir` / per-worktree git dirs) with `Layout::classify(path)` → which Worktrees' git state moved, or a worktree-list change
+- gitignore matching → extend the Git seam: `Repository::ignored(worktree, paths)` over `git check-ignore --stdin -z` (checked 2026-12-13); the ignored-folder cache lives in `worktree_watch`, cleared when an ignore file changes
+- refresh one Project → extend the Registry: `refresh` takes which Projects to refresh (`All` at launch and on `registry_refresh`, one path from worktree_watch)
+- watch set, path attribution, followed paths, `WorktreeChanged`, `worktree_watch_follow` → introduce feature module `src-tauri/src/worktree_watch/` behind the Core bridge (one more event and command in `bridge.rs`; extend)
+- UI → reuse: the Projects panel already re-renders on `RegistryChanged`; no new hook until file-reader
+
+## Adopt or Build
+Checked 2026-12-13.
+
+| Piece | Verdict | Library | Why |
+| --- | --- | --- | --- |
+| gitignore matching | build on the Git seam | none: `git check-ignore --stdin -z` | git's exact rules (nested files, `info/exclude`, `core.excludesFile`); tracked files never ignored (spike: committed `dist/keep.js` under ignored `dist/` passed); 2000 paths in 13 ms; nothing to reload |
+| ↳ | lost | ignore 0.4.35 | healthy (released 2026-11-22, 66M recent, MSRV 1.88, no advisories), but no public API for matching one path against nested ignore files; would drop tracked files matching a pattern |
+| file watching | covered, healthy | notify-debouncer-full 0.8.0 / notify 9.0.0 (installed) | released 2026-11-21, human commits 2026-12-09, 72M recent, MSRV 1.91, no advisories |
+
+## Missions
+- [ ] Mission 1: File watcher seam — one shared watcher, Themes migrated onto it — verify: build
+  - `src-tauri/src/watch/`: `Watcher` (managed, one debouncer, ~100 ms), `watch(path, Depth, on_batch) -> CoreResult<Watch>`, `Batch { paths, rescan }`, routing to every watch containing a path, drop stops the watch, a missing path fails as `folderMissing`
+  - `watch::setup` in `lib.rs` before `settings::setup`
+  - Themes holds a `Watch` on its folder (`Depth::Folder`); its own debouncer and `notify` imports deleted
+  - seam Check prints nothing
+- [ ] Mission 2: Worktree watching end to end — verify: build
+  - Git seam: `Repository::layout()` + `Layout::classify(path)`; `Repository::ignored(worktree, paths)`
+  - Registry: `refresh` for all Projects or one; module doc updated (refreshed on worktree-list and folder changes)
+  - `src-tauri/src/worktree_watch/`: follows `RegistryChanged` to keep one `Watch` per Worktree, one on each Project's git common dir when it is outside the Main worktree, and a parent-folder watch per Missing project; attributes paths to the deepest Worktree; drops ignored paths (cache + `ignored`) unless followed; classifies git-dir paths; refreshes a Project on worktree-list or folder changes; emits `WorktreeChanged` (rescan over ~1000 paths or on `Batch.rescan`)
+  - `worktree_watch_follow(worktree, paths)` per calling Window, released on `WindowEvent::Destroyed`
+  - `bridge.rs`: command + event; `pnpm bindings`
+  - docs: tech-stack Entry Points (command, event), Constraints (watching)
+
+## Mission Summaries
+_Filled in as each mission completes._
+
+## Protected
+_Filled in by the protect step after the last mission._
