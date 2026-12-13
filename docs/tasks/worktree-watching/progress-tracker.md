@@ -1,6 +1,6 @@
 # Task: Worktree watching
 
-**Status**: In dev
+**Status**: Completed
 **Type**: Backend
 **Created**: 2026-12-13
 **Roadmap**: mac-daily-driver (depends on project-registry)

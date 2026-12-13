@@ -4,7 +4,7 @@
 - `git::Repository::discover(path) -> CoreResult<Repository>` resolves any folder inside a repository (a subfolder, a linked worktree) to its **Main worktree**.
 - `repo.main_worktree() -> &Path` (canonical), `repo.worktrees() -> CoreResult<Vec<Worktree>>`.
 - `Worktree { path, head: Head::Branch { name } | Head::Detached { sha }, locked, main }`. Entries git reports as prunable are left out.
-- `repo.layout() -> CoreResult<Layout>`: the git dirs; `layout.classify(path) -> Option<GitChange>` (`Head(worktree)`, `Worktree(worktree)`, `Refs`, `WorktreeList`, `Excludes`).
+- `repo.layout() -> CoreResult<Layout>`: the git dirs, canonical; `layout.common()`, `layout.contains(path)` (under any of its git dirs), `layout.classify(path) -> Option<GitChange>` (`Head(worktree)`, `Worktree(worktree)`, `Refs`, `WorktreeList`, `Excludes`).
 - `repo.ignored(worktree, paths) -> CoreResult<Vec<PathBuf>>`: which relative paths git's ignore rules exclude (`check-ignore`; a tracked file, or a folder holding one, never is).
 - Later tasks add read queries on `Repository` (status, log); each returns typed data, never raw output.
 

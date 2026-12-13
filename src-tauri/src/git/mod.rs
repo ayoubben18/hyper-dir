@@ -188,6 +188,26 @@ mod tests {
     }
 
     #[test]
+    fn a_repositorys_fsmonitor_command_never_runs() {
+        let temp = TempDir::new();
+        let app = temp.0.join("app");
+        fs::create_dir_all(&app).unwrap();
+        git(&app, &["init", "-q", "-b", "main"]);
+        git(&app, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        let ran = temp.0.join("ran");
+        let hook = format!("touch '{}'; false", ran.display());
+        git(&app, &["config", "core.fsmonitor", &hook]);
+
+        let repository = Repository::discover(&app).unwrap();
+        repository.ignored(&app, &[PathBuf::from("a")]).unwrap();
+        repository.worktrees().unwrap();
+        assert!(
+            !ran.exists(),
+            "git ran the repository's core.fsmonitor command"
+        );
+    }
+
+    #[test]
     fn a_layout_tells_a_linked_worktrees_head_from_shared_refs() {
         let temp = TempDir::new();
         let app = temp.0.join("app");

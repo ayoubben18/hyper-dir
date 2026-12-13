@@ -27,6 +27,8 @@ fn run(folder: &Path, args: &[&str], input: Option<Vec<u8>>) -> CoreResult<Vec<u
     let is_query = input.is_some();
     let mut child = Command::new("git")
         .arg("--no-pager")
+        // A repository's config must never run a command: fsmonitor would on every index read.
+        .args(["-c", "core.fsmonitor=false"])
         .arg("-C")
         .arg(folder)
         .args(args)

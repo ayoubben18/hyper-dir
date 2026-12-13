@@ -34,3 +34,12 @@ Applied (commit `docs(worktree-watching): sync architecture docs`): File watcher
 - **Doc**: `docs/seams/core-bridge.md`, the `setup(app)` paragraph says a module reacts to another "through that module's event … never by calling its internals".
 - **Why it matters**: `worktree_watch` calls the Registry's `pub fn refresh(app, Refresh::Project(..))` directly, as the task's Placement planned. The rule doesn't say public functions are allowed.
 - **Suggested change**: "reacts to another module through its event (`SettingsChanged::listen_any`) or its `pub` functions (`registry::refresh`), never its internals" — or route the refresh through an event. Route to `/update-architecture`.
+
+## PR review
+PR #5. Seams: 1 finding (applied). Rules: clean. Security: 1 finding (applied).
+
+Applied ✅ (commit `refactor(worktree-watching): PR review fixes`):
+- [security] `git check-ignore` reads the index, which runs a repository's `core.fsmonitor` command; every watched file change could run code from a crafted `.git/config`. Every git run now passes `-c core.fsmonitor=false` (`git/run.rs`), with a regression test (`a_repositorys_fsmonitor_command_never_runs`: red without the flag, green with it).
+- [seams] `docs/seams/git.md` now lists `layout.common()` and `layout.contains(path)`, which `worktree_watch` uses.
+
+No new open findings; the open items above (Worker testability, ignore-cache locality, Core bridge coupling rule) stand.
