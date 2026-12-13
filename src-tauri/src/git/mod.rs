@@ -11,7 +11,7 @@ use std::{
 };
 
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
-pub use worktree::{Head, Worktree};
+pub use worktree::Worktree;
 
 /// A non-bare repository, held by its Main worktree.
 pub struct Repository {

@@ -9,10 +9,21 @@ export const commands = {
 	settingsGet: (options?: InvokeOptions) => typedError<Settings_Serialize, CoreError>(__TAURI_INVOKE("settings_get", undefined, options)),
 	settingsUpdate: (changes: SettingsChanges_Deserialize, options?: InvokeOptions) => typedError<Settings_Serialize, CoreError>(__TAURI_INVOKE("settings_update", { changes }, options)),
 	themesGet: (options?: InvokeOptions) => typedError<Themes, CoreError>(__TAURI_INVOKE("themes_get", undefined, options)),
+	registryGet: (options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_get", undefined, options)),
+	/** The native folder picker, as a sheet on the calling Window. `null` when cancelled. */
+	registryPickFolder: (options?: InvokeOptions) => typedError<string | null, CoreError>(__TAURI_INVOKE("registry_pick_folder", undefined, options)),
+	/** Resolves a typed or picked folder to the Project it would add. */
+	registryInspect: (path: string, options?: InvokeOptions) => typedError<Candidate_Serialize, CoreError>(__TAURI_INVOKE("registry_inspect", { path }, options)),
+	/** Discovers the folder again rather than trusting an earlier `registry_inspect`. */
+	registryAdd: (path: string, options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_add", { path }, options)),
+	/** Takes the Project off the list; its files are never touched. */
+	registryRemove: (path: string, options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_remove", { path }, options)),
+	registryRefresh: (options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_refresh", undefined, options)),
 };
 
 /** Events */
 export const events = {
+	registryChanged: makeEvent<RegistryChanged_Serialize, RegistryChanged_Deserialize>("registry-changed"),
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
 	settingsRequested: makeEvent<SettingsRequested, SettingsRequested>("settings-requested"),
 	themesChanged: makeEvent<ThemesChanged, ThemesChanged>("themes-changed"),
@@ -57,6 +68,31 @@ export const tauriEvents = {
 /* Types */
 export type Appearance = "light" | "dark" | "system";
 
+/**  A folder as it would be added; nothing is saved until `registry_add`. */
+export type Candidate = Candidate_Serialize | Candidate_Deserialize;
+
+/**  A folder as it would be added; nothing is saved until `registry_add`. */
+export type Candidate_Deserialize = {
+	/**  The Main worktree, which becomes the Project's path. */
+	path: string,
+	name: string,
+	worktrees: Worktree[],
+	resolvedFrom?: ResolvedFrom | null,
+	/**  `name` is then the registered Project's name. */
+	alreadyRegistered: boolean,
+};
+
+/**  A folder as it would be added; nothing is saved until `registry_add`. */
+export type Candidate_Serialize = {
+	/**  The Main worktree, which becomes the Project's path. */
+	path: string,
+	name: string,
+	worktrees: Worktree[],
+	resolvedFrom: ResolvedFrom | null,
+	/**  `name` is then the registered Project's name. */
+	alreadyRegistered: boolean,
+};
+
 /**  The one error shape every command returns; the UI receives it unchanged. */
 export type CoreError = {
 	kind: CoreErrorKind,
@@ -80,9 +116,56 @@ export type CoreErrorKind =
 /**  The folder does not exist. */
 "folderMissing" | 
 /**  git ran and failed (or timed out); the message carries its stderr. */
-"gitFailed";
+"gitFailed" | 
+/**  The folder's repository is already a Project; the message names it. */
+"alreadyRegistered";
 
 export type Density = "compact" | "normal" | "roomy";
+
+export type Head = 
+/**  The short name, `main` rather than `refs/heads/main`. */
+{ kind: "branch"; name: string } | { kind: "detached"; sha: string };
+
+export type Project = {
+	/**  The canonical Main worktree path: the Project's identity. */
+	path: string,
+	/**  The folder name, or `parent/folder` while another Project has the same folder name. */
+	name: string,
+	/**  Identity colour slot 1–6; the UI shows slot N as `var(--pN)`. */
+	colour: number,
+	/**  As git last reported them; kept while the folder is missing or git fails. */
+	worktrees: Worktree[],
+	/**  The folder was gone at the last refresh. */
+	missing: boolean,
+};
+
+export type Registry = Registry_Serialize | Registry_Deserialize;
+
+/**  Emitted to every Window after a change is saved. */
+export type RegistryChanged = RegistryChanged_Serialize | RegistryChanged_Deserialize;
+
+/**  Emitted to every Window after a change is saved. */
+export type RegistryChanged_Deserialize = Registry_Deserialize;
+
+/**  Emitted to every Window after a change is saved. */
+export type RegistryChanged_Serialize = Registry_Serialize;
+
+export type Registry_Deserialize = {
+	/**  In registration order. */
+	projects?: Project[],
+	/**  Increments on every save; the UI drops any payload older than the one it holds. */
+	revision?: number,
+};
+
+export type Registry_Serialize = {
+	/**  In registration order. */
+	projects: Project[],
+	/**  Increments on every save; the UI drops any payload older than the one it holds. */
+	revision: number,
+};
+
+/**  Set when the chosen folder is not the Main worktree it resolved to. */
+export type ResolvedFrom = { kind: "linkedWorktree"; folder: string } | { kind: "subfolder"; folder: string };
 
 export type Settings = Settings_Serialize | Settings_Deserialize;
 
@@ -203,6 +286,14 @@ export type Themes = {
 
 /**  Emitted to every Window after the chosen Themes change. */
 export type ThemesChanged = Themes;
+
+export type Worktree = {
+	path: string,
+	head: Head,
+	locked: boolean,
+	/**  The Main worktree: the repository's own folder, not a linked one. */
+	main: boolean,
+};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

@@ -2,6 +2,15 @@ export type { Core, CoreError, Result } from "./core";
 export { type FakeCore, fakeCore } from "./fake-core";
 export { type CommandState, useCommand, useCoreEvent } from "./hooks";
 export { CoreProvider } from "./provider";
+export {
+  type Candidate,
+  type Head,
+  type Project,
+  type Registry,
+  type ResolvedFrom,
+  registry,
+  type Worktree,
+} from "./registry";
 export { defineResource, type ResourceState, useResource } from "./resource";
 export {
   type Appearance,

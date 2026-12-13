@@ -40,6 +40,32 @@ const PATHS = {
     </>
   ),
   x: <path d="m4.5 4.5 7 7M11.5 4.5l-7 7" />,
+  folder: (
+    <path d="M2.5 4.6c0-.6.4-1.1 1-1.1h2.8l1.5 1.5h4.7c.6 0 1 .4 1 1v5.9c0 .6-.4 1-1 1h-9c-.6 0-1-.4-1-1z" />
+  ),
+  branch: (
+    <>
+      <circle cx="5" cy="3.8" r="1.5" />
+      <circle cx="5" cy="12.2" r="1.5" />
+      <circle cx="11" cy="5.5" r="1.5" />
+      <path d="M5 5.3v5.4M11 7c0 2.6-3.6 2.3-6 4" />
+    </>
+  ),
+  check: <path d="m3.5 8.4 3 3 6-6.6" />,
+  plus: <path d="M8 3.5v9M3.5 8h9" />,
+  refresh: (
+    <>
+      <path d="M12.8 6.5A5 5 0 1 0 13 9.5" />
+      <path d="M13 3v3.5H9.5" />
+    </>
+  ),
+  remove: <path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.6 8.5h4.8l.6-8.5" />,
+  lock: (
+    <>
+      <rect x="4" y="7" width="8" height="6" rx="1.2" />
+      <path d="M5.8 7V5.3a2.2 2.2 0 0 1 4.4 0V7" />
+    </>
+  ),
 };
 
 export type IconName = keyof typeof PATHS;

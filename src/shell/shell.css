@@ -131,6 +131,26 @@ svg.i {
   background: var(--surface-3);
   color: var(--text);
 }
+.btn:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.btn.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--on-accent);
+}
+.btn.primary svg.i {
+  color: var(--on-accent);
+}
+.btn.primary:hover {
+  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+}
+.btn.danger,
+.btn.danger svg.i,
+.btn.danger:hover {
+  color: var(--danger);
+}
 
 .rail {
   width: var(--rail-w);
@@ -241,6 +261,10 @@ svg.i {
 }
 .hint {
   color: var(--text-3);
+}
+.side-action {
+  align-self: flex-start;
+  margin: 0 14px;
 }
 .error {
   color: var(--danger);

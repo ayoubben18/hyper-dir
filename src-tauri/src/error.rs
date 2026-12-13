@@ -26,6 +26,8 @@ pub enum CoreErrorKind {
     FolderMissing,
     /// git ran and failed (or timed out); the message carries its stderr.
     GitFailed,
+    /// The folder's repository is already a Project; the message names it.
+    AlreadyRegistered,
 }
 
 pub type CoreResult<T> = Result<T, CoreError>;
