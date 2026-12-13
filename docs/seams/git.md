@@ -16,7 +16,8 @@ Invariants:
 - Calls block until git exits (20 s timeout); callers run them off the main thread and never inside `Store::update`.
 
 **Files:**
-- `src-tauri/src/git/` — process runner, porcelain parsers, `Repository`, `Worktree`
+- `src-tauri/src/git/` — process runner, porcelain parsers, `Repository`, `Worktree`, `Layout` (`layout.rs`)
+- `src-tauri/src/git/fixtures.rs` — `#[cfg(test)]` temp folders and repositories set up with git, shared by every core test that needs git
 **Callers never:** spawn `git` or parse git output outside `src-tauri/src/git/`; link a git library (ADR-0001: the `git` CLI).
 **Exceptions:** `src-tauri/resources/hd` (outside the app) runs `git rev-parse` as an advisory pre-check only, to print "not a git repository" in the terminal; the core's `discover` is the verdict (it still refuses bare repositories the script passes).
 **Check:** `grep -rnE 'Command::new\("git"\)|"--porcelain' src-tauri/src | grep -v '^src-tauri/src/git/'`

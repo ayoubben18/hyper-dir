@@ -26,3 +26,11 @@ None.
 - [reusability-inspector] `open_error` vs `git::canonical_folder` — different semantics, two lines.
 - [reusability-inspector] `TempDir` lives in `git::fixtures` — deliberate, keeps git spawns inside `git/`.
 - [all] `WorktreeWatchState::follow` has no caller — by design (first caller: window_view, a later task).
+
+## Architecture sync
+Applied (commit `docs(worktree-watching): sync architecture docs`): File watcher seam → settled (Check prints nothing; Themes and worktree_watch both go through it); its can't-start invariant; Git seam Files (`layout.rs`, `fixtures.rs`); tech-stack Testing exemplar; Theme tokens Files wording.
+
+### ⬜ Core bridge coupling rule vs `registry::refresh`
+- **Doc**: `docs/seams/core-bridge.md`, the `setup(app)` paragraph says a module reacts to another "through that module's event … never by calling its internals".
+- **Why it matters**: `worktree_watch` calls the Registry's `pub fn refresh(app, Refresh::Project(..))` directly, as the task's Placement planned. The rule doesn't say public functions are allowed.
+- **Suggested change**: "reacts to another module through its event (`SettingsChanged::listen_any`) or its `pub` functions (`registry::refresh`), never its internals" — or route the refresh through an event. Route to `/update-architecture`.

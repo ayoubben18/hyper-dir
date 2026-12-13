@@ -53,7 +53,7 @@ None. The app makes no network requests; the CSP allows only `'self'` (plus `dat
 ## Testing
 
 - **UI:** Vitest, files `src/**/*.test.{ts,tsx}`. DOM tests start with `// @vitest-environment happy-dom` and use `@testing-library/react`; the core is faked with `<CoreProvider core={fakeCore(seed)}>` (exemplar: `src/core/resource.test.tsx`).
-- **Core:** `#[cfg(test)] mod tests` beside the code (exemplar: `src-tauri/src/store.rs`). Git seam tests run real `git` on temp repositories with global and system config isolated (exemplar: `src-tauri/src/git/mod.rs`). `committed_bindings_are_current` fails when `bindings.ts` is stale.
+- **Core:** `#[cfg(test)] mod tests` beside the code (exemplar: `src-tauri/src/store.rs`). Tests that need git run it on temp repositories with global and system config isolated, through `git::fixtures` (`src-tauri/src/git/fixtures.rs`); watcher tests use the real OS watcher (exemplar: `src-tauri/src/watch/mod.rs`). `committed_bindings_are_current` fails when `bindings.ts` is stale.
 - **Gate** (all must pass):
   - `pnpm typecheck` · `pnpm lint` · `pnpm build` · `pnpm test`
   - `cargo fmt --check --manifest-path src-tauri/Cargo.toml`
