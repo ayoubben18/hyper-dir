@@ -1,7 +1,7 @@
 # Theme tokens
 
 **Interface:**
-- Components style themselves only with the CSS custom properties the Theme stylesheet and `src/theme/tokens.css` define (`--bg`, `--surface`, `--text`, `--accent`, `--p1`…`--p5`, `--font-ui`, `--font-code`, `--row-h`, `--code-size`, …).
+- Components style themselves only with the CSS custom properties the Theme stylesheet and `src/theme/tokens.css` define (`--bg`, `--surface`, `--text`, `--accent`, `--p1`…`--p6` (`--p6` derived in `tokens.css`), `--font-ui`, `--font-code`, `--row-h`, `--code-size`, …).
 - `<ThemeRoot>` (inside `CoreProvider`) is the only export of `src/theme/`: it reads the `themes` and `settings` resources, runs `applyTheme` and `applyAppearance`, and renders its children once both are loaded.
 - `applyTheme({ light, dark })` writes the one Theme stylesheet: a light block, a dark block and a System block, from the resolved Themes of the `themes` resource. System switching stays pure CSS.
 - `applyAppearance(settings)` maps **Settings** onto the root element (`data-theme` from **Appearance**, `data-density`, `data-size`).

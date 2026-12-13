@@ -34,3 +34,6 @@
 - [slop-defender] `registry_get` returning `CoreResult` though it cannot fail — matches `settings_get` / `themes_get`.
 - [reusability-inspector] temp-folder helpers in three test modules — test-only, not worth a shared module yet.
 - [slop-defender] `folderMissing` as the kind for a relative typed path — debatable naming, not slop.
+
+## Architecture sync
+No open findings. Applied in place: tech-stack Entry Points gain the six `registry_*` commands and `RegistryChanged`; Stack gains `tauri-plugin-dialog` =2.9.0 (Rust only); Constraints cover `registry.json` through `store::Store` and the `git` CLI requirement; the Core testing exemplar moves to `src-tauri/src/store.rs` plus the git temp-repo tests. Git seam gains the blocking-call invariant and moves to `settled` (code landed, Check empty, its one caller goes through it); theme-tokens lists `--p1`…`--p6`.

@@ -10,10 +10,11 @@ Invariants:
 - Read-only: no method writes to a repository, and every run sets `GIT_OPTIONAL_LOCKS=0`, so reading never takes the index lock.
 - Runs are non-interactive (`LC_ALL=C`, no pager, no credential prompts) and time out.
 - Errors are `CoreError` kinds: `gitMissing`, `notARepository`, `bareRepository`, `folderMissing`, `gitFailed` (with git's stderr, or a timeout).
+- Calls block until git exits (20 s timeout); callers run them off the main thread and never inside `Store::update`.
 
 **Files:**
 - `src-tauri/src/git/` — process runner, porcelain parsers, `Repository`, `Worktree`
 **Callers never:** spawn `git` or parse git output outside `src-tauri/src/git/`; link a git library (ADR-0001: the `git` CLI).
 **Check:** `grep -rnE 'Command::new\("git"\)|"--porcelain' src-tauri/src | grep -v '^src-tauri/src/git/'`
-**Status:** introducing
+**Status:** settled
 **Decision:** see ADR-0001
