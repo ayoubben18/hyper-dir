@@ -1,6 +1,6 @@
 # Task: App foundation
 
-**Status**: Validated
+**Status**: In dev
 **Type**: Full-stack
 **Created**: 2026-12-12
 **Roadmap**: mac-daily-driver (root task)
@@ -72,7 +72,7 @@ Design supplied: `docs/prototypes/rail-git.html` (prototype step skipped). Copy 
 - Native menu: hyper-dir (About, Settings… ⌘,, Quit), Edit (copy, select all), Window.
 
 ## Missions
-- [ ] Mission 1: App skeleton and the Core bridge, proven by Settings — verify: build
+- [x] Mission 1: App skeleton and the Core bridge, proven by Settings — verify: build
   - scaffold Tauri 2 + React + Vite + TS with pnpm at the pinned versions; identifier `dev.hyperdir.app`, app name hyper-dir; Biome, Vitest, clippy, rustfmt; `pnpm app:install` builds the unsigned `.app` and copies it to `/Applications`
   - `error.rs` (`CoreError { kind, message }`, `CoreResult`) and `bridge.rs` (the only tauri-specta Builder, bindings export, a test that fails when `src/core/bindings.ts` is stale)
   - `src-tauri/src/settings/`: `Settings { appearance, density, textSize, revision }` with defaults, load / save (atomic write, `.bad` fallback), `settings_get` / `settings_update` commands, `SettingsChanged` event emitted to every Window after save, native window appearance set from `appearance` on load and after every update
@@ -85,7 +85,13 @@ Design supplied: `docs/prototypes/rail-git.html` (prototype step skipped). Copy 
   - window frame restored through `tauri-plugin-window-state`
 
 ## Mission Summaries
-_Filled in as each mission completes._
+### Mission 1: App skeleton and the Core bridge, proven by Settings
+- **Files**: root `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `vite.config.ts` (Vitest config inside), `biome.json`, `index.html`, `.gitignore`; `src/` `main.tsx`, `App.tsx`; `src/core/` `bindings.ts` (generated), `core.ts`, `tauri-core.ts`, `fake-core.ts`, `provider.tsx`, `resource.ts`, `hooks.ts`, `settings.ts`, `index.ts`; `.ab-method/package.json`; `src-tauri/` `Cargo.toml`, `Cargo.lock`, `build.rs`, `tauri.conf.json`, `rustfmt.toml`, `capabilities/default.json`, `icons/` (placeholder), `src/main.rs`, `src/lib.rs`, `src/error.rs`, `src/bridge.rs`, `src/settings/mod.rs`, `src/settings/store.rs`
+- **Built**: Tauri 2 app `dev.hyperdir.app` / `hyper-dir`. `CoreError { kind: io | ipc, message }`. `bridge.rs` is the only tauri-specta Builder (`ErrorHandlingMode::Result`), exports `src/core/bindings.ts` on every debug launch, and its test fails when the committed file is stale. Settings `{ appearance, density, textSize, revision }` load from `app_config_dir()/settings.json` (unreadable → renamed to `settings.json.bad`, defaults), save atomically (temp + rename), `revision + 1` per save; `settings_get`, `settings_update(changes: SettingsChanges)` (every field optional), `SettingsChanged` emitted to all Windows after the save; native appearance set app-wide with `AppHandle::set_theme` on load and after each update. UI: `defineResource`, `useResource`, `useCommand`, `useCoreEvent`, `CoreProvider`, `tauriCore()`, `fakeCore(seed)` with `emit`/`fail`, the `settings` resource; placeholder `App` shows the Appearance.
+- **Verified**: `build` — `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm test` (no tests, passWithNoTests), `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (debug and release), `cargo test` (stale-bindings test passes; fails after appending to `bindings.ts`), `pnpm tauri build --bundles app` and `pnpm app:install` all green; seam Check prints nothing. Launching the built app with a corrupt `settings.json` moved it to `settings.json.bad` and kept running.
+- **Not verified**: the placeholder UI rendering Settings in a live window (no screenshot of the app window was taken).
+- **Integrates with**: read state with `useResource(settings)`; change it with `useCommand(c => c.settingsUpdate).run({ density: "roomy" })`. New Settings field: add it to `Settings`, its `Default`, `SettingsChanges` and `Settings::with`. New feature module: write `#[tauri::command]` fns returning `CoreResult<T>` and `#[derive(Event)]` structs, list them in `bridge::builder()`, then `pnpm bindings` (or any debug launch) regenerates `src/core/bindings.ts`; add a resource with `defineResource({ read, event, apply })` in `src/core/` and export it from `src/core/index.ts`. Event payloads must carry `revision: number`. Tests: `<CoreProvider core={fakeCore({ settingsGet: () => ... })}>`, then `core.emit("settingsChanged", ...)`.
+- **Gotchas**: `@tauri-apps/cli` 2.13.1 and `@biomejs/biome` 2.6.11 exist; the pins (2.13.0, 2.6.10) were installed as asked. `tauri-build` resolved to 2.8.1 (not pinned). TypeScript 7.0.2 ships a `tsc` binary. A struct with `#[serde(default)]` exports as `X_Serialize` / `X_Deserialize` in the bindings (`disable_serde_phases` would make every field optional), so `src/core/settings.ts` re-exports `Settings_Serialize` as `Settings`. Tauri-level failures arrive as a bare string or a thrown `Error`; `tauriCore()` turns both into `kind: "ipc"`. `bindings.ts` is excluded from Biome so formatting never makes it look stale. `src-tauri/gen/` is ignored (Tauri regenerates the schemas). The root `"type": "module"` broke the CommonJS `check-docs.js`, so `.ab-method/package.json` sets `"type": "commonjs"` for that folder.
 
 ## Protected
 _Filled in by the protect step after the last mission._
