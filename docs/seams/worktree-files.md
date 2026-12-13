@@ -17,4 +17,4 @@ Invariants:
 **Callers never:** read or list a path under a Worktree with `std::fs` outside this module; take a UI-supplied path without `confine`.
 **Check:** `grep -rnE 'fs::(read|read_dir|read_to_string|File::open)|File::open' src-tauri/src | grep -vE '^src-tauri/src/(worktree_files|themes|store|bridge)'`
 **Exceptions:** `themes/` reads the themes folder; `store.rs` reads app JSON files; `bridge.rs` reads bindings in a test; none touches a Worktree.
-**Status:** introducing
+**Status:** settled; `listed`, `open` introducing

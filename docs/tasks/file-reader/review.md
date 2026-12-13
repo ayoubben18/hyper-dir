@@ -31,3 +31,11 @@
 - [slop-defender] bounds checks in `WindowView::{close_split, focus, scrolled, set_mode}` — indices cross IPC, a trust boundary
 - [reusability-inspector] http/https/mailto allowlist in both `external.rs` and `links.ts` — the Rust copy is the trust check
 - [reusability-inspector] `watch::open_error` left out of `at_folder` — its message differs
+
+## Architecture sync
+Applied in place (commit below): tech-stack opener use, Highlighter → settled, Worktree files → settled (`listed`, `open` still introducing).
+
+### ⬜ Window view seam doc omits the per-Window view this task built
+- **Doc**: docs/seams/window-view.md `**Interface:**` (at its 400-word budget)
+- **Missing**: the view holds expanded Projects and folders, Tabs, Splits and the focused Split; `window_view_get` reads the calling Window's view, each `window_view_*` change saves it and emits `WindowViewChanged` to that Window only; ignored folders expanded and files opened become its Followed paths (`WorktreeWatchState::follow`). Files line could name `view.rs`.
+- **Why open**: fitting it needs a cut elsewhere in the doc → `/update-architecture`.

@@ -14,4 +14,4 @@ Invariants:
 - `src/reader/highlight/` — the worker, the Shiki setup, `languageOf`, the role map
 **Callers never:** import `shiki` or `@shikijs/*` outside `src/reader/highlight/`; write a syntax colour (a `--syn-*` value lives in `tokens.css`, derived from the Theme).
 **Check:** `grep -rlE "from ['\"](shiki|@shikijs/)" src | grep -v '^src/reader/highlight/'`
-**Status:** introducing
+**Status:** settled
