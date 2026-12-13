@@ -311,6 +311,10 @@ mod tests {
         Catalog::open(folder)
     }
 
+    fn entry_for<'a>(entries: &'a [ThemeEntry], id: &str) -> &'a ThemeEntry {
+        entries.iter().find(|e| e.id == id).expect("listed")
+    }
+
     #[test]
     fn both_built_ins_carry_every_key() {
         // A built-in missing a key fails to read here, before any user Theme exists.
@@ -354,5 +358,234 @@ mod tests {
         assert_eq!(unknown.id, BUILTIN_LIGHT);
         assert_eq!(wrong_kind.id, BUILTIN_LIGHT);
         assert_eq!(wrong_kind.kind, ThemeKind::Light);
+    }
+
+    #[test]
+    fn default_settings_choose_the_built_ins() {
+        let catalog = catalog_with("defaults", &[]);
+        let settings = crate::settings::Settings::default();
+
+        let entries = catalog.entries(&settings.light_theme, &settings.dark_theme);
+
+        assert!(entries.iter().all(|e| e.status == ThemeStatus::Ok));
+        let light = catalog.resolve(&settings.light_theme, ThemeKind::Light);
+        let dark = catalog.resolve(&settings.dark_theme, ThemeKind::Dark);
+        assert_eq!(
+            (light.id.as_str(), dark.id.as_str()),
+            (BUILTIN_LIGHT, BUILTIN_DARK)
+        );
+    }
+
+    #[test]
+    fn colours_reach_the_theme_only_in_canonical_form() {
+        let catalog = catalog_with(
+            "colours",
+            &[(
+                "mine.json",
+                r##"{ "kind": "dark", "colors": {
+                    "accent": "rgb(255, 0, 0)",
+                    "bg": "red; } body { display:none",
+                    "text": 12
+                } }"##,
+            )],
+        );
+        let dark = catalog.resolve(BUILTIN_DARK, ThemeKind::Dark);
+
+        let theme = catalog.resolve("mine", ThemeKind::Dark);
+
+        assert_eq!(theme.colors.accent, "#ff0000");
+        assert_eq!(theme.colors.bg, dark.colors.bg);
+        assert_eq!(theme.colors.text, dark.colors.text);
+        let entries = catalog.entries(BUILTIN_LIGHT, "mine");
+        let mut problems = entry_for(&entries, "mine").problems.clone();
+        problems.sort();
+        assert_eq!(
+            problems,
+            ["bg: not a colour, ignored", "text: not a colour, ignored"]
+        );
+    }
+
+    #[test]
+    fn a_font_must_be_installed_or_the_built_in() {
+        let catalog = catalog_with(
+            "fonts",
+            &[
+                (
+                    "absent.json",
+                    r#"{ "kind": "dark", "fonts": { "ui": "Geist Sans", "code": "No Such Font Hyperdir" } }"#,
+                ),
+                (
+                    "control.json",
+                    r#"{ "kind": "dark", "fonts": { "ui": "Helvetica\u0007" } }"#,
+                ),
+                (
+                    "installed.json",
+                    r#"{ "kind": "dark", "fonts": { "ui": "helvetica" } }"#,
+                ),
+            ],
+        );
+        let dark = catalog.resolve(BUILTIN_DARK, ThemeKind::Dark);
+        let entries = catalog.entries(BUILTIN_LIGHT, BUILTIN_DARK);
+
+        let absent = catalog.resolve("absent", ThemeKind::Dark);
+        assert_eq!(absent.fonts.ui, dark.fonts.ui);
+        assert_eq!(absent.fonts.code, dark.fonts.code);
+        assert_eq!(
+            entry_for(&entries, "absent").problems,
+            [format!(
+                "No Such Font Hyperdir not installed, using {}",
+                dark.fonts.code
+            )]
+        );
+
+        let control = catalog.resolve("control", ThemeKind::Dark);
+        assert_eq!(control.fonts.ui, dark.fonts.ui);
+        assert_eq!(
+            entry_for(&entries, "control").problems,
+            ["ui: not a font name, ignored"]
+        );
+
+        if cfg!(target_os = "macos") {
+            // Stored in the installed family's own spelling.
+            assert_eq!(
+                catalog.resolve("installed", ThemeKind::Dark).fonts.ui,
+                "Helvetica"
+            );
+            assert!(entry_for(&entries, "installed").problems.is_empty());
+        }
+    }
+
+    #[test]
+    fn unknown_keys_are_dropped_with_a_problem() {
+        let catalog = catalog_with(
+            "unknown-keys",
+            &[(
+                "mine.json",
+                r##"{ "kind": "light", "accnt": "#ff0000", "colors": { "accnt": "#ff0000", "ok": "#00ff00" } }"##,
+            )],
+        );
+
+        let theme = catalog.resolve("mine", ThemeKind::Light);
+
+        assert_eq!(theme.colors.ok, "#00ff00");
+        let entries = catalog.entries("mine", BUILTIN_DARK);
+        let mine = entry_for(&entries, "mine");
+        assert_eq!(mine.status, ThemeStatus::Ok);
+        assert_eq!(
+            mine.problems,
+            ["accnt: unknown key, ignored", "accnt: unknown key, ignored"]
+        );
+    }
+
+    #[test]
+    fn a_file_broken_since_launch_is_listed_invalid_with_its_line() {
+        let catalog = catalog_with(
+            "broken-at-launch",
+            &[
+                (
+                    "bad.json",
+                    "{\n  \"kind\": \"dark\",\n  \"name\": \"Bad\"\n  \"colors\": {}\n}",
+                ),
+                ("kindless.json", r#"{ "name": "Kindless" }"#),
+            ],
+        );
+
+        let entries = catalog.entries(BUILTIN_LIGHT, "bad");
+
+        let bad = entry_for(&entries, "bad");
+        assert_eq!((bad.kind, bad.status), (None, ThemeStatus::Invalid));
+        assert_eq!(bad.problems.len(), 1);
+        assert!(
+            bad.problems[0].starts_with("bad.json: line 4, "),
+            "{:?}",
+            bad.problems
+        );
+        let kindless = entry_for(&entries, "kindless");
+        assert_eq!(kindless.status, ThemeStatus::Invalid);
+        assert_eq!(catalog.resolve("bad", ThemeKind::Dark).id, BUILTIN_DARK);
+    }
+
+    #[test]
+    fn a_broken_save_keeps_the_last_good_version() {
+        let good = r##"{ "kind": "dark", "colors": { "accent": "#ff0000" } }"##;
+        let mut catalog = catalog_with("broken-save", &[("ember.json", good)]);
+        let path = catalog.folder().join("ember.json");
+
+        fs::write(&path, "{ \"kind\": \"dark\", ").unwrap();
+        catalog.reload();
+
+        assert_eq!(
+            catalog.resolve("ember", ThemeKind::Dark).colors.accent,
+            "#ff0000"
+        );
+        let entries = catalog.entries(BUILTIN_LIGHT, "ember");
+        let ember = entry_for(&entries, "ember");
+        assert_eq!(ember.status, ThemeStatus::Ok);
+        assert!(
+            ember.problems[0].starts_with("ember.json: line 1, "),
+            "{:?}",
+            ember.problems
+        );
+
+        fs::write(&path, good).unwrap();
+        catalog.reload();
+        let entries = catalog.entries(BUILTIN_LIGHT, "ember");
+        assert!(entry_for(&entries, "ember").problems.is_empty());
+    }
+
+    #[test]
+    fn a_deleted_chosen_theme_falls_back_and_returns_with_its_file() {
+        let json = r##"{ "name": "Ember", "kind": "dark", "colors": { "accent": "#ff0000" } }"##;
+        let mut catalog = catalog_with("deleted", &[("ember.json", json)]);
+        let path = catalog.folder().join("ember.json");
+
+        fs::remove_file(&path).unwrap();
+        catalog.reload();
+
+        assert_eq!(catalog.resolve("ember", ThemeKind::Dark).id, BUILTIN_DARK);
+        let entries = catalog.entries(BUILTIN_LIGHT, "ember");
+        let ember = entry_for(&entries, "ember");
+        assert_eq!(
+            (ember.name.as_str(), ember.kind, ember.status),
+            ("Ember", Some(ThemeKind::Dark), ThemeStatus::Missing)
+        );
+
+        fs::write(&path, json).unwrap();
+        catalog.reload();
+
+        assert_eq!(
+            catalog.resolve("ember", ThemeKind::Dark).colors.accent,
+            "#ff0000"
+        );
+        let entries = catalog.entries(BUILTIN_LIGHT, "ember");
+        assert!(entries.iter().all(|e| e.status == ThemeStatus::Ok));
+    }
+
+    #[test]
+    fn new_theme_from_current_takes_a_free_stem_and_never_overwrites() {
+        let taken = r#"{ "name": "Taken", "kind": "light" }"#;
+        let mut catalog = catalog_with("create-from", &[("dark-2.json", taken)]);
+        let dark = catalog.resolve(BUILTIN_DARK, ThemeKind::Dark);
+
+        let first = catalog.create_from(&dark).unwrap();
+        let second = catalog.create_from(&dark).unwrap();
+
+        let folder = catalog.folder().to_owned();
+        assert_eq!(first, folder.join("dark-3.json"));
+        assert_eq!(second, folder.join("dark-4.json"));
+        assert_eq!(
+            fs::read_to_string(folder.join("dark-2.json")).unwrap(),
+            taken
+        );
+
+        catalog.reload();
+        let copy = catalog.resolve("dark-3", ThemeKind::Dark);
+        assert_eq!(copy.name, "Dark 3");
+        assert_eq!(
+            serde_json::to_value((&copy.colors, &copy.fonts)).unwrap(),
+            serde_json::to_value((&dark.colors, &dark.fonts)).unwrap()
+        );
+        let entries = catalog.entries(BUILTIN_LIGHT, "dark-3");
+        assert!(entry_for(&entries, "dark-3").problems.is_empty());
     }
 }
