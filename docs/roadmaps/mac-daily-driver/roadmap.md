@@ -24,7 +24,7 @@ hyper-dir is the app kept open all day on the user's Mac: every part of the Rail
       plan: ✅ planned      status: pending
 - [ ] **diff-viewer** — read a changed file's diff in a Split, unified or side by side (likely adopt a diff renderer)
       depends-on: [file-reader, git-status]
-      plan: ⬜ unplanned      status: pending
+      plan: ✅ planned      status: pending
 - [ ] **window-views** — multiple Windows, each with its own Window view (visible Projects and Worktrees, hide and show; tabs and Splits already live there), all restored on relaunch
       depends-on: [file-reader]
       plan: ⬜ unplanned      status: pending

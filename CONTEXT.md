@@ -41,7 +41,7 @@ A **Project** hidden in one **Window view**: out of that window's tree, tabs and
 _Avoid_: Closed project, removed project
 
 **Split**:
-One of up to three side-by-side reading panes in a **Window**. Each shows one **Tab**'s file, or nothing.
+One of up to three side-by-side reading panes in a **Window**. Each shows one **Tab**'s file or its **Diff**, or nothing.
 _Avoid_: Pane, column, editor group
 
 **Tab**:
@@ -59,6 +59,10 @@ _Avoid_: Watched ignore, pinned path
 **Changes**:
 The uncommitted differences of a **Worktree** (staged, not staged, untracked, conflicted), as git reports them.
 _Avoid_: Diff list, modifications
+
+**Diff**:
+One file's **Changes** read line by line in a **Split**: everything since the last commit, only the staged part, or only the part not staged.
+_Avoid_: Patch, delta, compare
 
 **Upstream**:
 The remote branch a **Worktree**'s branch tracks, as git last fetched it. Ahead and behind count commits against it; hyper-dir never fetches.

@@ -1,0 +1,84 @@
+# Task: Diff viewer
+
+**Status**: Validated
+**Type**: Full-stack
+**Created**: 2026-12-13
+**Roadmap**: mac-daily-driver (depends on file-reader, git-status)
+
+## Problem
+The app lists a Worktree's Changes with letters and line counts, but the user cannot read what changed: a changed file opens only as its current text, and a deleted file cannot be opened at all.
+
+## Outcome
+From the Changes overview, the Git panel or a Split's header, the user reads a changed file's **Diff** in a Split, unified or side by side, with long unchanged runs folded, changed words marked, and the Diff following changes on disk.
+
+## Constraints / Notes
+- Which Diff (open target `against`): Git panel Staged row → staged (index vs last commit); Not staged row → not staged (working tree vs index); Changes overview, tree, Split switch → all (working tree vs last commit). The Diff bar shows All / Staged / Not staged only when the file is in both lists.
+- Split view (`view: 'file' | 'diff'`; the on-screen label of `diff` is "Changes", a label only): header switch `File | Changes +a −d` when the Tab's file has Changes (from the git status resource). Changes overview and Git panel rows open the file's Diff; tree and links open the file; a deleted file opens only as its Diff (git-status's "Diff arrives with the diff viewer" rows become clickable). Opening an already-shown Tab from a Changes overview or Git panel row flips its Split to the Diff. View, `against` and style are kept per Split in the Window view.
+- Diff style: Setting "Diff style" (Unified default / Side by side); each Split's Diff bar overrides it; changing the Setting clears overrides. A Split under 620 px shows unified with "This split is too narrow for side by side, so the diff is unified."
+- Context: 3 lines around each change; unchanged runs over 8 lines fold into "N unchanged lines", click to unfold; unfolded runs kept while the Tab is open (not persisted).
+- Word marks on paired removed/added lines (jsdiff `diffWordsWithSpace`), skipped on lines over ~500 characters or pairs where over half the words differ.
+- Counts in the Diff bar are git's: hunks come from `git diff -U0`, run with the same flags as git-status's numstat (`--no-ext-diff --no-textconv --no-color`), so `+a −d` equals the Changes counts. For a file both staged and not staged, git-status takes the Changes overview row's counts from `git diff HEAD --numstat` (its tracker amended 2026-12-13), so they equal the All Diff.
+- Special files: untracked / added → all lines added; deleted → all removed; renamed → old → new, crumb `old → new`; conflicted → last commit vs working tree (markers show as added), bar says "Conflict"; images → Before | After with sizes; other binary → "Binary file changed, 12 KB → 14 KB"; limits as File view (over ~1 MB uncoloured, over 10 MB a size note on either side); submodule → "Submodule moved abc1234 → def5678"; mode only → "File mode changed 644 → 755".
+- Reading: ⌥↓ / ⌥↑ next / previous change (wraps, "change 2 of 7"); ⌘F searches the Diff's lines and unfolds a hit; clicking a new-side line number opens File view at that line in the same Split; Markdown diffs as source.
+- Live: the Diff re-reads on `WorktreeChanged` naming its path, a git change (index/HEAD moved) or `rescan`. No Changes left → "No changes left in this file" + Show file; the switch disappears.
+- Read-only: every git run keeps `GIT_OPTIONAL_LOCKS=0` (Git seam invariant); blobs over 10 MB are never read (`git cat-file -s` first).
+- Outside the blast radius: none.
+
+## Architecture
+Fit. Feature modules own their state behind the Core bridge, git goes through the Git seam, file bytes and their limits through Worktree files, per-Split state lives in the Window view, and colouring through the Highlighter. A Diff is one more core read of that shape and one more view of a Split. New pieces: two Git seam queries (`blob`, `diff`), a `file_diff` core module composing them with the Worktree's file, shared content classification (extracted, so git blobs get the File view's limits), and `src/reader/diff/` in the UI.
+
+```
+UI  Split (view: diff) ──useResource(fileDiff, {worktree, path, from, against})──┐
+      rows(fileDiff, folds) → VirtualRows · highlight(old) + highlight(new) · words   │
+Core  file_diff ── Repository::diff (hunks, mode, submodule) · Repository::blob (HEAD / index)
+          └──── worktree_files::read (working tree side) ── content::classify (shared limits)
+      stale on WorktreeChanged{files ∋ path | git | rescan}
+```
+Unlocks: a later commit-history view diffs any two revisions through the same `blob` + `diff`; cross-project-search can open a result straight in its Diff.
+
+## Placement
+- content classification (text / image / binary / tooLarge, lossy, plain) → extract from `worktree_files` into `src-tauri/src/content.rs`, `classify(name, bytes) -> FileContent`; `worktree_files::read` calls it (mission 1)
+- changed line ranges, mode change, submodule move, binary flag → extend the Git seam: `Repository::diff(worktree, path, from, against) -> Diff` over `git diff -U0` (parser `git/diff.rs`)
+- last-commit and index versions → extend the Git seam: `Repository::blob(worktree, Rev::Head | Rev::Index, path) -> Option<Blob>` (`git cat-file`, size checked first)
+- composing both sides, untracked as all-added, counts, `file_diff_get` → introduce feature module `src-tauri/src/file_diff/` behind the Core bridge (one more `stale` resource; extend), off the main thread through `blocking.rs`
+- Split view, `against`, style override, open target `view` / `against` → extend `window_view` (file-reader) and its open target
+- Diff style default → extend Settings (`diffStyle`) and the Settings panel
+- rows (unified / side by side, folds, change index) → introduce `src/reader/diff/`; renders through reuse of `virtual-rows.tsx`, the Highlighter (two callers per Diff: old and new text) and the code line markup of `src/reader/`
+- word marks → adopt `diff@9.0.0`, imported only in `src/reader/diff/words.ts`
+- find in a Diff → extend file-reader's find to take a line source and a `reveal(index)` (File and Diff views both supply one)
+- entry points → extend `src/git/` rows (Changes overview, Git panel lists open with `view: diff` and their `against`; deleted rows clickable) and the Split header in `src/reader/`
+
+## Adopt or Build
+Checked 2026-12-13.
+
+| Piece | Verdict | Library | Why |
+| --- | --- | --- | --- |
+| line diff | build on the Git seam (ADR-0001) | none | `git diff -U0` gives git's own ranges, so counts match git-status's numstat; one more parser beside `git/status.rs` |
+| ↳ | lost | diff@9.0.0 (`structuredPatch`) | healthy, but its line matching can differ from git's, so the Diff bar and Changes counts could disagree |
+| rendering (unified, side by side, folds, virtualized) | build | none | rows from hunks + two texts over the adopted `@tanstack/react-virtual` wrapper and the Highlighter; keeps one Shiki and one look with File view |
+| ↳ | lost (user's choice) | @pierre/diffs@1.7.3 | healthy (released 2026-12-08, 7.4M/wk, 30 contributors, Apache-2.0, React 19 ✓, 0 advisories) but runs its own Shiki, renders in shadow DOM (our CSS and Find can't reach in), computes its own line diff, worker pool experimental |
+| ↳ | lost | @git-diff-view/react@0.1.8 · react-diff-view@3.3.3 · react-diff-viewer-continued@4.4.0 · diff2html@3.8.16 | pre-1.0, 4 contributors · last release 2026-03-30 · CSS-in-JS, no virtualization · HTML strings with highlight.js |
+| word marks | adopt | diff@9.0.0 | `diffWordsWithSpace`; 217M/wk, human commits 2026-11-30 (release 2026-04-13, mature), ESM + types, BSD-3-Clause, 0 advisories |
+| ↳ | lost | fast-diff@1.3.0 · diff-match-patch-es@2.0.1 | unreleased since 2023-06 · character-level only, 438k/wk |
+
+## UI Spec
+Design supplied: `docs/prototypes/rail-git.html` (prototype step skipped). Copy markup and styles, not code: Split header switch (`paneHead`, `.seg sm` File / Changes `+a −d`), Diff bar (`.diff-sum`, `.what`, Unified / Side by side seg), unified rows (`uniHTML`, `.code.diff .l.add/.del`, two `.n` columns, `.m` marker), side by side (`sbsHTML`, `.sbs`, `.sc.add/.del/.emp`), narrow fallback (`.sbs-note`, container query 619 px), Settings row "Diff style". Not in the prototype: fold bar as a full-width `.hint`-styled row "N unchanged lines"; word marks as a stronger `--add-bg` / `--del-bg` mix (new tokens `--add-word-bg`, `--del-word-bg` in `tokens.css`); "change 2 of 7" and All / Staged / Not staged seg in the Diff bar; Before | After images in two columns with sizes under each; notes (binary, too large, submodule, mode, no changes left) as `.hint` blocks.
+
+## Missions
+- [ ] Mission 1: Content classification shared — extract `content.rs` from Worktree files — verify: build
+  - `src-tauri/src/content.rs`: `classify(name, bytes) -> FileContent` with the limits (10 MB text, ~1 MB plain, 20 MB images, NUL in first 8 KB, lossy UTF-8, image MIME)
+  - `worktree_files::read` reads bytes and calls `classify`; worktree-files seam doc points its limits at `content.rs`
+- [ ] Mission 2: Read a changed file's Diff in a Split, end to end — verify: build
+  - Git seam: `Repository::blob(worktree, rev, path)`, `Repository::diff(worktree, path, from, against)` → `Diff { hunks, binary, mode, submodule }`; `git.md` Interface
+  - `src-tauri/src/file_diff/`: `file_diff_get(worktree, path, from, against)` → `FileDiff { old, new, hunks, added, removed, kind }` (sides via `content::classify`, working tree via `worktree_files`, untracked = all added); `bridge.rs`, `pnpm bindings`
+  - `window_view`: Split `view`, `against`, `style`; open target `view` / `against`; `window_view_split_view`; Settings `diffStyle` + Settings panel row (clears overrides)
+  - install `diff@9.0.0`; UI `fileDiff` stale resource; `src/reader/diff/`: rows (unified, side by side, folds, pairing), word marks, Diff bar (status, `against` seg, counts, change n of m, style seg), 620 px fallback, images Before | After, notes, no-changes-left
+  - ⌥↓ / ⌥↑; find takes a line source (File and Diff); new-side line number → File at that line
+  - entry points: Split header switch; Changes overview and Git panel rows open the Diff (`view: diff`) with their `against`; deleted rows clickable
+  - docs: tech-stack (command, Settings field, `diff` dependency); `--add-word-bg` / `--del-word-bg` in `tokens.css`
+
+## Mission Summaries
+_Filled in as each mission completes._
+
+## Protected
+_Filled in by the protect step after the last mission._
