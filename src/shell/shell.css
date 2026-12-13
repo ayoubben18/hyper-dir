@@ -305,6 +305,11 @@ svg.i {
 .set-row > span {
   margin-bottom: 0;
 }
+.set-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .set-row small {
   color: var(--text-3);
   font-size: var(--ui-size-xs);

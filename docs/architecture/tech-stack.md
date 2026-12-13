@@ -6,7 +6,8 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 
 - **Shell:** Tauri 2.13.0 (`tauri`, `@tauri-apps/api`, `@tauri-apps/cli`); `tauri-build` 2. Rust edition 2024.
 - **Core ↔ UI types:** `tauri-specta` =2.0.0-rc.30, `specta` =2.0.0-rc.29, `specta-typescript` =0.0.16. Generates `src/core/bindings.ts`; see the Core bridge seam.
-- **Core:** `serde` 1, `serde_json` 1; `tauri-plugin-window-state` =2.5.1 and `tauri-plugin-dialog` =2.9.0 (folder picker), both Rust only: no JS package, no capability permission.
+- **Core:** `serde` 1, `serde_json` 1; `tauri-plugin-window-state` =2.5.1, `tauri-plugin-dialog` =2.9.0 (folder picker) and `tauri-plugin-opener` =2.7.3 (reveal in Finder), all Rust only: no JS package, no capability permission.
+- **Theme files:** `notify-debouncer-full` =0.8.0 (folder watching; `notify` 9 through its re-export), `csscolorparser` =0.9.2 (colours), `fontdb` =0.24.0 (installed fonts).
 - **UI:** React 19.3.1, TypeScript 7.0.2 (typecheck only), Vite 8.4.2 + `@vitejs/plugin-react` 6.3.1, build target `safari16`.
 - **Fonts:** `@fontsource/geist-sans` and `@fontsource/geist-mono` 5.3.1, bundled; family names `Geist Sans`, `Geist Mono`.
 - **Lint/format:** Biome 2.6.10 (UI), `rustfmt` + `clippy` (core).
@@ -16,12 +17,13 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 
 **Tauri commands** (registered in `src-tauri/src/bridge.rs`, return `CoreResult<T>`):
 - `settings_get` → `Settings`; `settings_update(changes: SettingsChanges)` → `Settings` (every field optional).
-- `themes_get` → `Themes { revision, entries, light, dark }`.
+- `themes_get` → `Themes { revision, entries, light, dark }`; each entry carries `status` (`ok` · `invalid` · `missing`), its `problems` lines, and `kind: null` for a file broken since launch.
+- `theme_create_from_current(kind)` → writes the shown Theme of that kind to a new file and reveals it in Finder; `themes_open_folder` opens the themes folder.
 - `registry_get` → `Registry`; `registry_pick_folder` → folder path or `null` (native sheet); `registry_inspect(path)` → `Candidate` (Main worktree, name, Worktrees, how the path resolved, `alreadyRegistered`).
 - `registry_add(path)`, `registry_remove(path)`, `registry_refresh` → `Registry`; `registry_add` refuses a registered folder as `alreadyRegistered`.
 
 **Events** (emitted to every Window):
-- `SettingsChanged` after each saved update; `ThemesChanged` when the chosen light or dark Theme changes; `RegistryChanged` after each saved add, remove or refresh that changed the Registry.
+- `SettingsChanged` after each saved update; `ThemesChanged` when the chosen light or dark Theme changes or a file in the themes folder changes; `RegistryChanged` after each saved add, remove or refresh that changed the Registry.
 - `SettingsRequested` from the native menu's Settings… ⌘,; a stream, not state.
 
 **pnpm scripts:**
@@ -38,6 +40,7 @@ None. The app makes no network requests; the CSP allows only `'self'` (plus `dat
 
 - Bundle identifier `dev.hyperdir.app`. Changing it orphans Settings and the Registry.
 - Settings and the Registry: `settings.json` and `registry.json` in `~/Library/Application Support/dev.hyperdir.app/`, each a `store::Store` (`src-tauri/src/store.rs`): written atomically; an unreadable file is renamed `<name>.json.bad` and defaults load.
+- User Themes: `*.json` in `themes/` in the same folder, created at launch and watched; dotfiles are skipped. If the watcher cannot start, files are read only at launch.
 - Reading repositories needs the `git` CLI on `PATH` (on macOS, the Xcode Command Line Tools); without it every git read fails as `gitMissing`.
 - The window frame (position, size, maximized, fullscreen) is restored by `tauri-plugin-window-state`; decorations and visibility are never restored.
 - Overlay titlebar: the main Window needs `core:window:allow-start-dragging` and `core:window:allow-internal-toggle-maximize` (`src-tauri/capabilities/default.json`).

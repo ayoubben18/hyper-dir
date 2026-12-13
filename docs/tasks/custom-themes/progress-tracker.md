@@ -1,6 +1,6 @@
 # Task: Custom themes
 
-**Status**: Brainstormed
+**Status**: Completed
 **Type**: Full-stack
 **Created**: 2026-12-13
 **Roadmap**: mac-daily-driver (depends on app-foundation)
@@ -56,14 +56,46 @@ Tweak of the existing Settings panel; no prototype. Under the Appearance row:
 - A row of two buttons: **New Theme from current**, **Open Themes folder**.
 
 ## Missions
-- [ ] Mission 1: User Theme files, live — verify: build
+- [x] Mission 1: User Theme files, live — verify: build
   - themes folder created at startup; every `*.json` loaded into the catalog, validated (`csscolorparser`, `fontdb`), problems with line numbers, last good version per id, a missing chosen Theme falls back to the built-in of its kind and is marked
   - folder watched with `notify-debouncer-full`; any change re-resolves and emits `ThemesChanged` to every Window
   - `theme_create_from_current(kind)` writes a complete file under a free stem and reveals it; `themes_open_folder` (both through `tauri-plugin-opener`, Rust side)
   - Settings panel: user Themes in the Light Theme / Dark Theme pickers, problem lines, the two buttons
 
 ## Mission Summaries
-_Filled in as each mission completes._
+### Mission 1: User Theme files, live
+- **Built:** `src-tauri/src/themes/catalog.rs` (catalog over built-ins + `<app data dir>/themes/*.json`: `open`, `reload` keeping the last good version per stem, `entries(light, dark)`, `resolve`, `create_from`; `BUILTIN_LIGHT`/`BUILTIN_DARK`), `themes/file.rs` (pure parse + validation of one file), `themes/fonts.rs` (lazy `fontdb` family set), `themes/mod.rs` (state, watcher, `theme_create_from_current(kind)`, `themes_open_folder`). Registered in `bridge.rs`, opener plugin in `lib.rs`, `themes::setup` now returns `tauri::Result`. UI: `src/core/themes.ts` (+ `ThemeStatus` export), `src/shell/settings-panel.tsx` (pickers with status suffix, problem lines, `ThemeFiles` buttons row), `.set-actions` in `shell.css`.
+- **Payload:** `ThemeEntry { id, name, kind: ThemeKind | null, status: "ok" | "invalid" | "missing", problems: string[] }`. `kind: null` = broken since launch (kind unknown), listed disabled in both pickers. A chosen id with no Theme of its kind gets a synthetic `missing` entry (name remembered from earlier reads this session, else the id). Problems are ready-to-show strings; the UI only filters by kind and finds the chosen entry.
+- **Revision:** `ThemesState` holds `{ catalog, chosen ids, revision }` under one mutex; `revision` starts at 0 and is bumped with the snapshot built under the same lock on every emit (Settings change of a chosen id, any watcher event). No longer tied to the Settings revision.
+- **Security:** colours re-serialised by `csscolorparser` as hex (`to_css_hex`), never the raw string; fonts accepted only when equal to the slot's built-in or reported installed by fontdb (its own spelling is stored), control chars rejected; new-file stems are a lowercase alnum/`-` slug, written with `File::create_new` inside the folder.
+- **Decisions:** "New Theme from current" always suffixes (`dark-2.json`, name "Dark 2"), since the current Theme's own name is always taken; it chooses nothing. The UI picks the kind from Appearance (System → `prefers-color-scheme`). Watcher: `notify-debouncer-full`, 200 ms, non-recursive, reloads the whole folder; kept alive in managed `ThemesWatcher`; if it can't start the app runs with launch-time files. Dotfiles are skipped.
+- **Review finding (built-in ids hard-coded twice):** fixed — `themes` exports `BUILTIN_LIGHT`/`BUILTIN_DARK`, used by `Settings::default()` and the catalog.
+- **Deps:** `notify-debouncer-full =0.8.0` (pulls `notify 9.0.0`, used via its re-export, not a direct dep), `csscolorparser =0.9.2`, `fontdb =0.24.0`, `tauri-plugin-opener =2.7.3`. No deviations.
+- **Existing tests edited:** the three catalog tests in `catalog.rs` now build the catalog over a temp themes folder (`Catalog::open`) and use the id constants; the second writes `mine.json` instead of calling the removed `read`.
+- **Shortcuts:** no new tests (verify: build); fontdb is not injectable, so font tests should use the built-in name or a clearly absent one.
+- **Checks:** `pnpm bindings` ✓ · `pnpm typecheck` ✓ · `pnpm lint` ✓ · `pnpm build` ✓ · `pnpm test` ✓ (12) · `cargo fmt --check` ✓ · `cargo clippy --all-targets -D warnings` ✓ · `cargo test` ✓ (18) · both seam Checks print nothing.
 
 ## Protected
-_Filled in by the protect step after the last mission._
+- UC1 A Theme file overriding some keys takes the rest from the built-in of its kind → Theme catalog · `src-tauri/src/themes/catalog.rs` (`a_theme_missing_keys_takes_them_from_the_built_in_of_its_kind`, existing)
+- UC2 Default Settings choose the built-ins, nothing listed missing → Theme catalog · `catalog.rs` (`default_settings_choose_the_built_ins`)
+  red: Settings default `light_theme: "light"` → "all entries Ok" assertion failed · green after restore
+- UC3 Colours reach the Theme only in canonical hex; `"red; } body { display:none"` and non-strings dropped with a problem → Theme catalog · `catalog.rs` (`colours_reach_the_theme_only_in_canonical_form`)
+  red: let invalid colours through raw → bg `"red; } body { display:none"` ≠ `#161615`; kept the parsed raw string → `"rgb(255, 0, 0)"` ≠ `#ff0000` · green after restore
+- UC4 A font must be installed or the built-in; control chars rejected; installed font stored in its own spelling → Theme catalog · `catalog.rs` (`a_font_must_be_installed_or_the_built_in`, real fontdb; Helvetica check macOS only)
+  red: accepted absent fonts → `"No Such Font Hyperdir"` ≠ `Geist Mono`; dropped the control-char check → "Helvetica\u{7} not installed" ≠ "ui: not a font name" · green after restore
+- UC5 Unknown keys dropped with a warning (top level and inside `colors`) → Theme catalog · `catalog.rs` (`unknown_keys_are_dropped_with_a_problem`)
+  red: silenced top-level unknown keys → one problem instead of two · green after restore
+- UC6 A file broken since launch is listed invalid, kind unknown, with its line, and never resolves → Theme catalog · `catalog.rs` (`a_file_broken_since_launch_is_listed_invalid_with_its_line`)
+  red: reported the column as the line → "bad.json: line 3" not "line 4"; listed it `Ok` → `(None, Ok)` ≠ `(None, Invalid)` · green after restore
+- UC7 A broken save keeps the last good version and shows the error line; fixing it clears the problem → Theme catalog · `catalog.rs` (`a_broken_save_keeps_the_last_good_version`)
+  red: dropped the last good version on error → accent `#7b96ff` ≠ `#ff0000` · green after restore
+- UC8 A deleted chosen Theme falls back to the built-in, is listed missing under its remembered name, and returns with its file → Theme catalog · `catalog.rs` (`a_deleted_chosen_theme_falls_back_and_returns_with_its_file`)
+  red: no missing entry → "listed" expect panicked; forgot the name → `"ember"` ≠ `"Ember"` · green after restore
+- UC9 New Theme from current takes the first free stem (`-3`, `-4` past an existing `-2`), never overwrites, writes every key → Theme catalog · `catalog.rs` (`new_theme_from_current_takes_a_free_stem_and_never_overwrites`)
+  red: `File::create` instead of `create_new` → overwrote `dark-2.json` · green after restore
+- UC10 Theme pickers list their kind, invalid files disabled, "(file missing)", the chosen Theme's problem lines → Settings panel via `fakeCore` · `src/shell/settings-panel.test.tsx`
+  red: dropped kind-null entries → 2 options not 3; removed `disabled` → options differ; blank missing suffix → options differ; empty problem lines → text not found · green after restore
+- UC11 Choosing a Theme saves it; "New Theme from current" sends the shown kind; "Open Themes folder" calls its command → Settings panel via `fakeCore` · `settings-panel.test.tsx`
+  red: `shownKind` returned "light" under Dark → called without `"dark"` · green after restore
+
+Skipped: watcher debounce and `ThemesChanged` emit (Tauri runtime wiring, no seam to test it through; the catalog's `reload` it calls is covered), reveal / open folder through the opener plugin (OS side effect), revision counter (unchanged resource contract covered by `src/core/resource.test.tsx`). No defects found.

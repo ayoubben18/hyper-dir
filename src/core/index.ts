@@ -26,6 +26,7 @@ export {
   type ThemeColors,
   type ThemeEntry,
   type ThemeKind,
+  type ThemeStatus,
   type Themes,
   themes,
 } from "./themes";

@@ -4,7 +4,9 @@ import {
   type SettingsChanges,
   settings,
   type TextSize,
+  type ThemeEntry,
   type ThemeKind,
+  type ThemeStatus,
   themes,
   useCommand,
   useResource,
@@ -44,6 +46,7 @@ export function SettingsPanel() {
         value={current.darkTheme}
         onChange={(darkTheme) => change({ darkTheme })}
       />
+      <ThemeFiles appearance={current.appearance} />
       <Segmented<Density>
         label="Density"
         value={current.density}
@@ -104,6 +107,12 @@ function Segmented<V extends string>({
   );
 }
 
+const STATUS_SUFFIX: Record<ThemeStatus, string> = {
+  ok: "",
+  invalid: " (invalid)",
+  missing: " (file missing)",
+};
+
 function ThemePicker({
   label,
   kind,
@@ -116,17 +125,58 @@ function ThemePicker({
   onChange: (id: string) => void;
 }) {
   const state = useResource(themes);
-  const entries = state.status === "ready" ? state.data.entries.filter((t) => t.kind === kind) : [];
+  const entries: ThemeEntry[] =
+    state.status === "ready"
+      ? state.data.entries.filter((t) => t.kind === kind || t.kind === null)
+      : [];
+  const chosen = entries.find((t) => t.id === value);
   return (
     <label className="set-row">
       <span>{label}</span>
       <select className="picker" value={value} onChange={(e) => onChange(e.target.value)}>
         {entries.map((theme) => (
-          <option key={theme.id} value={theme.id}>
+          <option key={theme.id} value={theme.id} disabled={theme.status === "invalid"}>
             {theme.name}
+            {STATUS_SUFFIX[theme.status]}
           </option>
         ))}
       </select>
+      {chosen?.problems.map((problem, i) => (
+        // Problem lines are not guaranteed unique, and the list is replaced whole.
+        // biome-ignore lint/suspicious/noArrayIndexKey: position is the identity here
+        <small key={i}>{problem}</small>
+      ))}
     </label>
   );
+}
+
+/** Theme files are edited outside the app; these start one and show where they live. */
+function ThemeFiles({ appearance }: { appearance: Appearance }) {
+  const create = useCommand((c) => c.themeCreateFromCurrent);
+  const openFolder = useCommand((c) => c.themesOpenFolder);
+  const error = create.error ?? openFolder.error;
+  return (
+    <div className="set-row">
+      <div className="set-actions">
+        <button
+          type="button"
+          className="btn sm"
+          disabled={create.pending}
+          onClick={() => void create.run(shownKind(appearance))}
+        >
+          New Theme from current
+        </button>
+        <button type="button" className="btn sm" onClick={() => void openFolder.run()}>
+          Open Themes folder
+        </button>
+      </div>
+      {error && <p className="error">{error.message}</p>}
+    </div>
+  );
+}
+
+/** The kind of Theme on screen now: under System, the one macOS is showing. */
+function shownKind(appearance: Appearance): ThemeKind {
+  if (appearance !== "system") return appearance;
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }

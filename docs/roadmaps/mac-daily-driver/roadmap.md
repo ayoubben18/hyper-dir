@@ -10,9 +10,9 @@ hyper-dir is the app kept open all day on the user's Mac: every part of the Rail
 - [x] **app-foundation** — Tauri 2 + React + TypeScript app: the Rail window shell (native titlebar, rail, sidebar, reading area), core ↔ UI command and event conventions, built-in light and dark Themes with a "follow system" setting that picks between them, persisted settings, an installable `.app` build
       depends-on: []
       plan: ✅ planned      status: done
-- [ ] **project-registry** — register a Project from a folder, detect its Worktrees with git at registration and on refresh, remove from the Registry; the Registry persists and is shared by every Window
+- [x] **project-registry** — register a Project from a folder, detect its Worktrees with git at registration and on refresh, remove from the Registry; the Registry persists and is shared by every Window
       depends-on: [app-foundation]
-      plan: ✅ planned      status: in-dev
+      plan: ✅ planned      status: done
 - [ ] **worktree-watching** — watch every registered Worktree's files (respecting .gitignore) and its git dir (index, HEAD, refs, worktree list), publish both as one event stream that the tree, git status and open files react to, and pick up new or removed Worktrees from it
       depends-on: [project-registry]
       plan: ⬜ unplanned      status: pending
@@ -33,7 +33,7 @@ hyper-dir is the app kept open all day on the user's Mac: every part of the Rail
       plan: ⬜ unplanned      status: pending
 - [ ] **custom-themes** — user Theme files (colours and fonts; look only, no branding), hot-reloaded, picked in Settings
       depends-on: [app-foundation]
-      plan: ✅ planned      status: pending
+      plan: ✅ planned      status: in-dev
 - [ ] **always-on** — launch at login, a global hotkey that opens search from any app, keep running in the menu bar when the last Window closes
       depends-on: [window-views, cross-project-search]
       plan: ⬜ unplanned      status: pending
