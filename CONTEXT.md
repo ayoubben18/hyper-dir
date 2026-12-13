@@ -33,7 +33,7 @@ An app window with its own **Window view**.
 _Avoid_: Workspace, session
 
 **Window view**:
-What one **Window** shows: which **Projects** and **Worktrees** are visible, its open tabs and its **Splits**. Restored on relaunch.
+What one **Window** shows: which **Projects** and **Worktrees** are visible, its **Tabs** and its **Splits**. Restored on relaunch.
 _Avoid_: Layout, state
 
 **Hidden project**:
@@ -41,8 +41,20 @@ A **Project** hidden in one **Window view**: out of that window's tree, tabs and
 _Avoid_: Closed project, removed project
 
 **Split**:
-One of up to three side-by-side reading panes in a **Window**.
+One of up to three side-by-side reading panes in a **Window**. Each shows one **Tab**'s file, or nothing.
 _Avoid_: Pane, column, editor group
+
+**Tab**:
+One file of one **Worktree** kept open in a **Window view**. The same path in two **Worktrees** is two **Tabs**.
+_Avoid_: Open file, document, editor
+
+**Preview tab**:
+The one **Tab** a single click in the tree opens and the next single click replaces, until the user keeps it.
+_Avoid_: Temporary tab, transient tab
+
+**Followed path**:
+A gitignored path a **Window** reads, so its changes still reach that **Window**.
+_Avoid_: Watched ignore, pinned path
 
 **Changes**:
 The uncommitted differences of a **Worktree** (staged, not staged, untracked), as git reports them.
@@ -68,6 +80,7 @@ _Avoid_: Preferences, config, prefs, Customize
 
 - The **Registry** holds many **Projects**; a **Project** has one **Main worktree** and zero or more linked **Worktrees**.
 - Each **Window** has exactly one **Window view**; hiding a **Project** changes only that view.
+- A **Window view** holds many **Tabs**, at most one **Preview tab**, and one to three **Splits**; a **Tab** shows in at most one **Split**.
 - A **Search scope** never includes a **Hidden project** of the searching **Window**.
 
 ## Example dialogue

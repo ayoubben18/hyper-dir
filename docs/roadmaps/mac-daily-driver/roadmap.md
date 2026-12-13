@@ -18,7 +18,7 @@ hyper-dir is the app kept open all day on the user's Mac: every part of the Rail
       plan: ✅ planned      status: pending
 - [ ] **file-reader** — the tree (Projects → Worktrees → files, virtualized), read-only file viewing: highlighted code (likely adopt Shiki), rendered Markdown with links between files (likely adopt), tabs and up to three Splits, held in a Window view from the start (one Window until `window-views`)
       depends-on: [project-registry, worktree-watching]
-      plan: ⬜ unplanned      status: pending
+      plan: ✅ planned      status: pending
 - [ ] **git-status** — per Worktree: branch, ahead/behind upstream, staged / not staged / untracked Changes, per-file status letters, recent commits; the Changes overview and the Git panel; refreshes on watcher events
       depends-on: [project-registry, worktree-watching]
       plan: ⬜ unplanned      status: pending

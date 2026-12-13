@@ -1,0 +1,19 @@
+# Worktree files
+
+**Interface:**
+- `worktree_files::confine(app, worktree, path) -> CoreResult<Confined>`: `worktree` must be a **Worktree** of a registered **Project**; `path` is relative to it. The result is the canonical absolute path, symlinks resolved.
+- Reads take a `Confined`, never a raw path: `list(&Confined) -> Folder` (entries with `kind` and `ignored`, `.git` left out), `read(&Confined) -> FileContent`, `exists(&[Confined])`.
+- `FileContent` is `text { text, lossy, plain }` · `image { mime, base64 }` · `binary { size }` · `tooLarge { size }` · `missing`. A gone file is a value, not an error.
+
+Invariants:
+- A path that escapes its Worktree (`..`, an absolute path, a symlink pointing outside, anything under `.git/`) fails as `outsideWorktree`; an unregistered Worktree fails as `notRegistered`.
+- Limits: text up to 10 MB (`plain` above ~1 MB: shown uncoloured), images up to 20 MB, binary = a NUL byte in the first 8 KB, invalid UTF-8 decoded lossily with `lossy: true`.
+- Ignored marks come from the Git seam (`Repository::ignored`); this module never parses ignore files.
+- Every read runs off the main thread and carries a fresh `revision` (Core bridge, `stale` resources).
+
+**Files:**
+- `src-tauri/src/worktree_files/` — `confine`, listing, reading, limits, the `folder_list` / `file_read` / `files_exist` / `file_reveal` commands
+**Callers never:** read or list a path under a Worktree with `std::fs` outside this module; take a UI-supplied path without `confine`.
+**Check:** `grep -rnE 'fs::(read|read_dir|read_to_string|File::open)|File::open' src-tauri/src | grep -vE '^src-tauri/src/(worktree_files|themes|store|bridge)'`
+**Exceptions:** `themes/` reads the themes folder; `store.rs` reads app JSON files; `bridge.rs` reads bindings in a test; none touches a Worktree.
+**Status:** introducing

@@ -15,7 +15,7 @@ Every registered Worktree is watched, and one `WorktreeChanged` event tells ever
 - Event: `WorktreeChanged { project, worktree, files, git, rescan }`, to every Window. `files` are relative to the Worktree. Over ~1000 paths, or when the OS dropped events, `rescan: true` and `files` is empty.
 - Every registered Project is watched, hidden or not (Window views come later).
 - Files: recursive on each Worktree, gitignored paths dropped by git's own rules (`git check-ignore`; tracked files are never ignored). A path is attributed to the deepest Worktree containing it, since linked Worktrees can sit inside the Main worktree.
-- Followed paths: `worktree_watch_follow(worktree, paths)` sets the calling Window's followed ignored paths for that Worktree (replaces the previous set); ignored-but-followed paths are sent. Sets are unioned across Windows and dropped when a Window is destroyed. First caller: file-reader.
+- Followed paths: `follow(window, worktree, paths)`, a Rust function on `worktree_watch`'s State (no command), sets that Window's followed ignored paths for that Worktree (replaces the previous set); ignored-but-followed paths are sent. Sets are unioned across Windows, keyed by Window label, and dropped when a Window is destroyed. First caller: file-reader's core `window_view` module (amended 2026-12-13 from a `worktree_watch_follow` command).
 - Git dir: `HEAD`, `index`, `refs/`, `packed-refs`, `worktrees/`, plus `MERGE_HEAD`, `REBASE_HEAD`, `rebase-merge/`, `rebase-apply/`, `CHERRY_PICK_HEAD`. `objects/` and `logs/` are ignored. Per-worktree files (`worktrees/<name>/HEAD`, `index`) flag only that Worktree; common refs flag every Worktree of the Project.
 - A change under `worktrees/` refreshes that Project's Worktrees (Registry saved, `RegistryChanged`), then the watch set follows the Registry.
 - A watched Main worktree that disappears → that Project refreshed (marked missing), its watches dropped, its parent folder watched (`Depth::Folder`); the folder returning → refreshed and re-armed.
@@ -32,7 +32,7 @@ Fit, plus one new seam. The current shape holds the feature: feature modules own
 - git-dir layout and classifying a git-dir path → extend the Git seam: `Repository::layout()` (`git rev-parse --git-common-dir` / per-worktree git dirs) with `Layout::classify(path)` → which Worktrees' git state moved, or a worktree-list change
 - gitignore matching → extend the Git seam: `Repository::ignored(worktree, paths)` over `git check-ignore --stdin -z` (checked 2026-12-13); the ignored-folder cache lives in `worktree_watch`, cleared when an ignore file changes
 - refresh one Project → extend the Registry: `refresh` takes which Projects to refresh (`All` at launch and on `registry_refresh`, one path from worktree_watch)
-- watch set, path attribution, followed paths, `WorktreeChanged`, `worktree_watch_follow` → introduce feature module `src-tauri/src/worktree_watch/` behind the Core bridge (one more event and command in `bridge.rs`; extend)
+- watch set, path attribution, followed paths (`follow` on its State), `WorktreeChanged` → introduce feature module `src-tauri/src/worktree_watch/` behind the Core bridge (one more event in `bridge.rs`; extend)
 - UI → reuse: the Projects panel already re-renders on `RegistryChanged`; no new hook until file-reader
 
 ## Adopt or Build
@@ -54,9 +54,9 @@ Checked 2026-12-13.
   - Git seam: `Repository::layout()` + `Layout::classify(path)`; `Repository::ignored(worktree, paths)`
   - Registry: `refresh` for all Projects or one; module doc updated (refreshed on worktree-list and folder changes)
   - `src-tauri/src/worktree_watch/`: follows `RegistryChanged` to keep one `Watch` per Worktree, one on each Project's git common dir when it is outside the Main worktree, and a parent-folder watch per Missing project; attributes paths to the deepest Worktree; drops ignored paths (cache + `ignored`) unless followed; classifies git-dir paths; refreshes a Project on worktree-list or folder changes; emits `WorktreeChanged` (rescan over ~1000 paths or on `Batch.rescan`)
-  - `worktree_watch_follow(worktree, paths)` per calling Window, released on `WindowEvent::Destroyed`
-  - `bridge.rs`: command + event; `pnpm bindings`
-  - docs: tech-stack Entry Points (command, event), Constraints (watching)
+  - `follow(window, worktree, paths)` on the module's State, keyed by Window label, released on `WindowEvent::Destroyed`
+  - `bridge.rs`: event; `pnpm bindings`
+  - docs: tech-stack Entry Points (event), Constraints (watching)
 
 ## Mission Summaries
 _Filled in as each mission completes._
