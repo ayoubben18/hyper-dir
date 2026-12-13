@@ -102,6 +102,31 @@ impl Repository {
             .collect())
     }
 
+    /// The files of `worktree` (one of this repository's Worktrees) git knows of, relative to
+    /// it, sorted, each once: tracked ones and untracked ones its ignore rules don't exclude.
+    /// A tracked file may be gone from disk; a submodule is listed as its folder.
+    pub fn files(&self, worktree: &Path) -> CoreResult<Vec<PathBuf>> {
+        let output = run::git(
+            worktree,
+            &[
+                "ls-files",
+                "--cached",
+                "--others",
+                "--exclude-standard",
+                "-z",
+            ],
+        )?;
+        let mut files: Vec<PathBuf> = output
+            .split(|byte| *byte == 0)
+            .filter(|path| !path.is_empty())
+            .map(|path| PathBuf::from(OsStr::from_bytes(path)))
+            .collect();
+        // An unmerged path is listed once per stage.
+        files.sort();
+        files.dedup();
+        Ok(files)
+    }
+
     /// The git status of `worktree` (one of this repository's Worktrees): its HEAD, Upstream
     /// and Changes with line counts per side. Every untracked file is listed (none counted);
     /// past `MAX_CHANGES` the list stops and `total` stays exact.

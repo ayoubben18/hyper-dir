@@ -57,6 +57,54 @@ pub enum FileContent {
     Missing,
 }
 
+/// A file opened for scanning, without reading it. Sizes are in bytes.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "search, the next mission, scans with it")
+)]
+#[derive(Debug)]
+pub enum Opened {
+    File {
+        file: fs::File,
+        size: u64,
+    },
+    /// Over the text limit (10 MB).
+    TooLarge {
+        size: u64,
+    },
+    /// Gone from disk.
+    Missing,
+    /// Not a regular file (a folder, a FIFO), or the system refused it.
+    Unreadable,
+}
+
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "search, the next mission, scans with it")
+)]
+pub fn open(file: &Confined) -> Opened {
+    let failed = |error: io::Error| match error.kind() {
+        io::ErrorKind::NotFound => Opened::Missing,
+        _ => Opened::Unreadable,
+    };
+    let metadata = match fs::metadata(file.path()) {
+        Ok(metadata) => metadata,
+        Err(error) => return failed(error),
+    };
+    let size = metadata.len();
+    // A FIFO or device would block the open forever.
+    if !metadata.is_file() {
+        return Opened::Unreadable;
+    }
+    if size > TEXT_LIMIT {
+        return Opened::TooLarge { size };
+    }
+    match fs::File::open(file.path()) {
+        Ok(file) => Opened::File { file, size },
+        Err(error) => failed(error),
+    }
+}
+
 pub fn read(file: &Confined) -> CoreResult<ReadFile> {
     // Taken before reading, so a read that started later always carries a newer one.
     let revision = revision::next();
@@ -208,6 +256,28 @@ mod tests {
             .repeat(PLAIN_LIMIT as usize / 2 + 1)
             .concat();
         assert_eq!(count("large.txt", &large), None);
+    }
+
+    #[test]
+    fn opening_gives_a_file_or_says_it_is_too_large_missing_or_not_a_file() {
+        let temp = TempDir::new();
+        fs::write(temp.0.join("a.txt"), "abc").unwrap();
+        fs::create_dir(temp.0.join("folder")).unwrap();
+        fs::File::create(temp.0.join("huge.log"))
+            .unwrap()
+            .set_len(TEXT_LIMIT + 1)
+            .unwrap();
+        let open_at = |path: &str| open(&confined_in(&temp.0, path));
+
+        let Opened::File { mut file, size: 3 } = open_at("a.txt") else {
+            panic!("not opened");
+        };
+        let mut text = String::new();
+        io::Read::read_to_string(&mut file, &mut text).unwrap();
+        assert_eq!(text, "abc");
+        assert!(matches!(open_at("huge.log"), Opened::TooLarge { size } if size == TEXT_LIMIT + 1));
+        assert!(matches!(open_at("gone.txt"), Opened::Missing));
+        assert!(matches!(open_at("folder"), Opened::Unreadable));
     }
 
     #[test]

@@ -120,10 +120,9 @@ export const commands = {
 /** Events */
 export const events = {
 	gitStatusChanged: makeEvent<GitStatusChanged_Serialize, GitStatusChanged_Deserialize>("git-status-changed"),
-	newWindowRequested: makeEvent<NewWindowRequested, NewWindowRequested>("new-window-requested"),
+	menuRequested: makeEvent<MenuRequested, MenuRequested>("menu-requested"),
 	registryChanged: makeEvent<RegistryChanged_Serialize, RegistryChanged_Deserialize>("registry-changed"),
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
-	settingsRequested: makeEvent<SettingsRequested, SettingsRequested>("settings-requested"),
 	themesChanged: makeEvent<ThemesChanged_Serialize, ThemesChanged_Deserialize>("themes-changed"),
 	windowViewChanged: makeEvent<WindowViewChanged_Serialize, WindowViewChanged_Deserialize>("window-view-changed"),
 	windowsChanged: makeEvent<WindowsChanged, WindowsChanged>("windows-changed"),
@@ -465,11 +464,20 @@ export type Lines = {
 	removed: number,
 };
 
+/**  A menu item the focused Window handles itself. */
+export type MenuAction = 
+/**  Settings… (⌘,): open the Settings panel. */
+"settings" | 
+/**  New Window (⌘N): open the New window popover. */
+"newWindow";
+
 /**
- *  The user chose New Window (⌘N); sent to the focused Window only, which opens its New
- *  window popover.
+ *  The user chose a menu item; sent to the focused Window only, and dropped when no Window
+ *  is focused.
  */
-export type NewWindowRequested = null;
+export type MenuRequested = {
+	action: MenuAction,
+};
 
 /**  Where `window_view_open` shows a file. */
 export type OpenTarget = OpenTarget_Serialize | OpenTarget_Deserialize;
@@ -608,9 +616,6 @@ export type SettingsChanges_Serialize = {
 	darkTheme?: string | null,
 	terminalApp?: string | null,
 };
-
-/**  The user chose Settings… in the menu; the UI opens its Settings panel. */
-export type SettingsRequested = null;
 
 export type Settings_Deserialize = {
 	appearance?: Appearance,

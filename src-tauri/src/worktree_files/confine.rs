@@ -1,4 +1,5 @@
 use std::{
+    collections::{HashMap, HashSet},
     ffi::OsString,
     fs, io,
     path::{Component, Path, PathBuf},
@@ -6,6 +7,7 @@ use std::{
 use tauri::{AppHandle, Manager};
 
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
+use crate::git::Repository;
 use crate::registry::{Registry, RegistryState};
 
 /// A path proven to lie inside a registered Worktree. Only `confine` makes one.
@@ -48,7 +50,57 @@ pub fn confine(app: &AppHandle, worktree: &Path, path: &Path) -> CoreResult<Conf
     within(&app.state::<RegistryState>().current(), worktree, path)
 }
 
-fn within(registry: &Registry, worktree: &Path, path: &Path) -> CoreResult<Confined> {
+/// Every file git lists for `worktree` (`Repository::files`), confined as by `confine`. A file
+/// a symlink takes out of the Worktree or into `.git`, a broken symlink and a second path to
+/// the same file are left out, not errors.
+#[expect(dead_code, reason = "search, the next mission, scans with it")]
+pub fn listed(app: &AppHandle, worktree: &Path) -> CoreResult<Vec<Confined>> {
+    listed_in(&app.state::<RegistryState>().current(), worktree)
+}
+
+fn listed_in(registry: &Registry, worktree: &Path) -> CoreResult<Vec<Confined>> {
+    let (project, root) = rooted(registry, worktree)?;
+    let files = Repository::discover(&project)?.files(worktree)?;
+    // Each folder is resolved once; a file only when it is a symlink itself.
+    let mut folders: HashMap<PathBuf, Option<PathBuf>> = HashMap::new();
+    let mut seen = HashSet::new();
+    let mut listed = Vec::new();
+    for file in files {
+        let (Some(name), Some(folder)) = (file.file_name(), file.parent()) else {
+            continue;
+        };
+        let resolved = folders
+            .entry(folder.to_owned())
+            .or_insert_with(|| canonical(&root.join(folder)).ok());
+        let Some(resolved) = resolved else {
+            continue;
+        };
+        let mut path = resolved.join(name);
+        if fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_symlink()) {
+            let Ok(target) = fs::canonicalize(&path) else {
+                continue;
+            };
+            path = target;
+        }
+        let Ok(relative) = path.strip_prefix(&root) else {
+            continue;
+        };
+        if relative.components().any(|c| c.as_os_str() == ".git") || seen.contains(&path) {
+            continue;
+        }
+        seen.insert(path.clone());
+        listed.push(Confined {
+            project: project.clone(),
+            worktree: worktree.to_owned(),
+            relative: relative.to_owned(),
+            path,
+        });
+    }
+    Ok(listed)
+}
+
+/// The owning Project's Main worktree and the canonical root of `worktree`.
+fn rooted(registry: &Registry, worktree: &Path) -> CoreResult<(PathBuf, PathBuf)> {
     let project = registry.owner_of(worktree).ok_or_else(|| {
         CoreError::new(
             CoreErrorKind::NotRegistered,
@@ -58,6 +110,12 @@ fn within(registry: &Registry, worktree: &Path, path: &Path) -> CoreResult<Confi
             ),
         )
     })?;
+    let root = fs::canonicalize(worktree).map_err(|error| CoreError::at_folder(error, worktree))?;
+    Ok((project.path.clone(), root))
+}
+
+fn within(registry: &Registry, worktree: &Path, path: &Path) -> CoreResult<Confined> {
+    let (project, root) = rooted(registry, worktree)?;
     let outside = || {
         CoreError::new(
             CoreErrorKind::OutsideWorktree,
@@ -67,14 +125,13 @@ fn within(registry: &Registry, worktree: &Path, path: &Path) -> CoreResult<Confi
     if !path.components().all(|c| matches!(c, Component::Normal(_))) {
         return Err(outside());
     }
-    let root = fs::canonicalize(worktree).map_err(|error| CoreError::at_folder(error, worktree))?;
     let canonical = canonical(&root.join(path))?;
     let relative = canonical.strip_prefix(&root).map_err(|_| outside())?;
     if relative.components().any(|c| c.as_os_str() == ".git") {
         return Err(outside());
     }
     Ok(Confined {
-        project: project.path.clone(),
+        project,
         worktree: worktree.to_owned(),
         relative: relative.to_owned(),
         path: canonical,
@@ -165,5 +222,38 @@ mod tests {
         let missing = within(&registry, &app, Path::new("docs/new/plan.md")).unwrap();
         assert_eq!(missing.relative(), Path::new("docs/new/plan.md"));
         assert_eq!(missing.path(), app.join("docs/new/plan.md"));
+    }
+
+    #[test]
+    fn a_listing_keeps_gits_files_once_and_drops_symlinks_leaving_the_worktree() {
+        let temp = TempDir::new();
+        let app = temp.0.join("app");
+        fs::create_dir_all(app.join("src")).unwrap();
+        fs::create_dir_all(temp.0.join("outside")).unwrap();
+        fs::write(temp.0.join("outside/secret"), "").unwrap();
+        git(&app, &["init", "-q", "-b", "main"]);
+        fs::write(app.join(".gitignore"), "dist/\n").unwrap();
+        fs::create_dir_all(app.join("dist")).unwrap();
+        fs::write(app.join("dist/out.js"), "").unwrap();
+        fs::write(app.join("src/a.rs"), "").unwrap();
+        fs::write(app.join("tracked gone.md"), "").unwrap();
+        git(&app, &["add", "."]);
+        fs::remove_file(app.join("tracked gone.md")).unwrap();
+        symlink(temp.0.join("outside/secret"), app.join("leak")).unwrap();
+        symlink("src/a.rs", app.join("alias.rs")).unwrap();
+        symlink("missing", app.join("broken")).unwrap();
+
+        let listed = listed_in(&registry_of(&app), &app).unwrap();
+
+        let relative: Vec<_> = listed.iter().map(|file| file.relative()).collect();
+        assert_eq!(
+            relative,
+            [
+                Path::new(".gitignore"),
+                Path::new("src/a.rs"),
+                Path::new("tracked gone.md"),
+            ]
+        );
+        assert_eq!(listed[1].path(), app.join("src/a.rs"));
     }
 }

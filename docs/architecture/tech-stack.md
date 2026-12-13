@@ -41,7 +41,7 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 - `GitStatusChanged(GitStatus)` each time one Worktree's git status is computed: at launch, for a Worktree new to the Registry, after its `WorktreeChanged`, on refresh. At most 4 Worktrees compute at once, one run each plus one queued; a Missing project has none.
 - `WindowViewChanged` after a saved change to one Window's view, to that Window only; also when a Registry change alters what it shows.
 - `WindowsChanged(Windows)` when a Window opens, closes or changes its title.
-- `SettingsRequested` from the native menu's Settings… ⌘,; `NewWindowRequested` from File › New Window ⌘N, to the focused Window only; streams, not state. Close Window is ⌘⇧W: ⌘W closes a Tab.
+- `MenuRequested { action }` from the native menu (`settings` ⌘,, `newWindow` ⌘N), to the focused Window only (dropped when none is); a stream, not state. A new item is one `MenuAction` variant. Close Window is ⌘⇧W: ⌘W closes a Tab.
 
 **pnpm scripts:**
 - `pnpm tauri dev` — run the app (Vite on fixed port 1420).

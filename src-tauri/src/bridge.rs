@@ -62,8 +62,7 @@ pub fn builder() -> Builder<Wry> {
             git_status::GitStatusChanged,
             window_view::WindowViewChanged,
             window_view::WindowsChanged,
-            menu::SettingsRequested,
-            menu::NewWindowRequested,
+            menu::MenuRequested,
         ])
 }
 

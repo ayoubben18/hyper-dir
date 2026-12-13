@@ -29,8 +29,10 @@ export function Shell() {
     if (open) setMode("projects");
   };
 
-  useCoreEvent("settingsRequested", () => setMode("settings"));
-  useCoreEvent("newWindowRequested", () => setPopover(true));
+  useCoreEvent("menuRequested", ({ action }) => {
+    if (action === "settings") setMode("settings");
+    else if (action === "newWindow") setPopover(true);
+  });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!event.metaKey || event.altKey || event.ctrlKey) return;

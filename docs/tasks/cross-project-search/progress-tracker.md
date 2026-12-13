@@ -1,6 +1,6 @@
 # Task: Cross-project search
 
-**Status**: Validated
+**Status**: In dev
 **Type**: Full-stack
 **Created**: 2026-12-13
 **Roadmap**: mac-daily-driver (depends on window-views; builds on worktree-watching, file-reader)
@@ -70,7 +70,7 @@ Checked 2026-12-13 (full evidence: `sub-agents-outputs/adopt-or-build.md`).
 Reference: `docs/prototypes/rail-git.html` (user-supplied; prototype-ui skipped) — `searchShell`, `renderSearchDyn`: field with clear (`.s-field`), "Projects to search" chips with counts (`.chips`, `.chip.zero`), Worktree chips (`.wtchips`), Names and contents / Names only switch (`.seg.full`), summary (`.s-sum`, `.scoped` with "Search all projects"), groups (`.sg`, `.sg-h` sticky, collapsible), `File names` / `Contents` subheads, rows (`.r-file`, `.r-line` with `.ln` and marked snippet), Worktree chips line (`.wtl`, "also in" / "identical in"), hidden footer (`.s-foot`). Not in the prototype: Regex / Match case / Whole word icon toggles at the right end of the field; "Searching… n files" and cap notes in `.s-sum`; "Invalid pattern" under the field; keyboard selection ring on rows.
 
 ## Missions
-- [ ] Mission 1: Groundwork — patched resources, one menu event, Worktree files for scanning — verify: build
+- [x] Mission 1: Groundwork — patched resources, one menu event, Worktree files for scanning — verify: build
   - Core bridge: `defineResource({ read, event, fold(held, payload, args) })`; revisions still drop older payloads
   - `menu.rs`: one `MenuRequested { action }` emitted to the focused Window; Settings (and window-views' New Window, if landed) moved onto it; UI listens once
   - Git seam: `Repository::files(worktree)` (`ls-files -co --exclude-standard -z`)
@@ -90,7 +90,13 @@ Reference: `docs/prototypes/rail-git.html` (user-supplied; prototype-ui skipped)
   - `RegistryChanged` and visibility changes: drop entries of removed or hidden Projects and Worktrees; scope fallback to all
 
 ## Mission Summaries
-_Filled in as each mission completes._
+### Mission 1: Groundwork
+- **Files**: `src-tauri/src/menu.rs`, `bridge.rs`, `git/mod.rs`, `worktree_files/{confine,file}.rs`; `src/core/bindings.ts` (generated), `src/shell/shell.tsx`; `docs/architecture/tech-stack.md`, `docs/seams/{git,worktree-files}.md`
+- **Built**: Core bridge `fold` already did what search needs (merges a patch into the held value, early patches fold in after the first read, `fold` judges its own revisions): unchanged. Menu: `SettingsRequested` and `NewWindowRequested` deleted; one `MenuRequested { action: MenuAction }` (`settings` · `newWindow`, serde camelCase) is emitted with `emit_to` to the focused Window; a menu item's id is its action's JSON, so `on_event` maps it back with `serde_json::from_str` (no table), and `item(app, action, text, accelerator)` builds one. Close Window unchanged. The shell listens once (`useCoreEvent("menuRequested", …)`). Git: `Repository::files(worktree)` runs `ls-files --cached --others --exclude-standard -z` through `run::git`, sorted and deduped (an unmerged path is listed once per stage; checked by hand). Worktree files: `confine::listed(app, worktree)` (via `listed_in(registry, …)`) checks the Worktree is registered and canonicalizes its root once (`rooted`, now shared with `within`), resolves each folder once (cached, `canonical` keeps a missing tail), `lstat`s each file and resolves only symlinks; drops a file outside the root, under `.git`, a broken symlink, or a second path to the same file. `file::open(&Confined) -> Opened` = `File { file, size }` · `TooLarge { size }` (over `TEXT_LIMIT`, 10 MB) · `Missing` (NotFound) · `Unreadable` (not a regular file, so a FIFO never blocks, or any other IO error).
+- **Verified**: `build` — `pnpm bindings`, `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm test` (29 passed); `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (71 passed, bindings current). Two new tests: `confine::a_listing_keeps_gits_files_once_and_drops_symlinks_leaving_the_worktree`, `file::opening_gives_a_file_or_says_it_is_too_large_missing_or_not_a_file`. Git, worktree-files and core-bridge Checks print nothing; `check-docs` 0 failing. No existing test edited.
+- **Not verified**: the GUI app (⌘, and ⌘N through `MenuRequested`).
+- **Integrates with**: Mission 2 — add a `MenuAction` variant (`searchAll`, `searchProject`, `goToFile`) and an `item(app, MenuAction::…, "…", "CmdOrCtrl+Shift+F")?` in the Edit submenu, then a branch in `shell.tsx`'s `menuRequested` handler. `Repository::files(&self, worktree: &Path) -> CoreResult<Vec<PathBuf>>`. `worktree_files::confine::listed(app: &AppHandle, worktree: &Path) -> CoreResult<Vec<Confined>>` and `worktree_files::file::{open(file: &Confined) -> Opened, Opened}`: not re-exported from `worktree_files/mod.rs` yet and marked `#[expect(dead_code)]` / `#[cfg_attr(not(test), expect(dead_code))]` — Mission 2 adds `pub use confine::listed; pub use file::{Opened, open};` and removes the three `expect`s (they fail once used, so they cannot be forgotten).
+- **Shortcuts**: Settings with no focused Window is dropped (no `reach(lastUsed)` exists to fall back on). `open` checks metadata before opening, as `read` does, so a file swapped for a FIFO in between could still block. A symlink inside the Worktree lists under its target's path (`relative` is symlinks resolved), so the alias itself is never a result.
 
 ## Protected
 _Filled in by the protect step after the last mission._

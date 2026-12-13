@@ -3,28 +3,47 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{
-    AppHandle, Manager,
-    menu::{Menu, MenuBuilder, MenuEvent, MenuItemBuilder, SubmenuBuilder, WINDOW_SUBMENU_ID},
+    AppHandle, Manager, Wry,
+    menu::{
+        Menu, MenuBuilder, MenuEvent, MenuItem, MenuItemBuilder, SubmenuBuilder, WINDOW_SUBMENU_ID,
+    },
 };
 use tauri_specta::Event;
 
-const SETTINGS: &str = "settings";
-const NEW_WINDOW: &str = "new-window";
 const CLOSE_WINDOW: &str = "close-window";
 
-/// The user chose Settings… in the menu; the UI opens its Settings panel.
-#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
-pub struct SettingsRequested;
+/// A menu item the focused Window handles itself.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum MenuAction {
+    /// Settings… (⌘,): open the Settings panel.
+    Settings,
+    /// New Window (⌘N): open the New window popover.
+    NewWindow,
+}
 
-/// The user chose New Window (⌘N); sent to the focused Window only, which opens its New
-/// window popover.
+/// The user chose a menu item; sent to the focused Window only, and dropped when no Window
+/// is focused.
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
-pub struct NewWindowRequested;
+pub struct MenuRequested {
+    pub action: MenuAction,
+}
 
-pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
-    let settings = MenuItemBuilder::with_id(SETTINGS, "Settings…")
-        .accelerator("CmdOrCtrl+,")
-        .build(app)?;
+// An action's menu id is its JSON, so a chosen item maps back to its action without a table.
+fn item(
+    app: &AppHandle,
+    action: MenuAction,
+    text: &str,
+    accelerator: &str,
+) -> tauri::Result<MenuItem<Wry>> {
+    let id = serde_json::to_string(&action).expect("a unit variant serializes");
+    MenuItemBuilder::with_id(id, text)
+        .accelerator(accelerator)
+        .build(app)
+}
+
+pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let settings = item(app, MenuAction::Settings, "Settings…", "CmdOrCtrl+,")?;
     let app_menu = SubmenuBuilder::new(app, "hyper-dir")
         .about(None)
         .separator()
@@ -47,9 +66,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         .paste()
         .select_all()
         .build()?;
-    let new_window = MenuItemBuilder::with_id(NEW_WINDOW, "New Window")
-        .accelerator("CmdOrCtrl+N")
-        .build(app)?;
+    let new_window = item(app, MenuAction::NewWindow, "New Window", "CmdOrCtrl+N")?;
     // ⌘W closes a Tab in the reader, so closing the Window moves to ⌘⇧W.
     let close_window = MenuItemBuilder::with_id(CLOSE_WINDOW, "Close Window")
         .accelerator("CmdOrCtrl+Shift+W")
@@ -71,18 +88,14 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 }
 
 pub fn on_event(app: &AppHandle, event: MenuEvent) {
-    if event.id() == SETTINGS {
-        let _ = SettingsRequested.emit(app);
-        return;
-    }
     let focused =
         (app.webview_windows().into_values()).find(|window| window.is_focused().unwrap_or(false));
     let Some(window) = focused else {
         return;
     };
-    if event.id() == NEW_WINDOW {
-        let _ = NewWindowRequested.emit_to(app, window.label());
-    } else if event.id() == CLOSE_WINDOW {
+    if event.id() == CLOSE_WINDOW {
         let _ = window.close();
+    } else if let Ok(action) = serde_json::from_str(&event.id().0) {
+        let _ = MenuRequested { action }.emit_to(app, window.label());
     }
 }
