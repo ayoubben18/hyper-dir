@@ -1,15 +1,12 @@
 //! The user's app-wide Settings: one JSON file, one in-memory copy, shared by every Window.
 
-mod store;
-
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use std::sync::Mutex;
 use tauri::{AppHandle, Manager, State, Theme};
 use tauri_specta::Event;
 
 use crate::error::CoreResult;
-use store::Store;
+use crate::store::{Persisted, Store};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", default)]
@@ -78,19 +75,28 @@ pub struct SettingsChanges {
 }
 
 impl Settings {
-    fn with(&self, changes: SettingsChanges) -> Self {
-        Self {
-            appearance: changes.appearance.unwrap_or(self.appearance),
-            density: changes.density.unwrap_or(self.density),
-            text_size: changes.text_size.unwrap_or(self.text_size),
-            light_theme: changes
-                .light_theme
-                .unwrap_or_else(|| self.light_theme.clone()),
-            dark_theme: changes
-                .dark_theme
-                .unwrap_or_else(|| self.dark_theme.clone()),
-            revision: self.revision + 1,
+    fn apply(&mut self, changes: SettingsChanges) {
+        if let Some(appearance) = changes.appearance {
+            self.appearance = appearance;
         }
+        if let Some(density) = changes.density {
+            self.density = density;
+        }
+        if let Some(text_size) = changes.text_size {
+            self.text_size = text_size;
+        }
+        if let Some(light_theme) = changes.light_theme {
+            self.light_theme = light_theme;
+        }
+        if let Some(dark_theme) = changes.dark_theme {
+            self.dark_theme = dark_theme;
+        }
+    }
+}
+
+impl Persisted for Settings {
+    fn revision_mut(&mut self) -> &mut u32 {
+        &mut self.revision
     }
 }
 
@@ -98,26 +104,18 @@ impl Settings {
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct SettingsChanged(pub Settings);
 
-pub struct SettingsState {
-    store: Store,
-    /// Held across the save so concurrent updates apply one after another.
-    current: Mutex<Settings>,
-}
+pub struct SettingsState(Store<Settings>);
 
 impl SettingsState {
     pub fn current(&self) -> Settings {
-        self.current.lock().unwrap().clone()
+        self.0.current()
     }
 }
 
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
-    let store = Store::new(app.path().app_config_dir()?.join("settings.json"));
-    let current = store.load();
-    apply_native_appearance(app, &current);
-    app.manage(SettingsState {
-        store,
-        current: Mutex::new(current),
-    });
+    let store = Store::open(app.path().app_config_dir()?.join("settings.json"));
+    apply_native_appearance(app, &store.current());
+    app.manage(SettingsState(store));
     Ok(())
 }
 
@@ -132,11 +130,10 @@ pub fn settings_update(
     state: State<'_, SettingsState>,
     changes: SettingsChanges,
 ) -> CoreResult<Settings> {
-    let mut current = state.current.lock().unwrap();
-    let next = current.with(changes);
-    state.store.save(&next)?;
-    *current = next.clone();
-    drop(current);
+    let next = state.0.update(|settings| {
+        settings.apply(changes);
+        Ok(())
+    })?;
 
     apply_native_appearance(&app, &next);
     // The change is saved; a Window that misses the event still reads it on its next get.
@@ -157,13 +154,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_update_changes_only_the_named_fields_and_bumps_the_revision() {
-        let current = Settings {
+    fn changes_set_only_the_named_fields() {
+        let mut settings = Settings {
             revision: 3,
             ..Settings::default()
         };
 
-        let next = current.with(SettingsChanges {
+        settings.apply(SettingsChanges {
             density: Some(Density::Roomy),
             dark_theme: Some("mine".into()),
             ..SettingsChanges::default()
@@ -172,9 +169,9 @@ mod tests {
         let expected = Settings {
             density: Density::Roomy,
             dark_theme: "mine".into(),
-            revision: 4,
+            revision: 3,
             ..Settings::default()
         };
-        assert_eq!(next, expected);
+        assert_eq!(settings, expected);
     }
 }

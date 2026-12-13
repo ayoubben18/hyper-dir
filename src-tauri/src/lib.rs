@@ -2,6 +2,7 @@ mod bridge;
 mod error;
 mod menu;
 mod settings;
+mod store;
 mod themes;
 
 use tauri_plugin_window_state::StateFlags;

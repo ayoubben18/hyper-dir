@@ -1,6 +1,6 @@
 # Task: Project registry
 
-**Status**: Validated
+**Status**: In dev
 **Type**: Full-stack
 **Created**: 2026-12-12
 **Roadmap**: mac-daily-driver (depends on app-foundation)
@@ -58,7 +58,7 @@ Design supplied: `docs/prototypes/rail-git.html` (prototype step skipped). Copy 
 - Files panel keeps its empty line, now with an "Add project" button that opens the add card.
 
 ## Missions
-- [ ] Mission 1: Store — extract the persisted JSON file from Settings — verify: build
+- [x] Mission 1: Store — extract the persisted JSON file from Settings — verify: build
   - `src-tauri/src/store.rs`: typed load with defaults (unknown fields ignored, missing ones defaulted), atomic write, unreadable file kept aside as `.bad`, revision counter
   - Settings loads and saves through it; Settings behaviour unchanged
 - [ ] Mission 2: Git seam — `Repository::discover` and `worktrees()` — verify: build
@@ -73,7 +73,10 @@ Design supplied: `docs/prototypes/rail-git.html` (prototype step skipped). Copy 
   - `--p6` in `tokens.css` as `color-mix(in srgb, var(--p2) 45%, var(--p4))`; `--p1`…`--p5` come from the Theme stylesheet; avatars map `colour` slot N to `var(--pN)`; Projects panel, add card (two steps), remove confirm, Missing badge, Refresh; rail avatars; "Add project" in the Files panel
 
 ## Mission Summaries
-_Filled in as each mission completes._
+### Mission 1: Store — `store::Store<T>` owns one persisted JSON file and its in-memory copy; Settings runs on it
+- **Built**: `src-tauri/src/store.rs` (new): `trait Persisted: Serialize + DeserializeOwned + Default + Clone { fn revision_mut(&mut self) -> &mut u32 }` and `Store<T: Persisted>` with `open(path) -> Self` (never fails: missing file → defaults, unreadable → renamed `<name>.json.bad`, defaults), `current() -> T`, `update(change: impl FnOnce(&mut T) -> CoreResult<()>) -> CoreResult<T>` (change applied to a copy under the lock, revision bumped, atomic write via `.json.tmp` + rename, then the copy becomes current; a failing change or write changes nothing). `src-tauri/src/settings/mod.rs`: `SettingsState(Store<Settings>)`, `Settings: Persisted`, `Settings::with` (which bumped the revision) replaced by `Settings::apply(&mut self, SettingsChanges)`; `settings_update` goes through `Store::update` and still emits `SettingsChanged` after the save. `src-tauri/src/settings/store.rs` deleted. `lib.rs` registers `mod store;`.
+- **Decisions / shortcuts**: the store, not the caller, bumps `revision` and holds the Mutex, so Registry (mission 3) should be `RegistryState(Store<Registry>)`, `impl Persisted for Registry`, give `Registry` `#[serde(default)]` + `Default`, and do refusals (already registered) inside the `update` closure by returning `Err(CoreError)` so the check is atomic with the write. Run git work (refresh) outside `update`, then merge its result in one `update`. File path is chosen by the caller (`Store::open(dir.join("registry.json"))`).
+- **Tests**: moved the three file tests from `settings/store.rs` to `store.rs` over a private `Sample` type: `unreadable_file_is_kept_aside_and_the_value_starts_from_defaults`, `missing_fields_take_defaults_and_unknown_fields_are_ignored`, and `saved_settings_load_back_unchanged` → `an_update_bumps_the_revision_and_loads_back_unchanged` (now goes through `update`, so it also covers the revision bump). Edited `settings::tests::an_update_changes_only_the_named_fields_and_bumps_the_revision` → `changes_set_only_the_named_fields` (revision stays 3; the bump moved to the store). `cargo fmt --check`, `cargo clippy --all-targets -D warnings` clean; `cargo test` 8 passed (bindings unchanged); `pnpm typecheck`, `pnpm lint` clean; `pnpm test` 8 passed.
 
 ## Protected
 _Filled in by the protect step after the last mission._
