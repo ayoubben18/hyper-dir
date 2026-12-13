@@ -73,23 +73,27 @@ struct Route {
 /// Call before any feature module's `setup`. If the OS watcher can't start, the app still
 /// runs and every `watch` fails.
 pub fn setup(app: &AppHandle) {
-    let routes = Arc::new(Mutex::new(Routes::default()));
-    let routing = routes.clone();
-    let debouncer = new_debouncer(DEBOUNCE, None, move |result: DebounceEventResult| {
-        let deliveries = routing.lock().unwrap().route(result);
-        for (on_batch, batch) in deliveries {
-            on_batch(batch);
-        }
-    });
-    app.manage(Watcher(debouncer.ok().map(|debouncer| {
-        Arc::new(Shared {
-            debouncer: Mutex::new(debouncer),
-            routes,
-        })
-    })));
+    app.manage(Watcher::start());
 }
 
 impl Watcher {
+    fn start() -> Self {
+        let routes = Arc::new(Mutex::new(Routes::default()));
+        let routing = routes.clone();
+        let debouncer = new_debouncer(DEBOUNCE, None, move |result: DebounceEventResult| {
+            let deliveries = routing.lock().unwrap().route(result);
+            for (on_batch, batch) in deliveries {
+                on_batch(batch);
+            }
+        });
+        Watcher(debouncer.ok().map(|debouncer| {
+            Arc::new(Shared {
+                debouncer: Mutex::new(debouncer),
+                routes,
+            })
+        }))
+    }
+
     /// Starts delivering batches for `path` to `on_batch`, which runs on the watcher's thread:
     /// it must not block on git or I/O for longer than one batch. A missing `path` fails as
     /// `folderMissing`; a watched path that disappears delivers its own path once, then nothing.
@@ -231,5 +235,89 @@ fn open_error(error: io::Error) -> CoreError {
     match error.kind() {
         io::ErrorKind::NotFound => CoreError::new(CoreErrorKind::FolderMissing, error.to_string()),
         _ => error.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::git::fixtures::TempDir;
+    use std::sync::mpsc::{self, Receiver};
+
+    fn watch(watcher: &Watcher, path: &Path, depth: Depth) -> (Watch, Receiver<Batch>) {
+        let (sender, receiver) = mpsc::channel();
+        let watch = watcher
+            .watch(path, depth, move |batch| {
+                let _ = sender.send(batch);
+            })
+            .unwrap();
+        (watch, receiver)
+    }
+
+    /// Waits for a batch naming `path`; earlier batches (the OS settling) are skipped.
+    fn receives(receiver: &Receiver<Batch>, path: &Path) -> bool {
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) {
+            match receiver.recv_timeout(left) {
+                Ok(batch) if batch.paths.iter().any(|changed| changed == path) => return true,
+                Ok(_) => {}
+                Err(_) => return false,
+            }
+        }
+        false
+    }
+
+    fn names(receiver: &Receiver<Batch>, path: &Path) -> bool {
+        receiver
+            .try_iter()
+            .any(|batch| batch.paths.iter().any(|changed| changed == path))
+    }
+
+    #[test]
+    fn overlapping_watches_each_get_their_share_and_a_dropped_watch_gets_nothing() {
+        let temp = TempDir::new();
+        let deep = temp.0.join("src/deep");
+        fs::create_dir_all(&deep).unwrap();
+        let watcher = Watcher::start();
+        let (_recursive, everything) = watch(&watcher, &temp.0, Depth::Recursive);
+        let (_folder, top) = watch(&watcher, &temp.0, Depth::Folder);
+        let (dropped, gone) = watch(&watcher, &deep, Depth::Recursive);
+
+        let nested = deep.join("a.rs");
+        fs::write(&nested, "a").unwrap();
+        assert!(
+            receives(&everything, &nested),
+            "recursive watch missed a nested file"
+        );
+        assert!(
+            receives(&gone, &nested),
+            "the deeper watch missed its own file"
+        );
+        assert!(
+            !names(&top, &nested),
+            "a Folder watch got a file two levels down"
+        );
+
+        drop(dropped);
+        let shallow = temp.0.join("b.rs");
+        let later = deep.join("c.rs");
+        fs::write(&shallow, "b").unwrap();
+        fs::write(&later, "c").unwrap();
+        assert!(
+            receives(&top, &shallow),
+            "Folder watch missed a direct child"
+        );
+        assert!(receives(&everything, &later));
+        assert!(!names(&gone, &later), "a dropped Watch still got a batch");
+    }
+
+    #[test]
+    fn a_missing_path_fails_as_folder_missing() {
+        let temp = TempDir::new();
+        let error = Watcher::start()
+            .watch(&temp.0.join("nope"), Depth::Folder, |_| {})
+            .err()
+            .unwrap();
+        assert!(matches!(error.kind, CoreErrorKind::FolderMissing));
     }
 }

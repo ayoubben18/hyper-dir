@@ -2,6 +2,8 @@
 //! output. Every run is read-only (`GIT_OPTIONAL_LOCKS=0`), non-interactive and timed out.
 //! Calls block on the process, so run them off the main thread.
 
+#[cfg(test)]
+pub mod fixtures;
 mod layout;
 mod run;
 mod worktree;
@@ -126,48 +128,7 @@ fn canonical_folder(path: &Path) -> CoreResult<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::process::Command;
-    use std::sync::atomic::{AtomicU32, Ordering};
-
-    /// A fresh folder under the system temp folder, removed when dropped.
-    struct TempDir(PathBuf);
-
-    impl TempDir {
-        fn new() -> Self {
-            static NEXT: AtomicU32 = AtomicU32::new(0);
-            let name = format!(
-                "hyper-dir-git-{}-{}",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            );
-            let path = std::env::temp_dir().join(name);
-            fs::create_dir_all(&path).unwrap();
-            Self(fs::canonicalize(path).unwrap())
-        }
-    }
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-
-    /// Sets up fixtures with git, isolated from the machine's git configuration.
-    fn git(folder: &Path, args: &[&str]) {
-        let output = Command::new("git")
-            .arg("-C")
-            .arg(folder)
-            .args(args)
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_AUTHOR_NAME", "Test")
-            .env("GIT_AUTHOR_EMAIL", "test@example.invalid")
-            .env("GIT_COMMITTER_NAME", "Test")
-            .env("GIT_COMMITTER_EMAIL", "test@example.invalid")
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "git {args:?}: {output:?}");
-    }
+    use fixtures::{TempDir, git};
 
     fn kind_of(result: CoreResult<Repository>) -> CoreErrorKind {
         match result {

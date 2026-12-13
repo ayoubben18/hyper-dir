@@ -526,3 +526,48 @@ fn unignored(
     }
     kept
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::git::fixtures::{TempDir, git};
+
+    fn paths(paths: &[&str]) -> Vec<PathBuf> {
+        paths.iter().map(PathBuf::from).collect()
+    }
+
+    #[test]
+    fn ignored_files_are_left_out_unless_tracked_or_followed_by_a_window() {
+        let temp = TempDir::new();
+        let app = temp.0.join("app");
+        fs::create_dir_all(app.join("dist")).unwrap();
+        git(&app, &["init", "-q", "-b", "main"]);
+        fs::write(app.join(".gitignore"), "dist/\n*.log\n").unwrap();
+        fs::write(app.join("dist/keep.js"), "").unwrap();
+        git(&app, &["add", "-f", "dist/keep.js"]);
+        let repository = Repository::discover(&app).unwrap();
+        let mut worktree = WatchedWorktree {
+            path: app.clone(),
+            root: app.clone(),
+            watch: None,
+            ignored_folders: HashSet::new(),
+        };
+        let mut followed = Followed::default();
+        followed.0.insert(
+            "main".into(),
+            HashMap::from([(app.clone(), paths(&["build.log"]))]),
+        );
+        let followed = Mutex::new(followed);
+
+        let changed = paths(&[
+            "src/a.rs",
+            "dist/out.js",
+            "dist/keep.js",
+            "build.log",
+            "x.log",
+        ]);
+        let kept = unignored(&followed, Some(&repository), &mut worktree, changed);
+
+        assert_eq!(kept, paths(&["build.log", "src/a.rs", "dist/keep.js"]));
+    }
+}

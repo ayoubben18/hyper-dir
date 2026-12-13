@@ -76,4 +76,12 @@ Checked 2026-12-13.
 - Verify: `pnpm bindings` regenerated; `cargo fmt --check` clean; `cargo clippy --all-targets -- -D warnings` clean; `cargo test` 30 passed (new: `classify` units, `layout` and `ignored` on real git, incl. a tracked file under an ignored folder); `pnpm typecheck && pnpm lint && pnpm test` green (14); both seam Check greps print nothing; `check-docs` 0 failing. Not run: the GUI app.
 
 ## Protected
-_Filled in by the protect step after the last mission._
+- UC1 Overlapping watches each get their share (Folder = direct children only), and a dropped `Watch` gets nothing → File watcher seam · `src-tauri/src/watch/mod.rs` (real OS watcher, through `Watcher::watch`)
+  red: Folder routed like Recursive → "a Folder watch got a file two levels down"; Drop kept the route → "a dropped Watch still got a batch" · green after restore
+- UC2 Watching a missing path fails as `folderMissing` → File watcher seam · `src-tauri/src/watch/mod.rs`
+  red: NotFound mapped to `io` → `assertion failed: matches!(error.kind, CoreErrorKind::FolderMissing)` · green after restore
+- UC3 Gitignored files are left out of `WorktreeChanged` unless tracked or followed by a Window → `worktree_watch` (`unignored`, real git) · `src-tauri/src/worktree_watch/mod.rs`
+  red: following disabled → `build.log` dropped; ignore filter removed → `dist/out.js`, `x.log` kept · green after restore
+- Already protected by Mission 2: `Repository::layout` / `Layout::classify`, `Repository::ignored` (tracked file under an ignored folder) · `src-tauri/src/git/`
+- Seam change for tests: `watch::setup` now calls `Watcher::start()` so the seam is testable without an `AppHandle`; git test fixtures moved to `git::fixtures` (cfg(test)) and are shared, keeping `git` spawns inside `src/git/`.
+- Not verified: the Worker's deepest-Worktree attribution, Registry refresh on worktree-list / folder changes and the emit itself need an `AppHandle` (no Tauri mock runtime in the project); the GUI app was not launched.
