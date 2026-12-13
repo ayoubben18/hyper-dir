@@ -1,25 +1,27 @@
 import { type FileContent, file, type Split, type TabFile, useCommand, useResource } from "../core";
 import { CodeView } from "./code-view";
+import type { Find, SetFind } from "./find";
 import { languageOf } from "./highlight";
 import { isMarkdown, MarkdownView } from "./markdown";
 
-/** A Split's file, by what it holds: code, rendered Markdown, an image, or a note saying why it isn't shown. */
-export function FileView({
-  file: tabFile,
-  split,
-  index,
-}: {
+type FileViewProps = {
   file: TabFile;
   split: Split;
   index: number;
-}) {
+  /** The Split's Find, shown over text only. */
+  find: Find | null;
+  setFind: SetFind;
+};
+
+/** A Split's file, by what it holds: code, rendered Markdown, an image, or a note saying why it isn't shown. */
+export function FileView({ file: tabFile, ...rest }: FileViewProps) {
   const read = useResource(file, tabFile);
   if (read.status === "loading") return null;
   if (read.status === "error") {
     const gone = read.error.kind === "folderMissing" || read.error.kind === "notRegistered";
     return <Note text={gone ? "Worktree no longer exists." : `Not read: ${read.error.message}`} />;
   }
-  return <Content content={read.data.content} file={tabFile} split={split} index={index} />;
+  return <Content content={read.data.content} file={tabFile} {...rest} />;
 }
 
 function Content({
@@ -27,12 +29,9 @@ function Content({
   file,
   split,
   index,
-}: {
-  content: FileContent;
-  file: TabFile;
-  split: Split;
-  index: number;
-}) {
+  find,
+  setFind,
+}: FileViewProps & { content: FileContent }) {
   switch (content.kind) {
     case "text":
       return (
@@ -40,13 +39,22 @@ function Content({
           {content.lossy && <Note text="Not valid UTF-8: some characters are shown as �." />}
           {content.plain && <Note text="Too large to colour, so shown plain." />}
           {isMarkdown(file.path) && split.mode === "rendered" && !content.plain ? (
-            <MarkdownView text={content.text} file={file} split={split} index={index} />
+            <MarkdownView
+              text={content.text}
+              file={file}
+              split={split}
+              index={index}
+              find={find}
+              setFind={setFind}
+            />
           ) : (
             <CodeView
               text={content.text}
               language={content.plain ? null : languageOf(file.path)}
               split={split}
               index={index}
+              find={find}
+              setFind={setFind}
             />
           )}
         </>

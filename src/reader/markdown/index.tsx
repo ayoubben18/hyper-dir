@@ -1,10 +1,18 @@
 // The only importer of react-markdown, remark-gfm, rehype-raw and rehype-sanitize.
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import Markdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import { filesExist, type Split, type TabFile, useResources } from "../../core";
+import {
+  type Find,
+  FindBar,
+  paintFound,
+  type SetFind,
+  useCurrentMatch,
+  useFoundRendered,
+} from "../find";
 import { languageOf } from "../highlight";
 import { useTopLine } from "../top-line";
 import { ELEMENTS, MarkdownContext } from "./elements";
@@ -16,14 +24,22 @@ export function isMarkdown(path: string): boolean {
   return languageOf(path) === "markdown";
 }
 
-type MarkdownViewProps = { text: string; file: TabFile; split: Split; index: number };
+type MarkdownViewProps = {
+  text: string;
+  file: TabFile;
+  split: Split;
+  index: number;
+  find: Find | null;
+  setFind: SetFind;
+};
 
 /**
  * `text` rendered: GFM, raw HTML sanitized, fenced code coloured, links to the Worktree's
  * files opening beside. The rendered text is the DOM under `article.md`; its blocks carry
  * `data-line` / `data-end` source lines, which the Split's top line and open-at-line use.
+ * Find runs over that rendered text.
  */
-export function MarkdownView({ text, file, split, index }: MarkdownViewProps) {
+export function MarkdownView({ text, file, split, index, find, setFind }: MarkdownViewProps) {
   const { tree, paths } = useMemo(() => {
     const paths = new Set<string>();
     // Called as a function (it is synchronous and has no hooks) so the plugin has collected
@@ -67,16 +83,35 @@ export function MarkdownView({ text, file, split, index }: MarkdownViewProps) {
     [file, exist],
   );
 
+  const article = useRef<HTMLElement>(null);
+  const query = find?.query ?? "";
+  const ranges = useFoundRendered(article, query);
+  const onMatch = useCurrentMatch(ranges, query, (range) => reveal(scroller.current, range));
+  useEffect(() => paintFound(ranges, onMatch.current), [ranges, onMatch.current]);
+
   return (
-    <div
-      ref={scroller}
-      className="md-scroll"
-      onScroll={() => scrolled(() => topLineOf(scroller.current))}
-    >
-      <MarkdownContext value={context}>
-        <article className="md">{tree}</article>
-      </MarkdownContext>
-    </div>
+    <>
+      {find && (
+        <FindBar
+          find={find}
+          setFind={setFind}
+          count={ranges.length}
+          index={onMatch.index}
+          step={onMatch.step}
+        />
+      )}
+      <div
+        ref={scroller}
+        className="md-scroll"
+        onScroll={() => scrolled(() => topLineOf(scroller.current))}
+      >
+        <MarkdownContext value={context}>
+          <article ref={article} className="md">
+            {tree}
+          </article>
+        </MarkdownContext>
+      </div>
+    </>
   );
 }
 
@@ -103,6 +138,15 @@ function topLineOf(scroller: HTMLElement | null): number {
     line = Number(block.dataset.line);
   }
   return line;
+}
+
+/** Scrolls `range` into the upper third of the view, unless it is in view already. */
+function reveal(scroller: HTMLElement | null, range: Range) {
+  if (!scroller) return;
+  const at = range.getBoundingClientRect();
+  const view = scroller.getBoundingClientRect();
+  if (at.top >= view.top && at.bottom <= view.bottom) return;
+  scroller.scrollTop += at.top - view.top - view.height / 3;
 }
 
 /** Where `element` sits in the scroller's content, less a little air above it. */

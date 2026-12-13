@@ -98,7 +98,7 @@ Reference: `docs/prototypes/rail-git.html` (user-supplied design; prototype-ui s
   - `src/reader/markdown/`: GFM, sanitize schema (`details`/`summary` kept, `style` stripped), heading slugs, fenced code through the Highlighter, images through `file_read`
   - links: relative and backticked existing paths (`files_exist` in one batch, `:line`) open beside, ⌘-click here, `#heading` scrolls, missing struck through; `external_open(url)` for http(s)/mailto
   - Rendered / Source switch per Split (kept in the Window view); open-at-line lands on the block holding the line
-- [ ] Mission 5: Find in file — verify: build
+- [x] Mission 5: Find in file — verify: build
   - ⌘F find bar per Split over the whole text (code: all lines, scrolling the virtual list to each match; Markdown: the rendered text), smart case, "n of m", Enter / ⇧Enter, Esc closes
 
 ## Mission Summaries
@@ -133,6 +133,13 @@ Reference: `docs/prototypes/rail-git.html` (user-supplied design; prototype-ui s
 - **Not verified**: the GUI app.
 - **Integrates with**: Mission 5 — Find walks text nodes under `article.md` inside `.md-scroll`; code lines via `linesOf`.
 - **Shortcuts**: a bare `[x](file.md:12)` loses its href to sanitizing (looks like a scheme); folder links read as "not found"; `source` tags dropped; main chunk 315 → 672 kB (not lazy-loaded).
+
+### Mission 5: Find in file
+- **Files**: `src/reader/find/{index,match,find-bar,rendered}.ts(x)` (new), `split.tsx`, `file-view.tsx`, `code-view.tsx`, `markdown/index.tsx`, `reader.tsx` (comment), `reader.css`, `shell/icons.tsx` (`up`, `down`), `theme/tokens.css` (`--found-bg`, `--found-current-bg`).
+- **Built**: `findInLines(lines, query) -> Match[]` (`{ line, start, end }`, from 0, UTF-16; smart case via an escaped `RegExp`), the one matcher cross-project-search swaps for `search_in_lines`. Find state `{ query, asked }` lives in `SplitPane`, tied to its file (another file closes it); ⌘F in the focused Split opens/refocuses. `FindBar` (n of m, ↑ ↓ ×, Enter / ⇧Enter wrap, Esc closes and restores focus); `useCurrentMatch`. Code: every line matched, `<mark>`s cut into Tokens, `VirtualRows.reveal`. Markdown: text nodes grouped by block element, Ranges painted with `CSS.highlights` (`::highlight(found)`), re-found on DOM mutation, current scrolled into the upper third.
+- **Verified**: `build` — `pnpm typecheck`, `lint`, `build`, `test` (14 passed); seam Checks empty; no Rust touched; no test edits.
+- **Not verified**: the GUI app.
+- **Shortcuts**: matches inside a closed `<details>` count but are not shown; without the Highlight API only the current match is selected; no match cap.
 
 ## Protected
 _Filled in by the protect step after the last mission._

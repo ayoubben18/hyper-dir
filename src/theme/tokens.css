@@ -35,6 +35,9 @@
 
   /* A line an open landed on. */
   --mark-bg: color-mix(in srgb, var(--accent) 13%, transparent);
+  /* Find's matches, and the one it is on. */
+  --found-bg: color-mix(in srgb, var(--warn) 30%, transparent);
+  --found-current-bg: color-mix(in srgb, var(--warn) 65%, transparent);
 }
 
 :root[data-density="compact"] {

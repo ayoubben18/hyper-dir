@@ -1,6 +1,8 @@
+import { useEffect, useRef, useState } from "react";
 import { type Registry, type Split, type SplitMode, useCommand, type WindowView } from "../core";
 import { Icon } from "../shell/icons";
 import { FileView } from "./file-view";
+import type { Find } from "./find";
 import { identityStyle, labelOf, sameFile } from "./labels";
 import { isMarkdown } from "./markdown";
 
@@ -16,6 +18,20 @@ export function SplitPane({ view, registry, split, index }: SplitPaneProps) {
   const focused = view.focused === index;
   const tab = split.tab && view.tabs.find((t) => sameFile(t.file, split.tab));
   const label = tab && labelOf(registry, tab);
+  const fileKey = tab ? `${tab.file.worktree}\n${tab.file.path}` : null;
+  // Find belongs to the file it was opened on: showing another file closes it.
+  const [find, setFindOn] = useState<(Find & { file: string }) | null>(null);
+  const shownFind = find && find.file === fileKey ? find : null;
+  const setFind = (next: Find | null) =>
+    setFindOn(next && fileKey ? { ...next, file: fileKey } : null);
+  useFindKey(focused && fileKey !== null, () => {
+    if (!fileKey) return;
+    setFindOn((open) => ({
+      file: fileKey,
+      query: open?.file === fileKey ? open.query : "",
+      asked: (open?.asked ?? 0) + 1,
+    }));
+  });
 
   return (
     <section
@@ -75,10 +91,12 @@ export function SplitPane({ view, registry, split, index }: SplitPaneProps) {
       <div className="pane-b">
         {tab ? (
           <FileView
-            key={`${tab.file.worktree}\n${tab.file.path}`}
+            key={fileKey}
             file={tab.file}
             split={split}
             index={index}
+            find={shownFind}
+            setFind={setFind}
           />
         ) : (
           <Chooser view={view} registry={registry} index={index} />
@@ -86,6 +104,23 @@ export function SplitPane({ view, registry, split, index }: SplitPaneProps) {
       </div>
     </section>
   );
+}
+
+/** ⌘F opens (or refocuses) Find, while `active`: the focused Split showing a file. */
+function useFindKey(active: boolean, open: () => void) {
+  const latestOpen = useRef(open);
+  latestOpen.current = open;
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      if (event.code !== "KeyF") return;
+      event.preventDefault();
+      latestOpen.current();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [active]);
 }
 
 const MODES: [SplitMode, string][] = [

@@ -47,6 +47,7 @@ function Splits({ view, registry }: { view: WindowView; registry: Registry }) {
 }
 
 // ⌘W closes the focused Tab, ⌘\ splits, ⌘1–⌘3 focus a Split, ⌃Tab / ⌃⇧Tab cycle Tabs.
+// ⌘F is the focused Split's own (`split.tsx`), since Find's state is that Split's.
 function useReaderKeys(view: WindowView) {
   const open = useCommand((c) => c.windowViewOpen);
   const closeTab = useCommand((c) => c.windowViewCloseTab);
