@@ -334,3 +334,130 @@ impl WindowViews {
         dropped
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PROJECT: &str = "/code/app";
+
+    fn file(path: &str) -> TabFile {
+        TabFile {
+            worktree: PROJECT.into(),
+            path: path.into(),
+        }
+    }
+
+    fn open(view: &mut WindowView, path: &str, place: Place, keep: bool) {
+        let target = OpenTarget {
+            worktree: PROJECT.into(),
+            path: path.into(),
+            line: None,
+            place,
+            keep,
+        };
+        view.open(PROJECT.into(), target);
+    }
+
+    fn tabs(view: &WindowView) -> Vec<(&str, bool)> {
+        (view.tabs.iter())
+            .map(|tab| (tab.file.path.to_str().unwrap(), tab.preview))
+            .collect()
+    }
+
+    fn shown(view: &WindowView) -> Vec<Option<&str>> {
+        (view.splits.iter())
+            .map(|split| split.tab.as_ref().map(|t| t.path.to_str().unwrap()))
+            .collect()
+    }
+
+    #[test]
+    fn a_single_click_replaces_the_preview_tab_until_it_is_kept_and_an_open_file_reuses_its_tab() {
+        let mut view = WindowView::default();
+        open(&mut view, "a.rs", Place::Here, false);
+        open(&mut view, "b.rs", Place::Here, false);
+        assert_eq!(tabs(&view), [("b.rs", true)]);
+        assert_eq!(shown(&view), [Some("b.rs")]);
+
+        view.keep(&file("b.rs"));
+        open(&mut view, "c.rs", Place::Here, false);
+        open(&mut view, "d.rs", Place::Here, true);
+        assert_eq!(
+            tabs(&view),
+            [("b.rs", false), ("c.rs", true), ("d.rs", false)]
+        );
+
+        open(&mut view, "c.rs", Place::Here, true);
+        assert_eq!(
+            tabs(&view),
+            [("b.rs", false), ("c.rs", false), ("d.rs", false)]
+        );
+        assert_eq!(shown(&view), [Some("c.rs")]);
+    }
+
+    #[test]
+    fn beside_adds_splits_up_to_three_then_uses_the_next_and_closing_a_tab_closes_its_split() {
+        let mut view = WindowView::default();
+        open(&mut view, "a.rs", Place::Here, true);
+        open(&mut view, "b.rs", Place::Beside, true);
+        open(&mut view, "c.rs", Place::Beside, true);
+        assert_eq!(shown(&view), [Some("a.rs"), Some("b.rs"), Some("c.rs")]);
+        assert_eq!(view.focused, 2);
+
+        open(&mut view, "d.rs", Place::Beside, true);
+        assert_eq!(shown(&view), [Some("d.rs"), Some("b.rs"), Some("c.rs")]);
+        assert_eq!(view.focused, 0);
+
+        open(&mut view, "b.rs", Place::Here, true);
+        assert_eq!(view.focused, 1);
+        assert_eq!(view.tabs.len(), 4);
+
+        view.close_tab(&file("b.rs"));
+        assert_eq!(shown(&view), [Some("d.rs"), Some("c.rs")]);
+        view.close_tab(&file("c.rs"));
+        view.close_tab(&file("d.rs"));
+        assert_eq!(shown(&view), [None]);
+        assert_eq!(tabs(&view), [("a.rs", false)]);
+    }
+
+    #[test]
+    fn markdown_mode_goes_back_to_rendered_when_another_file_shows() {
+        let mut view = WindowView::default();
+        open(&mut view, "README.md", Place::Here, true);
+        view.set_mode(0, SplitMode::Source);
+        open(&mut view, "README.md", Place::Here, true);
+        assert_eq!(view.splits[0].mode, SplitMode::Source);
+
+        open(&mut view, "docs/x.md", Place::Here, true);
+        assert_eq!(view.splits[0].mode, SplitMode::Rendered);
+    }
+
+    #[test]
+    fn removing_a_project_drops_its_tabs_and_expanded_folders_and_empties_its_splits() {
+        let mut views = WindowViews::default();
+        views.change("main", |view| {
+            open(view, "a.rs", Place::Here, true);
+            view.open(
+                "/code/api".into(),
+                OpenTarget {
+                    worktree: "/code/api".into(),
+                    path: "lib.rs".into(),
+                    line: None,
+                    place: Place::Beside,
+                    keep: true,
+                },
+            );
+            (view.projects.entry(PROJECT.into()).or_default().folders)
+                .insert(PROJECT.into(), [PathBuf::from("src")].into());
+        });
+
+        let dropped = views.drop_projects(|project| project == Path::new(PROJECT));
+
+        let view = views.view("main");
+        assert_eq!(tabs(&view), [("lib.rs", false)]);
+        assert_eq!(shown(&view), [None, Some("lib.rs")]);
+        assert!(view.projects.is_empty());
+        assert_eq!(dropped.len(), 1);
+        assert_eq!(dropped[0].2, [PathBuf::from(PROJECT)].into());
+    }
+}

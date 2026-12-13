@@ -26,3 +26,28 @@ fn allowed(url: &str) -> bool {
     url.split_once(':')
         .is_some_and(|(scheme, _)| SCHEMES.contains(&scheme.to_ascii_lowercase().as_str()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_http_https_and_mailto_links_leave_the_app() {
+        for url in [
+            "https://example.com",
+            "HTTP://example.com",
+            "mailto:a@example.com",
+        ] {
+            assert!(allowed(url), "{url}");
+        }
+        for url in [
+            "file:///etc/hosts",
+            "javascript:alert(1)",
+            "/etc/hosts",
+            "docs/x.md",
+            "httpx://a",
+        ] {
+            assert!(!allowed(url), "{url}");
+        }
+    }
+}

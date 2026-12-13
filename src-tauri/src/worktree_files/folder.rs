@@ -85,3 +85,43 @@ fn missing(error: io::Error, folder: &Confined) -> CoreError {
         _ => error.into(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::git::fixtures::{TempDir, git};
+    use crate::worktree_files::confine::confined_in;
+
+    #[test]
+    fn a_listing_puts_folders_first_by_name_ignoring_case_leaves_out_git_and_marks_ignored() {
+        let temp = TempDir::new();
+        let app = temp.0.join("app");
+        for folder in ["Zeta", "alpha", "dist"] {
+            fs::create_dir_all(app.join(folder)).unwrap();
+        }
+        git(&app, &["init", "-q", "-b", "main"]);
+        fs::write(app.join(".gitignore"), "dist/\nnotes.log\n").unwrap();
+        for file in ["b.txt", "A.md", "notes.log"] {
+            fs::write(app.join(file), "").unwrap();
+        }
+
+        let listed = list(&confined_in(&app, "")).unwrap();
+
+        let entries: Vec<_> = (listed.entries.iter())
+            .map(|e| (e.name.as_str(), e.kind, e.ignored))
+            .collect();
+        use EntryKind::{File, Folder};
+        assert_eq!(
+            entries,
+            [
+                ("alpha", Folder, false),
+                ("dist", Folder, true),
+                ("Zeta", Folder, false),
+                (".gitignore", File, false),
+                ("A.md", File, false),
+                ("b.txt", File, false),
+                ("notes.log", File, true),
+            ]
+        );
+    }
+}

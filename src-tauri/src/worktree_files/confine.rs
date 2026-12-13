@@ -106,3 +106,78 @@ fn canonical(path: &Path) -> io::Result<PathBuf> {
         }
     }
 }
+
+/// A Registry holding `worktree` as the Main worktree of its own Project.
+#[cfg(test)]
+pub(super) fn registry_of(worktree: &Path) -> Registry {
+    let main = serde_json::from_value(serde_json::json!({
+        "path": worktree,
+        "head": { "kind": "branch", "name": "main" },
+        "locked": false,
+        "main": true,
+    }))
+    .unwrap();
+    let mut registry = Registry::default();
+    registry.add(worktree.to_owned(), vec![main]).unwrap();
+    registry
+}
+
+/// `path` confined to `worktree`, registered as above: what the reads are handed.
+#[cfg(test)]
+pub(super) fn confined_in(worktree: &Path, path: &str) -> Confined {
+    within(&registry_of(worktree), worktree, Path::new(path)).unwrap()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::git::fixtures::{TempDir, git};
+    use std::os::unix::fs::symlink;
+
+    fn refused(result: CoreResult<Confined>) -> CoreErrorKind {
+        match result {
+            Ok(confined) => panic!("confined to {}", confined.path().display()),
+            Err(error) => error.kind,
+        }
+    }
+
+    #[test]
+    fn a_path_leaving_the_worktree_or_reaching_into_git_is_refused_and_a_missing_one_confines() {
+        let temp = TempDir::new();
+        let app = temp.0.join("app");
+        fs::create_dir_all(app.join("docs")).unwrap();
+        git(&app, &["init", "-q", "-b", "main"]);
+        fs::create_dir_all(temp.0.join("outside")).unwrap();
+        fs::write(temp.0.join("outside/secret"), "").unwrap();
+        symlink(temp.0.join("outside"), app.join("out")).unwrap();
+        let registry = registry_of(&app);
+
+        for path in [
+            "../outside/secret",
+            "docs/../../outside",
+            "/etc/hosts",
+            "out/secret",
+        ] {
+            let kind = refused(within(&registry, &app, Path::new(path)));
+            assert!(
+                matches!(kind, CoreErrorKind::OutsideWorktree),
+                "{path}: {kind:?}"
+            );
+        }
+        for path in [".git/config", ".git", "docs/../.git/HEAD"] {
+            let kind = refused(within(&registry, &app, Path::new(path)));
+            assert!(
+                matches!(kind, CoreErrorKind::OutsideWorktree),
+                "{path}: {kind:?}"
+            );
+        }
+
+        let other = temp.0.join("outside");
+        let kind = refused(within(&registry, &other, Path::new("secret")));
+        assert!(matches!(kind, CoreErrorKind::NotRegistered), "{kind:?}");
+
+        let missing = within(&registry, &app, Path::new("docs/new/plan.md")).unwrap();
+        assert_eq!(missing.relative(), Path::new("docs/new/plan.md"));
+        assert_eq!(missing.path(), app.join("docs/new/plan.md"));
+    }
+}

@@ -119,3 +119,67 @@ fn image_mime(path: &Path) -> Option<&'static str> {
         _ => return None,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::git::fixtures::TempDir;
+    use crate::worktree_files::confine::confined_in;
+
+    fn read_back(bytes: &[u8], name: &str) -> FileContent {
+        let temp = TempDir::new();
+        fs::write(temp.0.join(name), bytes).unwrap();
+        read(&confined_in(&temp.0, name)).unwrap().content
+    }
+
+    #[test]
+    fn a_file_reads_as_text_lossy_text_plain_text_binary_or_an_image_by_its_bytes() {
+        let FileContent::Text { text, lossy, plain } = read_back("héllo\n".as_bytes(), "a.rs")
+        else {
+            panic!("not text");
+        };
+        assert_eq!((text.as_str(), lossy, plain), ("héllo\n", false, false));
+
+        let FileContent::Text { text, lossy, .. } = read_back(b"a\xffb", "latin.txt") else {
+            panic!("not text");
+        };
+        assert_eq!((text.as_str(), lossy), ("a\u{fffd}b", true));
+
+        let large = vec![b'a'; PLAIN_LIMIT as usize + 1];
+        let FileContent::Text { plain, .. } = read_back(&large, "big.txt") else {
+            panic!("not text");
+        };
+        assert!(plain);
+
+        let mut nul_late = vec![b'a'; BINARY_PROBE + 10];
+        nul_late[BINARY_PROBE + 5] = 0;
+        assert!(matches!(
+            read_back(&nul_late, "late.txt"),
+            FileContent::Text { .. }
+        ));
+        assert!(matches!(
+            read_back(b"PK\x03\x04\0\0", "a.zip"),
+            FileContent::Binary { size: 6.0 }
+        ));
+
+        let FileContent::Image { mime, base64 } = read_back(b"\x89PNG", "logo.PNG") else {
+            panic!("not an image");
+        };
+        assert_eq!((mime.as_str(), base64.as_str()), ("image/png", "iVBORw=="));
+    }
+
+    #[test]
+    fn a_file_over_the_text_limit_is_too_large_and_a_gone_one_is_missing() {
+        let temp = TempDir::new();
+        let huge = fs::File::create(temp.0.join("huge.log")).unwrap();
+        huge.set_len(TEXT_LIMIT + 1).unwrap();
+
+        let content = read(&confined_in(&temp.0, "huge.log")).unwrap().content;
+        assert!(
+            matches!(content, FileContent::TooLarge { size } if size == (TEXT_LIMIT + 1) as f64)
+        );
+
+        let content = read(&confined_in(&temp.0, "gone.md")).unwrap().content;
+        assert!(matches!(content, FileContent::Missing));
+    }
+}

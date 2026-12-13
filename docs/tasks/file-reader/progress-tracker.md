@@ -142,4 +142,23 @@ Reference: `docs/prototypes/rail-git.html` (user-supplied design; prototype-ui s
 - **Shortcuts**: matches inside a closed `<details>` count but are not shown; without the Highlight API only the current match is selected; no match cap.
 
 ## Protected
-_Filled in by the protect step after the last mission._
+- UC1 Every UI path is confined → Worktree files seam, through `within(&Registry, …)` (what `confine` calls with the app's Registry) · `src-tauri/src/worktree_files/confine.rs`
+  red: dropped the `.git` check → "confined to …/app/.git/config"; ignored the outside-root result of `strip_prefix` → "confined to …/outside/secret" (`..` and the symlink); Registry lookup → first Project → the unregistered Worktree confined; kept only the existing ancestor → `left: "docs"`, `right: "docs/new/plan.md"` · green after restore
+  limit: removing the `Normal`-components check alone stays green: `..` and absolute paths are also caught by the canonical root check (defence in depth, not a defect)
+- UC2 Folder listing → `folder::list` on a git fixture repo · `src-tauri/src/worktree_files/folder.rs`
+  red: let `.git` through → `.git` first in `left`; sorted by name with case → `Zeta` before `alpha`; inverted ignore marks → `dist`/`notes.log` unmarked, the rest marked · green after restore
+- UC3 Reading a file → `file::read` · `src-tauri/src/worktree_files/file.rs`
+  red: NUL probe over the whole file → "matches!(…late.txt…, Text)" failed; `plain` never set → "assertion failed: plain"; `lossy: false` → `left: ("a�b", false)`; text limit raised → TooLarge assertion failed; NotFound not mapped → `Err CoreError { kind: Io, … }`; `png` mime unmatched → "not an image" · green after restore
+- UC4 Window view rules → `WindowView` / `WindowViews::drop_projects` · `src-tauri/src/window_view/view.rs`
+  red: Preview tab never replaced → `[("a.rs", true), ("b.rs", true)]`; an open file pushed a new Tab → 4 Tabs, `c.rs` twice; beside past three → `[a, b, d]` not `[d, b, c]`; close_tab never closed its Split → `[d, None, c]`; mode kept across files → `left: Source`; dropped Tabs left shown → `[Some("a.rs"), Some("lib.rs")]` · green after restore
+- UC5 Links leaving the app → `external::allowed` (the scheme check `external_open` runs before opening) · `src-tauri/src/external.rs`
+  red: any scheme allowed → panics on `file:///etc/hosts`; case-sensitive compare → panics on `HTTP://example.com` · green after restore
+- UC6 Stale resources → Core bridge `defineResource({ stale })` + `useResource`, with `fakeCore` and the `file` resource · `src/core/resource.test.tsx`
+  red: re-read on every signal → "expected 2 to be 1"; never re-read → "expected 'read 1' to be 'read 2'"; no queue (a read per signal) → "length of 2 but got 4"; no revision check → "expected 'older' to be 'newer'" · green after restore
+- UC7 Markdown is safe and links resolve → `MarkdownView` with `fakeCore` · `src/reader/markdown/markdown-view.test.tsx`
+  red: sanitizing removed → "expected <script></script> to be null"; `style` not stripped → text contains "display: none"; `details` dropped from the schema → "expected undefined to be 'More'"; ⌘ ignored or `line` dropped → `opened` differs; missing target not struck → "expected undefined to be 'gonenot found'" · green after restore
+  limit: no fenced code in the fixtures, so the Highlighter worker never starts (nothing stubbed)
+- UC8 Find matching → `findInLines` · `src/reader/find/match.test.ts`
+  red: always ignore case → 4 matches for "Find"; never ignore case → 2 of 4; query not escaped → `a.b` matches `a+b` too; first match per line only → 2 of 4 · green after restore
+
+No defects found. Counts: Rust 34 → 43, UI 14 → 21; full gate green.
