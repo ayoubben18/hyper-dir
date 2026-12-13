@@ -8,7 +8,13 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	settingsGet: (options?: InvokeOptions) => typedError<Settings_Serialize, CoreError>(__TAURI_INVOKE("settings_get", undefined, options)),
 	settingsUpdate: (changes: SettingsChanges_Deserialize, options?: InvokeOptions) => typedError<Settings_Serialize, CoreError>(__TAURI_INVOKE("settings_update", { changes }, options)),
-	themesGet: (options?: InvokeOptions) => typedError<Themes, CoreError>(__TAURI_INVOKE("themes_get", undefined, options)),
+	themesGet: (options?: InvokeOptions) => typedError<Themes_Serialize, CoreError>(__TAURI_INVOKE("themes_get", undefined, options)),
+	/**
+	 * Writes the Theme of `kind` now shown, every key, to a new file in the themes folder and
+	 * reveals it in Finder. The watcher then lists it; nothing is chosen.
+	 */
+	themeCreateFromCurrent: (kind: ThemeKind, options?: InvokeOptions) => typedError<null, CoreError>(__TAURI_INVOKE("theme_create_from_current", { kind }, options)),
+	themesOpenFolder: (options?: InvokeOptions) => typedError<null, CoreError>(__TAURI_INVOKE("themes_open_folder", undefined, options)),
 	registryGet: (options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_get", undefined, options)),
 	/** The native folder picker, as a sheet on the calling Window. `null` when cancelled. */
 	registryPickFolder: (options?: InvokeOptions) => typedError<string | null, CoreError>(__TAURI_INVOKE("registry_pick_folder", undefined, options)),
@@ -26,7 +32,7 @@ export const events = {
 	registryChanged: makeEvent<RegistryChanged_Serialize, RegistryChanged_Deserialize>("registry-changed"),
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
 	settingsRequested: makeEvent<SettingsRequested, SettingsRequested>("settings-requested"),
-	themesChanged: makeEvent<ThemesChanged, ThemesChanged>("themes-changed"),
+	themesChanged: makeEvent<ThemesChanged_Serialize, ThemesChanged_Deserialize>("themes-changed"),
 };
 
 /** Built-in Tauri events */
@@ -236,6 +242,7 @@ export type Theme = {
 	fonts: ThemeFonts,
 };
 
+/**  Every colour is a canonical hex value the catalog produced, never a file's raw text. */
 export type ThemeColors = {
 	bg: string,
 	surface: string,
@@ -262,13 +269,31 @@ export type ThemeColors = {
 };
 
 /**  What the Settings pickers list. */
-export type ThemeEntry = {
+export type ThemeEntry = ThemeEntry_Serialize | ThemeEntry_Deserialize;
+
+/**  What the Settings pickers list. */
+export type ThemeEntry_Deserialize = {
 	id: string,
 	name: string,
-	kind: ThemeKind,
+	/**  `null` for an invalid file, whose kind is unknown: both pickers list it. */
+	kind?: ThemeKind | null,
+	status: ThemeStatus,
+	/**  One line per problem with the file, ready to show. */
+	problems: string[],
 };
 
-/**  Font family names. */
+/**  What the Settings pickers list. */
+export type ThemeEntry_Serialize = {
+	id: string,
+	name: string,
+	/**  `null` for an invalid file, whose kind is unknown: both pickers list it. */
+	kind: ThemeKind | null,
+	status: ThemeStatus,
+	/**  One line per problem with the file, ready to show. */
+	problems: string[],
+};
+
+/**  Font family names: the built-in's, or one installed on the Mac. */
 export type ThemeFonts = {
 	ui: string,
 	code: string,
@@ -276,16 +301,40 @@ export type ThemeFonts = {
 
 export type ThemeKind = "light" | "dark";
 
-export type Themes = {
-	/**  Follows the Settings revision, so it rises with every change of the chosen Themes. */
+export type ThemeStatus = 
+/**  Selectable; a broken save still shows its last good version, with the error in `problems`. */
+"ok" | 
+/**  Broken since launch: listed, not selectable. */
+"invalid" | 
+/**  The chosen Theme of this kind has no file; the built-in is shown meanwhile. */
+"missing";
+
+export type Themes = Themes_Serialize | Themes_Deserialize;
+
+/**  Emitted to every Window after the chosen Themes or a Theme file change. */
+export type ThemesChanged = ThemesChanged_Serialize | ThemesChanged_Deserialize;
+
+/**  Emitted to every Window after the chosen Themes or a Theme file change. */
+export type ThemesChanged_Deserialize = Themes_Deserialize;
+
+/**  Emitted to every Window after the chosen Themes or a Theme file change. */
+export type ThemesChanged_Serialize = Themes_Serialize;
+
+export type Themes_Deserialize = {
+	/**  Rises with every `ThemesChanged`; the UI drops any payload older than the one it holds. */
 	revision: number,
-	entries: ThemeEntry[],
+	entries: ThemeEntry_Deserialize[],
 	light: Theme,
 	dark: Theme,
 };
 
-/**  Emitted to every Window after the chosen Themes change. */
-export type ThemesChanged = Themes;
+export type Themes_Serialize = {
+	/**  Rises with every `ThemesChanged`; the UI drops any payload older than the one it holds. */
+	revision: number,
+	entries: ThemeEntry_Serialize[],
+	light: Theme,
+	dark: Theme,
+};
 
 export type Worktree = {
 	path: string,

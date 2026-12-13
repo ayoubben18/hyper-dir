@@ -1,6 +1,16 @@
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use serde_json::{Map, Value};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
 use specta::Type;
+use std::{
+    collections::{BTreeMap, HashMap},
+    fs, io,
+    path::{Path, PathBuf},
+};
+
+use super::file;
+
+pub const BUILTIN_LIGHT: &str = "builtin/light";
+pub const BUILTIN_DARK: &str = "builtin/dark";
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -20,6 +30,7 @@ pub struct Theme {
     pub fonts: ThemeFonts,
 }
 
+/// Every colour is a canonical hex value the catalog produced, never a file's raw text.
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ThemeColors {
@@ -48,7 +59,7 @@ pub struct ThemeColors {
     pub p5: String,
 }
 
-/// Font family names.
+/// Font family names: the built-in's, or one installed on the Mac.
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct ThemeFonts {
     pub ui: String,
@@ -60,113 +71,271 @@ pub struct ThemeFonts {
 pub struct ThemeEntry {
     pub id: String,
     pub name: String,
-    pub kind: ThemeKind,
+    /// `null` for an invalid file, whose kind is unknown: both pickers list it.
+    pub kind: Option<ThemeKind>,
+    pub status: ThemeStatus,
+    /// One line per problem with the file, ready to show.
+    pub problems: Vec<String>,
 }
 
-/// A Theme file as written: every key optional except `kind`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ThemeStatus {
+    /// Selectable; a broken save still shows its last good version, with the error in `problems`.
+    Ok,
+    /// Broken since launch: listed, not selectable.
+    Invalid,
+    /// The chosen Theme of this kind has no file; the built-in is shown meanwhile.
+    Missing,
+}
+
 #[derive(Deserialize)]
-struct ThemeFile {
-    name: Option<String>,
+struct BuiltinFile {
+    name: String,
     kind: ThemeKind,
-    #[serde(default)]
-    colors: Map<String, Value>,
-    #[serde(default)]
-    fonts: Map<String, Value>,
+    colors: ThemeColors,
+    fonts: ThemeFonts,
 }
 
-/// The only reader of Theme files. Built-ins come first, one per kind.
+struct UserFile {
+    last_good: Option<Theme>,
+    problems: Vec<String>,
+}
+
+/// The only reader of Theme files: the compiled-in built-ins and every `*.json` in the
+/// themes folder, keyed by file stem.
 pub struct Catalog {
-    themes: Vec<Theme>,
+    folder: PathBuf,
+    light: Theme,
+    dark: Theme,
+    files: BTreeMap<String, UserFile>,
+    /// The last name read for every id since launch, so a deleted Theme keeps its label.
+    names: HashMap<String, String>,
 }
 
 impl Catalog {
-    pub fn new() -> Self {
-        let mut catalog = Self { themes: Vec::new() };
-        for (id, json) in [
-            ("builtin/light", include_str!("builtin/light.json")),
-            ("builtin/dark", include_str!("builtin/dark.json")),
-        ] {
-            let theme = catalog.read(id, json).expect("built-in Theme is complete");
-            catalog.themes.push(theme);
-        }
+    /// Creates `folder` if needed and reads every Theme file in it. Never fails: a folder
+    /// that cannot be read lists only the built-ins.
+    pub fn open(folder: PathBuf) -> Self {
+        let _ = fs::create_dir_all(&folder);
+        let mut catalog = Self {
+            folder,
+            light: builtin(BUILTIN_LIGHT, include_str!("builtin/light.json")),
+            dark: builtin(BUILTIN_DARK, include_str!("builtin/dark.json")),
+            files: BTreeMap::new(),
+            names: HashMap::new(),
+        };
+        catalog.reload();
         catalog
     }
 
-    pub fn entries(&self) -> Vec<ThemeEntry> {
-        self.themes
-            .iter()
-            .map(|theme| ThemeEntry {
-                id: theme.id.clone(),
-                name: theme.name.clone(),
-                kind: theme.kind,
-            })
-            .collect()
+    pub fn folder(&self) -> &Path {
+        &self.folder
     }
 
-    /// The Theme `id` names, or the built-in of `kind` when it is unknown or of the other kind.
-    pub fn resolve(&self, id: &str, kind: ThemeKind) -> Theme {
-        self.themes
+    /// Reads the folder again. A file that no longer reads keeps its last good version.
+    pub fn reload(&mut self) {
+        let mut previous = std::mem::take(&mut self.files);
+        for (stem, path) in theme_files(&self.folder) {
+            let read = fs::read_to_string(&path)
+                .map_err(|error| format!("{stem}.json: {error}"))
+                .and_then(|json| file::read(&stem, &json, |kind| self.builtin(kind).clone()));
+            let user_file = match read {
+                Ok(read) => {
+                    self.names.insert(stem.clone(), read.theme.name.clone());
+                    UserFile {
+                        last_good: Some(read.theme),
+                        problems: read.problems,
+                    }
+                }
+                Err(problem) => UserFile {
+                    last_good: previous.remove(&stem).and_then(|file| file.last_good),
+                    problems: vec![problem],
+                },
+            };
+            self.files.insert(stem, user_file);
+        }
+    }
+
+    /// Built-ins first, then user Themes by name. A chosen id with no Theme of its kind is
+    /// listed as missing.
+    pub fn entries(&self, light: &str, dark: &str) -> Vec<ThemeEntry> {
+        let mut users: Vec<_> = self
+            .files
             .iter()
-            .find(|theme| theme.id == id && theme.kind == kind)
-            .unwrap_or_else(|| self.builtin(kind).expect("a built-in of every kind"))
+            .map(|(stem, file)| match &file.last_good {
+                Some(theme) => entry(theme, ThemeStatus::Ok, file.problems.clone()),
+                None => ThemeEntry {
+                    id: stem.clone(),
+                    name: stem.clone(),
+                    kind: None,
+                    status: ThemeStatus::Invalid,
+                    problems: file.problems.clone(),
+                },
+            })
+            .collect();
+        users.sort_by_key(|entry| entry.name.to_lowercase());
+
+        let mut entries = vec![
+            entry(&self.light, ThemeStatus::Ok, Vec::new()),
+            entry(&self.dark, ThemeStatus::Ok, Vec::new()),
+        ];
+        entries.extend(users);
+        for (id, kind) in [(light, ThemeKind::Light), (dark, ThemeKind::Dark)] {
+            let listed = entries
+                .iter()
+                .any(|e| e.id == id && e.kind.is_none_or(|k| k == kind));
+            if !listed {
+                entries.push(ThemeEntry {
+                    id: id.to_owned(),
+                    name: self.names.get(id).cloned().unwrap_or_else(|| id.to_owned()),
+                    kind: Some(kind),
+                    status: ThemeStatus::Missing,
+                    problems: Vec::new(),
+                });
+            }
+        }
+        entries
+    }
+
+    /// The Theme `id` names, or the built-in of `kind` when it has no usable Theme of that kind.
+    pub fn resolve(&self, id: &str, kind: ThemeKind) -> Theme {
+        let builtin = self.builtin(kind);
+        if id == builtin.id {
+            return builtin.clone();
+        }
+        self.files
+            .get(id)
+            .and_then(|file| file.last_good.as_ref())
+            .filter(|theme| theme.kind == kind)
+            .unwrap_or(builtin)
             .clone()
     }
 
-    fn builtin(&self, kind: ThemeKind) -> Option<&Theme> {
-        self.themes.iter().find(|theme| theme.kind == kind)
+    /// Writes every key of `theme` to a new file in the folder, named after it with the first
+    /// free `-2`, `-3`… suffix, and returns its path. Existing files are never overwritten.
+    pub fn create_from(&self, theme: &Theme) -> io::Result<PathBuf> {
+        let slug = slug(&theme.name);
+        let mut n = 2;
+        loop {
+            let path = self.folder.join(format!("{slug}-{n}.json"));
+            match fs::File::create_new(&path) {
+                Ok(created) => {
+                    let contents = json!({
+                        "name": format!("{} {n}", theme.name),
+                        "kind": theme.kind,
+                        "colors": theme.colors,
+                        "fonts": theme.fonts,
+                    });
+                    serde_json::to_writer_pretty(created, &contents)?;
+                    return Ok(path);
+                }
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => n += 1,
+                Err(error) => return Err(error),
+            }
+        }
     }
 
-    /// Parses a Theme file, filling missing keys from the built-in of its kind; while the
-    /// built-ins themselves are read there is none, so they must be complete.
-    fn read(&self, id: &str, json: &str) -> serde_json::Result<Theme> {
-        let file: ThemeFile = serde_json::from_str(json)?;
-        let base = self.builtin(file.kind);
-        Ok(Theme {
-            id: id.to_owned(),
-            name: file.name.unwrap_or_else(|| id.to_owned()),
-            kind: file.kind,
-            colors: fill(base.map(|b| &b.colors), file.colors)?,
-            fonts: fill(base.map(|b| &b.fonts), file.fonts)?,
-        })
+    fn builtin(&self, kind: ThemeKind) -> &Theme {
+        match kind {
+            ThemeKind::Light => &self.light,
+            ThemeKind::Dark => &self.dark,
+        }
     }
 }
 
-fn fill<T: Serialize + DeserializeOwned>(
-    base: Option<&T>,
-    keys: Map<String, Value>,
-) -> serde_json::Result<T> {
-    let mut merged = match base.map(serde_json::to_value).transpose()? {
-        Some(Value::Object(base)) => base,
-        _ => Map::new(),
+fn builtin(id: &str, json: &str) -> Theme {
+    let file: BuiltinFile = serde_json::from_str(json).expect("built-in Theme is complete");
+    Theme {
+        id: id.to_owned(),
+        name: file.name,
+        kind: file.kind,
+        colors: file.colors,
+        fonts: file.fonts,
+    }
+}
+
+fn entry(theme: &Theme, status: ThemeStatus, problems: Vec<String>) -> ThemeEntry {
+    ThemeEntry {
+        id: theme.id.clone(),
+        name: theme.name.clone(),
+        kind: Some(theme.kind),
+        status,
+        problems,
+    }
+}
+
+/// `(stem, path)` of every `*.json` file in `folder`; dotfiles (editor and Finder leftovers)
+/// are skipped.
+fn theme_files(folder: &Path) -> Vec<(String, PathBuf)> {
+    let Ok(dir) = fs::read_dir(folder) else {
+        return Vec::new();
     };
-    merged.extend(keys);
-    serde_json::from_value(Value::Object(merged))
+    dir.flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "json"))
+        .filter_map(|path| {
+            let stem = path.file_stem()?.to_str()?.to_owned();
+            (!stem.starts_with('.')).then_some((stem, path))
+        })
+        .collect()
+}
+
+/// A file stem made of lowercase letters, digits and `-`: never a path separator or `..`.
+fn slug(name: &str) -> String {
+    let words: Vec<String> = name
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    if words.is_empty() {
+        "theme".into()
+    } else {
+        words.join("-")
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// A catalog over a fresh themes folder of its own holding `files`.
+    fn catalog_with(name: &str, files: &[(&str, &str)]) -> Catalog {
+        let folder =
+            std::env::temp_dir().join(format!("hyper-dir-themes-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        fs::create_dir_all(&folder).unwrap();
+        for (file_name, json) in files {
+            fs::write(folder.join(file_name), json).unwrap();
+        }
+        Catalog::open(folder)
+    }
+
     #[test]
     fn both_built_ins_carry_every_key() {
         // A built-in missing a key fails to read here, before any user Theme exists.
-        let catalog = Catalog::new();
+        let catalog = catalog_with("built-ins", &[]);
 
-        let ids: Vec<_> = catalog.entries().into_iter().map(|e| e.id).collect();
-        assert_eq!(ids, ["builtin/light", "builtin/dark"]);
+        let ids: Vec<_> = catalog
+            .entries(BUILTIN_LIGHT, BUILTIN_DARK)
+            .into_iter()
+            .map(|e| e.id)
+            .collect();
+        assert_eq!(ids, [BUILTIN_LIGHT, BUILTIN_DARK]);
     }
 
     #[test]
     fn a_theme_missing_keys_takes_them_from_the_built_in_of_its_kind() {
-        let catalog = Catalog::new();
-        let dark = catalog.resolve("builtin/dark", ThemeKind::Dark);
-
-        let theme = catalog
-            .read(
-                "mine",
+        let catalog = catalog_with(
+            "missing-keys",
+            &[(
+                "mine.json",
                 r##"{ "kind": "dark", "colors": { "accent": "#ff0000" } }"##,
-            )
-            .unwrap();
+            )],
+        );
+        let dark = catalog.resolve(BUILTIN_DARK, ThemeKind::Dark);
+
+        let theme = catalog.resolve("mine", ThemeKind::Dark);
 
         assert_eq!(theme.name, "mine");
         assert_eq!(theme.colors.accent, "#ff0000");
@@ -177,13 +346,13 @@ mod tests {
 
     #[test]
     fn an_unknown_or_wrong_kind_id_resolves_to_the_built_in_of_that_kind() {
-        let catalog = Catalog::new();
+        let catalog = catalog_with("unknown-id", &[]);
 
         let unknown = catalog.resolve("gone", ThemeKind::Light);
-        let wrong_kind = catalog.resolve("builtin/dark", ThemeKind::Light);
+        let wrong_kind = catalog.resolve(BUILTIN_DARK, ThemeKind::Light);
 
-        assert_eq!(unknown.id, "builtin/light");
-        assert_eq!(wrong_kind.id, "builtin/light");
+        assert_eq!(unknown.id, BUILTIN_LIGHT);
+        assert_eq!(wrong_kind.id, BUILTIN_LIGHT);
         assert_eq!(wrong_kind.kind, ThemeKind::Light);
     }
 }

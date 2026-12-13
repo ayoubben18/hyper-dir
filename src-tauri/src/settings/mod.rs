@@ -7,6 +7,7 @@ use tauri_specta::Event;
 
 use crate::error::CoreResult;
 use crate::store::{Persisted, Store};
+use crate::themes::{BUILTIN_DARK, BUILTIN_LIGHT};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", default)]
@@ -27,8 +28,8 @@ impl Default for Settings {
             appearance: Appearance::System,
             density: Density::Normal,
             text_size: TextSize::Medium,
-            light_theme: "builtin/light".into(),
-            dark_theme: "builtin/dark".into(),
+            light_theme: BUILTIN_LIGHT.into(),
+            dark_theme: BUILTIN_DARK.into(),
             revision: 0,
         }
     }

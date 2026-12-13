@@ -28,13 +28,14 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .menu(menu::build)
         .on_menu_event(menu::on_event)
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app)?;
             settings::setup(app.handle())?;
-            themes::setup(app.handle());
+            themes::setup(app.handle())?;
             registry::setup(app.handle())?;
             Ok(())
         })

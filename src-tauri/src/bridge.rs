@@ -16,6 +16,8 @@ pub fn builder() -> Builder<Wry> {
             settings::settings_get,
             settings::settings_update,
             themes::themes_get,
+            themes::theme_create_from_current,
+            themes::themes_open_folder,
             registry::registry_get,
             registry::registry_pick_folder,
             registry::registry_inspect,
