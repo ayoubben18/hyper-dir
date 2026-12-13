@@ -73,3 +73,110 @@ fn canonical_folder(path: &Path) -> CoreResult<PathBuf> {
     }
     Ok(canonical)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::Command;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    /// A fresh folder under the system temp folder, removed when dropped.
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new() -> Self {
+            static NEXT: AtomicU32 = AtomicU32::new(0);
+            let name = format!(
+                "hyper-dir-git-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            );
+            let path = std::env::temp_dir().join(name);
+            fs::create_dir_all(&path).unwrap();
+            Self(fs::canonicalize(path).unwrap())
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// Sets up fixtures with git, isolated from the machine's git configuration.
+    fn git(folder: &Path, args: &[&str]) {
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(folder)
+            .args(args)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_AUTHOR_NAME", "Test")
+            .env("GIT_AUTHOR_EMAIL", "test@example.invalid")
+            .env("GIT_COMMITTER_NAME", "Test")
+            .env("GIT_COMMITTER_EMAIL", "test@example.invalid")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "git {args:?}: {output:?}");
+    }
+
+    fn kind_of(result: CoreResult<Repository>) -> CoreErrorKind {
+        match result {
+            Ok(repository) => panic!("resolved to {}", repository.main_worktree().display()),
+            Err(error) => error.kind,
+        }
+    }
+
+    #[test]
+    fn a_subfolder_or_linked_worktree_resolves_to_the_main_worktree_listed_first() {
+        let temp = TempDir::new();
+        let app = temp.0.join("app");
+        fs::create_dir_all(app.join("src/deep")).unwrap();
+        git(&app, &["init", "-q", "-b", "main"]);
+        git(&app, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        let linked = temp.0.join("app-feat");
+        git(
+            &app,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "feat",
+                linked.to_str().unwrap(),
+            ],
+        );
+
+        for folder in [&app, &app.join("src/deep"), &linked] {
+            let repository = Repository::discover(folder).unwrap();
+            assert_eq!(repository.main_worktree(), app, "from {}", folder.display());
+        }
+
+        let worktrees = Repository::discover(&linked).unwrap().worktrees().unwrap();
+        let listed: Vec<_> = worktrees.iter().map(|w| (w.path.clone(), w.main)).collect();
+        assert_eq!(listed, [(app.clone(), true), (linked, false)]);
+    }
+
+    #[test]
+    fn a_missing_folder_a_plain_folder_and_a_bare_repository_are_refused_by_kind() {
+        let temp = TempDir::new();
+        let plain = temp.0.join("plain");
+        fs::create_dir_all(&plain).unwrap();
+        let bare = temp.0.join("bare.git");
+        fs::create_dir_all(&bare).unwrap();
+        git(&bare, &["init", "-q", "--bare"]);
+
+        assert!(matches!(
+            kind_of(Repository::discover(&temp.0.join("gone"))),
+            CoreErrorKind::FolderMissing
+        ));
+        assert!(matches!(
+            kind_of(Repository::discover(&plain)),
+            CoreErrorKind::NotARepository
+        ));
+        assert!(matches!(
+            kind_of(Repository::discover(&bare)),
+            CoreErrorKind::BareRepository
+        ));
+    }
+}

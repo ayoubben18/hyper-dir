@@ -97,4 +97,18 @@ mod tests {
         assert!(typed("code/app").is_err());
         assert!(typed("").is_err());
     }
+
+    #[test]
+    fn a_refresh_reports_a_gone_folder_as_missing_and_any_other_failure_as_no_answer() {
+        let temp = std::env::temp_dir().join(format!("hyper-dir-refresh-{}", std::process::id()));
+        let plain = temp.join("plain");
+        fs::create_dir_all(&plain).unwrap();
+
+        let gone = refresh(&temp.join("gone"));
+        let not_a_repository = refresh(&plain);
+        fs::remove_dir_all(&temp).unwrap();
+
+        assert!(matches!(gone, Some(Refreshed::Missing)));
+        assert!(not_a_repository.is_none());
+    }
 }

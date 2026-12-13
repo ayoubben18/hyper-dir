@@ -171,4 +171,54 @@ mod tests {
         let colours: Vec<u8> = registry.projects.iter().map(|p| p.colour).collect();
         assert_eq!(colours, [1, 2, 3, 4, 5, 6, 1]);
     }
+
+    #[test]
+    fn adding_a_registered_path_is_refused_naming_the_project_and_changes_nothing() {
+        let mut registry = registry_of(&["/code/client/web", "/code/server/web"]);
+        let before = registry.clone();
+
+        let error = registry
+            .add(PathBuf::from("/code/server/web"), Vec::new())
+            .unwrap_err();
+
+        assert!(matches!(error.kind, CoreErrorKind::AlreadyRegistered));
+        assert_eq!(error.message, "server/web is already registered");
+        assert_eq!(registry, before);
+    }
+
+    #[test]
+    fn a_refresh_marks_a_gone_folder_missing_until_it_returns_and_leaves_failed_projects_alone() {
+        let worktree = |path: &str| -> Worktree {
+            serde_json::from_value(serde_json::json!({
+                "path": path,
+                "head": { "kind": "branch", "name": "main" },
+                "locked": false,
+                "main": path == "/code/app" || path == "/code/api",
+            }))
+            .unwrap()
+        };
+        let mut registry = Registry::default();
+        registry
+            .add("/code/app".into(), vec![worktree("/code/app")])
+            .unwrap();
+        registry
+            .add("/code/api".into(), vec![worktree("/code/api")])
+            .unwrap();
+        let api_before = registry.projects[1].clone();
+
+        // The api's refresh failed, so it has no answer and stays as it was.
+        registry.apply(&HashMap::from([("/code/app".into(), Refreshed::Missing)]));
+        assert!(registry.projects[0].missing);
+        assert_eq!(registry.projects[0].worktrees, [worktree("/code/app")]);
+        assert_eq!(registry.projects[1], api_before);
+
+        let back = vec![worktree("/code/app"), worktree("/code/app-feat")];
+        registry.apply(&HashMap::from([(
+            "/code/app".into(),
+            Refreshed::Worktrees(back.clone()),
+        )]));
+        assert!(!registry.projects[0].missing);
+        assert_eq!(registry.projects[0].worktrees, back);
+        assert_eq!(registry.projects[1], api_before);
+    }
 }
