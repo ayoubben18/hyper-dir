@@ -151,3 +151,30 @@ fn apply_native_appearance(app: &AppHandle, settings: &Settings) {
         Appearance::System => None,
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_update_changes_only_the_named_fields_and_bumps_the_revision() {
+        let current = Settings {
+            revision: 3,
+            ..Settings::default()
+        };
+
+        let next = current.with(SettingsChanges {
+            density: Some(Density::Roomy),
+            dark_theme: Some("mine".into()),
+            ..SettingsChanges::default()
+        });
+
+        let expected = Settings {
+            density: Density::Roomy,
+            dark_theme: "mine".into(),
+            revision: 4,
+            ..Settings::default()
+        };
+        assert_eq!(next, expected);
+    }
+}

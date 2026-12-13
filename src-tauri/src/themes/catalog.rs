@@ -142,3 +142,48 @@ fn fill<T: Serialize + DeserializeOwned>(
     merged.extend(keys);
     serde_json::from_value(Value::Object(merged))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn both_built_ins_carry_every_key() {
+        // A built-in missing a key fails to read here, before any user Theme exists.
+        let catalog = Catalog::new();
+
+        let ids: Vec<_> = catalog.entries().into_iter().map(|e| e.id).collect();
+        assert_eq!(ids, ["builtin/light", "builtin/dark"]);
+    }
+
+    #[test]
+    fn a_theme_missing_keys_takes_them_from_the_built_in_of_its_kind() {
+        let catalog = Catalog::new();
+        let dark = catalog.resolve("builtin/dark", ThemeKind::Dark);
+
+        let theme = catalog
+            .read(
+                "mine",
+                r##"{ "kind": "dark", "colors": { "accent": "#ff0000" } }"##,
+            )
+            .unwrap();
+
+        assert_eq!(theme.name, "mine");
+        assert_eq!(theme.colors.accent, "#ff0000");
+        assert_eq!(theme.colors.bg, dark.colors.bg);
+        assert_eq!(theme.colors.p5, dark.colors.p5);
+        assert_eq!(theme.fonts.code, dark.fonts.code);
+    }
+
+    #[test]
+    fn an_unknown_or_wrong_kind_id_resolves_to_the_built_in_of_that_kind() {
+        let catalog = Catalog::new();
+
+        let unknown = catalog.resolve("gone", ThemeKind::Light);
+        let wrong_kind = catalog.resolve("builtin/dark", ThemeKind::Light);
+
+        assert_eq!(unknown.id, "builtin/light");
+        assert_eq!(wrong_kind.id, "builtin/light");
+        assert_eq!(wrong_kind.kind, ThemeKind::Light);
+    }
+}

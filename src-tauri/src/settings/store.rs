@@ -37,3 +37,57 @@ impl Store {
         fs::rename(&temp, &self.path)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::Density;
+
+    /// A `settings.json` path in a fresh folder of its own.
+    fn store_in(name: &str) -> Store {
+        let dir =
+            std::env::temp_dir().join(format!("hyper-dir-settings-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        Store::new(dir.join("settings.json"))
+    }
+
+    #[test]
+    fn unreadable_file_is_kept_aside_and_settings_start_from_defaults() {
+        let store = store_in("unreadable");
+        fs::write(&store.path, "{ not json").unwrap();
+
+        assert_eq!(store.load(), Settings::default());
+        let kept = store.path.with_extension("json.bad");
+        assert_eq!(fs::read_to_string(kept).unwrap(), "{ not json");
+        assert!(!store.path.exists());
+    }
+
+    #[test]
+    fn missing_fields_take_defaults_and_unknown_fields_are_ignored() {
+        let store = store_in("partial");
+        fs::write(&store.path, r#"{ "density": "roomy", "fromTheFuture": 1 }"#).unwrap();
+
+        let expected = Settings {
+            density: Density::Roomy,
+            ..Settings::default()
+        };
+        assert_eq!(store.load(), expected);
+        assert!(!store.path.with_extension("json.bad").exists());
+    }
+
+    #[test]
+    fn saved_settings_load_back_unchanged() {
+        let store = store_in("round-trip");
+        let saved = Settings {
+            density: Density::Compact,
+            dark_theme: "mine".into(),
+            revision: 7,
+            ..Settings::default()
+        };
+
+        store.save(&saved).unwrap();
+
+        assert_eq!(store.load(), saved);
+    }
+}
