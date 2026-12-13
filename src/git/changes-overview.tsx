@@ -10,6 +10,7 @@ import {
   windowView,
 } from "../core";
 import { sameFile } from "../reader/labels";
+import { MOST_SPLITS } from "../reader/split";
 import { ProjectAvatar } from "../shell/avatar";
 import { Icon } from "../shell/icons";
 import { plural } from "../shell/plural";
@@ -17,9 +18,6 @@ import { BranchName, headName } from "../shell/worktree-row";
 import { ChangeRow } from "./change-row";
 import { byWorktree, changedCount, changedFiles, lastChecked, unlisted } from "./changes";
 import { AheadBehind, ChangedPill, CheckedLine } from "./marks";
-
-/** Most files "Read side by side" opens: one per Split. */
-const SIDE_BY_SIDE = 3;
 
 type Entry = { worktree: Worktree; status: GitStatus };
 
@@ -85,7 +83,7 @@ export function ChangesOverview() {
 function ChangedWorktree({ worktree, status, shown }: Entry & { shown: TabFile | null }) {
   const open = useCommand((c) => c.windowViewOpen);
   const files = changedFiles(status);
-  const readable = files.filter((change) => change.letter !== "D").slice(0, SIDE_BY_SIDE);
+  const readable = files.filter((change) => change.letter !== "D").slice(0, MOST_SPLITS);
   const more = unlisted(status);
   const readSideBySide = async () => {
     for (const [i, change] of readable.entries()) {

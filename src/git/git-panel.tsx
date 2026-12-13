@@ -20,7 +20,7 @@ import { relativeTime } from "./relative-time";
 
 const EMPTY = "Open a file or pick a worktree in Files to see its git status.";
 
-type GitPanelProps = {
+type GitStatusPanelProps = {
   /** The Worktree it shows, if any. */
   worktree: string | null;
   /** What the focused Split shows, to mark its row. */
@@ -28,7 +28,7 @@ type GitPanelProps = {
 };
 
 /** One Worktree's git status: branch, Upstream, Changes, recent commits and its siblings. */
-export function GitStatusPanel({ worktree, shown }: GitPanelProps) {
+export function GitStatusPanel({ worktree, shown }: GitStatusPanelProps) {
   const projects = useResource(registry);
   const statuses = useResource(gitStatus);
   const failed = [projects, statuses].find((state) => state.status === "error");

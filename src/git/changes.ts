@@ -16,8 +16,7 @@ export function changedFiles(status: GitStatus): Change[] {
 /** Changed files, exact past the listing cap ("N changed" counts files, not Changes). */
 export function changedCount(status: GitStatus | undefined): number {
   if (!status) return 0;
-  const { changes, total } = status.status;
-  return changedFiles(status).length + Math.max(total - changes.length, 0);
+  return changedFiles(status).length + unlisted(status);
 }
 
 /** The latest check of any Worktree, in Unix seconds. */
