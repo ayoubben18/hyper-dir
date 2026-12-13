@@ -1,8 +1,9 @@
 //! The Window view: what one Window shows, kept per Window label in `window-views.json` and
-//! restored on relaunch. For now that is what its Files tree has expanded. Commands act on the
-//! calling Window's view; `WindowViewChanged` goes to that Window only. Expanded folders git
-//! ignores become that Window's Followed paths in `worktree_watch`. Projects removed from the
-//! Registry leave every view (this module listens to `RegistryChanged`).
+//! restored on relaunch: what its Files tree has expanded, its Tabs and its Splits. Commands
+//! act on the calling Window's view; `WindowViewChanged` goes to that Window only. Expanded
+//! folders and open files git ignores become that Window's Followed paths in
+//! `worktree_watch`. Projects removed from the Registry leave every view, closing their Tabs
+//! (this module listens to `RegistryChanged`).
 
 mod view;
 
@@ -22,7 +23,7 @@ use crate::store::Store;
 use crate::worktree_files;
 use crate::worktree_watch::WorktreeWatchState;
 use view::WindowViews;
-pub use view::{WindowView, WindowViewChanged};
+pub use view::{OpenTarget, TabFile, WindowView, WindowViewChanged};
 
 pub struct WindowViewState {
     store: Store<WindowViews>,
@@ -58,7 +59,7 @@ pub fn window_view_get(
     state: State<'_, WindowViewState>,
 ) -> CoreResult<WindowView> {
     let view = state.view(window.label());
-    let worktrees: Vec<(PathBuf, PathBuf)> = view.worktrees().collect();
+    let worktrees = view.worktrees();
     // git answers which folders are ignored; the tree need not wait for it.
     thread::spawn(move || {
         for (project, worktree) in worktrees {
@@ -123,6 +124,99 @@ pub async fn window_view_expand(
     .await
 }
 
+/// Shows a file of a registered Worktree in the calling Window (see `WindowView::open`).
+/// The path is confined first; the Tab keeps it with symlinks resolved. An ignored file
+/// becomes a Followed path.
+#[tauri::command]
+pub async fn window_view_open(
+    app: AppHandle,
+    window: WebviewWindow,
+    mut target: OpenTarget,
+) -> CoreResult<WindowView> {
+    off_main(move || {
+        let confined = worktree_files::confine(&app, &target.worktree, &target.path)?;
+        let project = confined.project().to_owned();
+        let worktree = target.worktree.clone();
+        target.path = confined.relative().to_owned();
+        let view = change(&app, window.label(), |view| {
+            view.open(project.clone(), target)
+        })?;
+        follow(&app, &window, &project, &worktree);
+        Ok(view)
+    })
+    .await
+}
+
+/// Keeps the Tab: it stops being the Preview tab.
+#[tauri::command]
+pub fn window_view_keep(
+    app: AppHandle,
+    window: WebviewWindow,
+    file: TabFile,
+) -> CoreResult<WindowView> {
+    change(&app, window.label(), |view| view.keep(&file))
+}
+
+/// Closes the Tab, and its Split when more than one is open.
+#[tauri::command]
+pub async fn window_view_close_tab(
+    app: AppHandle,
+    window: WebviewWindow,
+    file: TabFile,
+) -> CoreResult<WindowView> {
+    off_main(move || {
+        let closed = (app.state::<WindowViewState>().view(window.label()).tabs)
+            .into_iter()
+            .find(|tab| tab.file == file);
+        let view = change(&app, window.label(), |view| view.close_tab(&file))?;
+        if let Some(tab) = closed {
+            follow(&app, &window, &tab.project, &tab.file.worktree);
+        }
+        Ok(view)
+    })
+    .await
+}
+
+/// Adds an empty Split right of the focused one (at most three) and focuses it.
+#[tauri::command]
+pub fn window_view_split(app: AppHandle, window: WebviewWindow) -> CoreResult<WindowView> {
+    change(&app, window.label(), WindowView::split)
+}
+
+/// Closes the Split at `split` (from 0, left to right) unless it is the only one.
+#[tauri::command]
+pub fn window_view_close_split(
+    app: AppHandle,
+    window: WebviewWindow,
+    split: u32,
+) -> CoreResult<WindowView> {
+    change(&app, window.label(), |view| {
+        view.close_split(split as usize)
+    })
+}
+
+#[tauri::command]
+pub fn window_view_focus(
+    app: AppHandle,
+    window: WebviewWindow,
+    split: u32,
+) -> CoreResult<WindowView> {
+    change(&app, window.label(), |view| view.focus(split as usize))
+}
+
+/// Saves the first line in view (from 1) of the Split at `split`; the UI debounces it.
+#[tauri::command]
+pub fn window_view_scrolled(
+    app: AppHandle,
+    window: WebviewWindow,
+    split: u32,
+    top: u32,
+) -> CoreResult<WindowView> {
+    change(&app, window.label(), |view| {
+        view.scrolled(split as usize, top)
+    })
+}
+
 /// Saves a change to the view of the Window `label`, then tells only that Window.
 fn change(
     app: &AppHandle,
@@ -139,21 +233,16 @@ fn change(
     Ok(view)
 }
 
-/// Hands `worktree_watch` the expanded folders of `worktree` that git ignores. When git
-/// can't answer, the Window keeps the set it had.
+/// Hands `worktree_watch` the expanded folders and open files of `worktree` that git
+/// ignores. When git can't answer, the Window keeps the set it had.
 fn follow(app: &AppHandle, window: &WebviewWindow, project: &Path, worktree: &Path) {
     let state = app.state::<WindowViewState>();
     let _following = state.following.lock().unwrap();
-    let folders: Vec<PathBuf> = state
-        .view(window.label())
-        .folders(project, worktree)
-        .filter(|folder| !folder.as_os_str().is_empty())
-        .cloned()
-        .collect();
-    let ignored = if folders.is_empty() {
+    let paths = state.view(window.label()).read_paths(project, worktree);
+    let ignored = if paths.is_empty() {
         Ok(Vec::new())
     } else {
-        Repository::discover(project).and_then(|repository| repository.ignored(worktree, &folders))
+        Repository::discover(project).and_then(|repository| repository.ignored(worktree, &paths))
     };
     if let Ok(ignored) = ignored {
         app.state::<WorktreeWatchState>()

@@ -1,0 +1,300 @@
+/* The reader, ported from the Rail prototype's `.tabs`, `.pane`, `.code` and `.empty`. */
+.reader {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  background: var(--surface);
+}
+.reader > .hint {
+  margin: 28px 24px;
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+  min-width: 0;
+  flex: 1;
+  padding: 0 4px 0 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.tab {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  flex: none;
+  border-radius: var(--radius-m);
+  color: var(--text-2);
+}
+.tab-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 2px 0 9px;
+  font-size: var(--ui-size-s);
+  white-space: nowrap;
+}
+.tab-main .bar,
+.pdot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--pc);
+}
+.tab-main .pn {
+  font-size: var(--ui-size-2xs);
+  color: var(--text-3);
+}
+.tn {
+  font-weight: 400;
+}
+.tn.preview {
+  font-style: italic;
+}
+.tab .x {
+  width: 22px;
+  height: 22px;
+  margin-right: 3px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-s);
+  color: var(--text-3);
+  --icon: 12px;
+}
+.tab.vis {
+  color: var(--text);
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+}
+.tab.focus {
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border);
+}
+.tab.focus .tn {
+  font-weight: 500;
+}
+.tab:not(.focus):hover {
+  background: var(--surface-3);
+}
+.tab .x:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.pane {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pane + .pane {
+  border-left: 1px solid var(--border);
+}
+.pane-h {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 40px;
+  padding: 6px 6px 6px 12px;
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+.pane-h::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+}
+.pane.focused .pane-h::before {
+  background: var(--accent);
+}
+.pa {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+.crumb {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: var(--ui-size-s);
+}
+.crumb .proj,
+.crumb .wtb {
+  color: var(--text-2);
+}
+.crumb .proj {
+  flex: none;
+}
+.crumb .sep {
+  flex: none;
+  color: var(--text-3);
+}
+.crumb .wtb {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 5ch;
+  flex: 0 4 auto;
+  overflow: hidden;
+  --icon: 12px;
+}
+.crumb .wtb svg.i {
+  color: var(--text-3);
+}
+.crumb .wtb span,
+.crumb .path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.crumb .path {
+  min-width: 0;
+  flex: 0 6 auto;
+  color: var(--text-3);
+}
+.crumb b {
+  flex: none;
+  font-weight: 600;
+}
+.pane:not(.focused) .crumb b {
+  font-weight: 500;
+  color: var(--text-2);
+}
+.pane-b {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.code {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px 0 48px;
+  font: var(--code-size) / var(--code-lh) var(--font-code);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.l {
+  display: flex;
+  padding-right: 14px;
+}
+.l.mark {
+  background: var(--mark-bg);
+}
+.l .n {
+  width: calc(var(--digits) * 1ch + 2.4em);
+  flex: none;
+  padding-right: 1.2em;
+  text-align: right;
+  color: var(--text-3);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.l .c {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+.syn-keyword {
+  color: var(--syn-keyword);
+}
+.syn-string {
+  color: var(--syn-string);
+}
+.syn-comment {
+  color: var(--syn-comment);
+}
+.syn-constant {
+  color: var(--syn-constant);
+}
+.syn-function {
+  color: var(--syn-function);
+}
+.syn-parameter {
+  color: var(--syn-parameter);
+}
+.syn-punctuation {
+  color: var(--syn-punctuation);
+}
+.syn-link {
+  color: var(--syn-link);
+}
+
+.image {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.image img {
+  max-width: 100%;
+  height: auto;
+}
+
+.note {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+.reader .note {
+  margin: 16px 24px 4px;
+}
+.note p {
+  margin: 0;
+}
+
+.empty {
+  display: grid;
+  gap: 12px;
+  max-width: 380px;
+  padding: 28px 24px;
+  color: var(--text-2);
+}
+.empty p {
+  margin: 0;
+}
+.empty .list {
+  display: grid;
+  gap: 2px;
+}
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: var(--row-h);
+  padding: 0 8px;
+  border-radius: var(--radius-s);
+  color: var(--text);
+  font-size: var(--ui-size-s);
+  white-space: nowrap;
+}
+.pick:hover {
+  background: var(--surface-3);
+}
+.pick .dir-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-3);
+  font-size: var(--ui-size-xs);
+}

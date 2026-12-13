@@ -51,6 +51,7 @@ function Tree({
 
   const expandProject = useCommand((c) => c.windowViewExpandProject);
   const expand = useCommand((c) => c.windowViewExpand);
+  const open = useCommand((c) => c.windowViewOpen);
   const [selected, setSelected] = useState<string | null>(null);
   const list = useRef<VirtualRowsHandle>(null);
   const revealed = useRef<Reveal | null>(null);
@@ -67,8 +68,11 @@ function Tree({
     list.current?.reveal(index);
   }, [reveal, rows, expandProject]);
 
-  // Mission 3 opens the file here; for now a click only selects it.
-  const pickFile = (row: Row & { kind: "entry" }) => setSelected(row.key);
+  // A single click opens the Preview tab; a double-click keeps it.
+  const pickFile = (row: Row & { kind: "entry" }, keep: boolean) => {
+    setSelected(row.key);
+    void open.run({ worktree: row.worktree, path: row.path, line: null, where: "here", keep });
+  };
 
   const onRow = (row: Row) => {
     switch (row.kind) {
@@ -77,16 +81,20 @@ function Tree({
       case "worktree":
         return void expand.run(row.worktree.path, "", !row.open);
       case "entry":
-        if (row.entry.kind === "file") return pickFile(row);
+        if (row.entry.kind === "file") return pickFile(row, false);
         setSelected(row.key);
         return void expand.run(row.worktree, row.path, !row.open);
     }
   };
 
-  const failure = expandProject.error ?? expand.error;
+  const failure = expandProject.error ?? expand.error ?? open.error;
   return (
     <>
-      {failure && <p className="error">Not expanded: {failure.message}</p>}
+      {failure && (
+        <p className="error">
+          {failure === open.error ? "Not opened" : "Not expanded"}: {failure.message}
+        </p>
+      )}
       <VirtualRows
         ref={list}
         className="side-scroll ftree"
@@ -98,6 +106,10 @@ function Tree({
             row={rows[index]}
             selected={rows[index].key === selected}
             onClick={() => onRow(rows[index])}
+            onDoubleClick={() => {
+              const row = rows[index];
+              if (row.kind === "entry" && row.entry.kind === "file") pickFile(row, true);
+            }}
           />
         )}
       />
@@ -105,7 +117,14 @@ function Tree({
   );
 }
 
-function TreeRow({ row, selected, onClick }: { row: Row; selected: boolean; onClick: () => void }) {
+type TreeRowProps = {
+  row: Row;
+  selected: boolean;
+  onClick: () => void;
+  onDoubleClick: () => void;
+};
+
+function TreeRow({ row, selected, onClick, onDoubleClick }: TreeRowProps) {
   switch (row.kind) {
     case "project": {
       const { project } = row;
@@ -153,6 +172,7 @@ function TreeRow({ row, selected, onClick }: { row: Row; selected: boolean; onCl
           aria-expanded={isFolder ? row.open : undefined}
           title={row.entry.ignored ? `${row.path} (ignored by git)` : row.path}
           onClick={onClick}
+          onDoubleClick={onDoubleClick}
         >
           <Icon name={isFolder ? "chev" : "files"} />
           <span className="nm">{row.entry.name}</span>

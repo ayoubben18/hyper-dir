@@ -25,9 +25,18 @@ pub fn builder() -> Builder<Wry> {
             registry::registry_remove,
             registry::registry_refresh,
             worktree_files::folder_list,
+            worktree_files::file_read,
+            worktree_files::file_reveal,
             window_view::window_view_get,
             window_view::window_view_expand_project,
             window_view::window_view_expand,
+            window_view::window_view_open,
+            window_view::window_view_keep,
+            window_view::window_view_close_tab,
+            window_view::window_view_split,
+            window_view::window_view_close_split,
+            window_view::window_view_focus,
+            window_view::window_view_scrolled,
         ])
         .events(collect_events![
             settings::SettingsChanged,

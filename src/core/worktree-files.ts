@@ -24,3 +24,17 @@ function parentOf(path: string): string {
 function isGitignore(path: string): boolean {
   return path === ".gitignore" || path.endsWith("/.gitignore");
 }
+
+export type { FileContent, ReadFile } from "./bindings";
+
+/** A file of a Worktree, relative to it with `/`. */
+export type FileArgs = { worktree: string; path: string };
+
+export const file = defineResource({
+  read: (commands, { worktree, path }: FileArgs) => commands.fileRead(worktree, path),
+  event: "worktreeChanged",
+  // A deleted folder arrives as its own path, not each file under it.
+  stale: (change, { worktree, path }) =>
+    change.worktree === worktree &&
+    (change.rescan || change.files.some((file) => file === path || path.startsWith(`${file}/`))),
+});

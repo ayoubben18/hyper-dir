@@ -28,6 +28,14 @@ export const commands = {
 	/** The entries of `folder` (relative to `worktree`; `""` is the Worktree itself). */
 	folderList: (worktree: string, folder: string, options?: InvokeOptions) => typedError<Folder, CoreError>(__TAURI_INVOKE("folder_list", { worktree, folder }, options)),
 	/**
+	 * The file at `path` (relative to `worktree`). A file gone from disk is `missing`; a
+	 * Worktree gone from disk fails as `folderMissing`, one no longer in the Registry as
+	 * `notRegistered`.
+	 */
+	fileRead: (worktree: string, path: string, options?: InvokeOptions) => typedError<ReadFile, CoreError>(__TAURI_INVOKE("file_read", { worktree, path }, options)),
+	/** Shows the file at `path` (relative to `worktree`) selected in Finder. */
+	fileReveal: (worktree: string, path: string, options?: InvokeOptions) => typedError<null, CoreError>(__TAURI_INVOKE("file_reveal", { worktree, path }, options)),
+	/**
 	 * The calling Window's view. Also hands its Followed paths to `worktree_watch`, which
 	 * forgets them when a Window closes.
 	 */
@@ -42,6 +50,23 @@ export const commands = {
 	 * the calling Window's tree. An expanded folder git ignores is followed.
 	 */
 	windowViewExpand: (worktree: string, folder: string, open: boolean, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_expand", { worktree, folder, open }, options)),
+	/**
+	 * Shows a file of a registered Worktree in the calling Window (see `WindowView::open`).
+	 * The path is confined first; the Tab keeps it with symlinks resolved. An ignored file
+	 * becomes a Followed path.
+	 */
+	windowViewOpen: (target: OpenTarget_Deserialize, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_open", { target }, options)),
+	/** Keeps the Tab: it stops being the Preview tab. */
+	windowViewKeep: (file: TabFile, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_keep", { file }, options)),
+	/** Closes the Tab, and its Split when more than one is open. */
+	windowViewCloseTab: (file: TabFile, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_close_tab", { file }, options)),
+	/** Adds an empty Split right of the focused one (at most three) and focuses it. */
+	windowViewSplit: (options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_split", undefined, options)),
+	/** Closes the Split at `split` (from 0, left to right) unless it is the only one. */
+	windowViewCloseSplit: (split: number, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_close_split", { split }, options)),
+	windowViewFocus: (split: number, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_focus", { split }, options)),
+	/** Saves the first line in view (from 1) of the Split at `split`; the UI debounces it. */
+	windowViewScrolled: (split: number, top: number, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_scrolled", { split, top }, options)),
 };
 
 /** Events */
@@ -180,6 +205,18 @@ export type ExpandedProject_Serialize = {
 	folders: { [key in string]: string[] },
 };
 
+/**  Sizes are in bytes. */
+export type FileContent = 
+/**
+ *  `lossy`: the file was not valid UTF-8 and was decoded with replacement characters.
+ *  `plain`: too large to colour.
+ */
+{ kind: "text"; text: string; lossy: boolean; plain: boolean } | 
+/**  The file's bytes, for a `data:` URL. */
+{ kind: "image"; mime: string; base64: string } | { kind: "binary"; size: number | null } | { kind: "tooLarge"; size: number | null } | 
+/**  Gone from disk (the Worktree itself is still there). */
+{ kind: "missing" };
+
 export type Folder = {
 	/**  From `revision::next()`: the UI drops a listing older than the one it holds. */
 	revision: number,
@@ -190,6 +227,37 @@ export type Folder = {
 export type Head = 
 /**  The short name, `main` rather than `refs/heads/main`. */
 { kind: "branch"; name: string } | { kind: "detached"; sha: string };
+
+/**  Where `window_view_open` shows a file. */
+export type OpenTarget = OpenTarget_Serialize | OpenTarget_Deserialize;
+
+/**  Where `window_view_open` shows a file. */
+export type OpenTarget_Deserialize = {
+	worktree: string,
+	path: string,
+	/**  From 1: scrolled to and marked. */
+	line?: number | null,
+	where: Place,
+	/**  Keep the Tab; otherwise a new Tab is the Preview tab, replacing the old one. */
+	keep: boolean,
+};
+
+/**  Where `window_view_open` shows a file. */
+export type OpenTarget_Serialize = {
+	worktree: string,
+	path: string,
+	/**  From 1: scrolled to and marked. */
+	line: number | null,
+	where: Place,
+	/**  Keep the Tab; otherwise a new Tab is the Preview tab, replacing the old one. */
+	keep: boolean,
+};
+
+export type Place = 
+/**  The focused Split. */
+"here" | 
+/**  A new Split right of the focused one, or the next Split when three are open. */
+"beside";
 
 export type Project = {
 	/**  The canonical Main worktree path: the Project's identity. */
@@ -202,6 +270,12 @@ export type Project = {
 	worktrees: Worktree[],
 	/**  The folder was gone at the last refresh. */
 	missing: boolean,
+};
+
+export type ReadFile = {
+	/**  From `revision::next()`: the UI drops a read older than the one it holds. */
+	revision: number,
+	content: FileContent,
 };
 
 export type Registry = Registry_Serialize | Registry_Deserialize;
@@ -287,6 +361,41 @@ export type Settings_Serialize = {
 	darkTheme: string,
 	/**  Increments on every save; the UI drops any payload older than the one it holds. */
 	revision: number,
+};
+
+export type Split = Split_Serialize | Split_Deserialize;
+
+export type Split_Deserialize = {
+	/**  Unset: an empty Split, offering the Tabs no Split shows. */
+	tab?: TabFile | null,
+	/**  The first line in view, from 1. */
+	top?: number,
+	/**  The line the last open asked for (from 1), marked until another file shows here. */
+	line?: number | null,
+};
+
+export type Split_Serialize = {
+	/**  Unset: an empty Split, offering the Tabs no Split shows. */
+	tab: TabFile | null,
+	/**  The first line in view, from 1. */
+	top: number,
+	/**  The line the last open asked for (from 1), marked until another file shows here. */
+	line: number | null,
+};
+
+export type Tab = {
+	/**  The Project's Main worktree: the Tab closes when the Project leaves the Registry. */
+	project: string,
+	file: TabFile,
+	/**  The Preview tab: the next single click in the tree replaces it. */
+	preview: boolean,
+};
+
+/**  Which file a Tab reads; also how a Split names the Tab it shows. */
+export type TabFile = {
+	worktree: string,
+	/**  Relative to the Worktree, symlinks resolved. */
+	path: string,
 };
 
 export type TextSize = "small" | "medium" | "large";
@@ -416,6 +525,12 @@ export type WindowView_Deserialize = {
 	revision?: number,
 	/**  By Project path: what the Files tree has expanded in it. */
 	projects?: { [key in string]: ExpandedProject_Deserialize },
+	/**  In titlebar order; one per (Worktree, path), at most one of them the Preview tab. */
+	tabs?: Tab[],
+	/**  One to three, left to right; each Tab shows in at most one. */
+	splits?: Split_Deserialize[],
+	/**  Index into `splits`. */
+	focused?: number,
 };
 
 /**  What one Window shows. */
@@ -427,6 +542,12 @@ export type WindowView_Serialize = {
 	revision: number,
 	/**  By Project path: what the Files tree has expanded in it. */
 	projects: { [key in string]: ExpandedProject_Serialize },
+	/**  In titlebar order; one per (Worktree, path), at most one of them the Preview tab. */
+	tabs: Tab[],
+	/**  One to three, left to right; each Tab shows in at most one. */
+	splits: Split_Serialize[],
+	/**  Index into `splits`. */
+	focused: number,
 };
 
 export type Worktree = {

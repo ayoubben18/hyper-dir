@@ -9,7 +9,7 @@ use tauri_specta::Event;
 use crate::store::Persisted;
 
 /// What one Window shows.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WindowView {
     /// The file's revision at this view's last change; the UI drops any payload older than
@@ -17,7 +17,91 @@ pub struct WindowView {
     pub revision: u32,
     /// By Project path: what the Files tree has expanded in it.
     pub projects: BTreeMap<PathBuf, ExpandedProject>,
+    /// In titlebar order; one per (Worktree, path), at most one of them the Preview tab.
+    pub tabs: Vec<Tab>,
+    /// One to three, left to right; each Tab shows in at most one.
+    pub splits: Vec<Split>,
+    /// Index into `splits`.
+    pub focused: u32,
 }
+
+impl Default for WindowView {
+    fn default() -> Self {
+        Self {
+            revision: 0,
+            projects: BTreeMap::new(),
+            tabs: Vec::new(),
+            splits: vec![Split::default()],
+            focused: 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Tab {
+    /// The Project's Main worktree: the Tab closes when the Project leaves the Registry.
+    pub project: PathBuf,
+    pub file: TabFile,
+    /// The Preview tab: the next single click in the tree replaces it.
+    pub preview: bool,
+}
+
+/// Which file a Tab reads; also how a Split names the Tab it shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TabFile {
+    pub worktree: PathBuf,
+    /// Relative to the Worktree, symlinks resolved.
+    pub path: PathBuf,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Split {
+    /// Unset: an empty Split, offering the Tabs no Split shows.
+    pub tab: Option<TabFile>,
+    /// The first line in view, from 1.
+    pub top: u32,
+    /// The line the last open asked for (from 1), marked until another file shows here.
+    pub line: Option<u32>,
+}
+
+impl Default for Split {
+    fn default() -> Self {
+        Self {
+            tab: None,
+            top: 1,
+            line: None,
+        }
+    }
+}
+
+/// Where `window_view_open` shows a file.
+#[derive(Debug, Clone, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenTarget {
+    pub worktree: PathBuf,
+    pub path: PathBuf,
+    /// From 1: scrolled to and marked.
+    pub line: Option<u32>,
+    #[serde(rename = "where")]
+    pub place: Place,
+    /// Keep the Tab; otherwise a new Tab is the Preview tab, replacing the old one.
+    pub keep: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum Place {
+    /// The focused Split.
+    Here,
+    /// A new Split right of the focused one, or the next Split when three are open.
+    Beside,
+}
+
+/// Most Splits a Window view holds.
+const SPLITS: usize = 3;
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", default)]
@@ -33,19 +117,133 @@ pub struct ExpandedProject {
 pub struct WindowViewChanged(pub WindowView);
 
 impl WindowView {
-    /// Every (Project, Worktree) with folder entries.
-    pub fn worktrees(&self) -> impl Iterator<Item = (PathBuf, PathBuf)> + '_ {
-        self.projects.iter().flat_map(|(project, expanded)| {
+    /// Every (Project, Worktree) with expanded folders or Tabs.
+    pub fn worktrees(&self) -> BTreeSet<(PathBuf, PathBuf)> {
+        let folders = self.projects.iter().flat_map(|(project, expanded)| {
             (expanded.folders.keys()).map(|worktree| (project.clone(), worktree.clone()))
-        })
+        });
+        let tabs = (self.tabs.iter()).map(|tab| (tab.project.clone(), tab.file.worktree.clone()));
+        folders.chain(tabs).collect()
     }
 
-    pub fn folders(&self, project: &Path, worktree: &Path) -> impl Iterator<Item = &PathBuf> {
-        self.projects
-            .get(project)
+    /// The expanded folders (without the Worktree's own row) and the Tabs' files of
+    /// `worktree`: the paths that become Followed paths when git ignores them.
+    pub fn read_paths(&self, project: &Path, worktree: &Path) -> Vec<PathBuf> {
+        let folders = (self.projects.get(project))
             .and_then(|expanded| expanded.folders.get(worktree))
             .into_iter()
             .flatten()
+            .filter(|folder| !folder.as_os_str().is_empty());
+        let files = (self.tabs.iter())
+            .filter(|tab| tab.file.worktree == worktree)
+            .map(|tab| &tab.file.path);
+        folders.chain(files).cloned().collect()
+    }
+
+    /// Shows `target` (confined to `project`): in the Split already showing its Tab, which
+    /// takes focus, else in the Split `target.place` picks. A new Tab that is not kept
+    /// replaces the Preview tab.
+    pub fn open(&mut self, project: PathBuf, target: OpenTarget) {
+        let file = TabFile {
+            worktree: target.worktree,
+            path: target.path,
+        };
+        match self.tabs.iter_mut().position(|tab| tab.file == file) {
+            Some(found) => self.tabs[found].preview &= !target.keep,
+            None => {
+                let tab = Tab {
+                    project,
+                    file: file.clone(),
+                    preview: !target.keep,
+                };
+                match self.tabs.iter().position(|tab| tab.preview) {
+                    Some(preview) if !target.keep => {
+                        let replaced = std::mem::replace(&mut self.tabs[preview], tab);
+                        self.unshow(&replaced.file);
+                    }
+                    _ => self.tabs.push(tab),
+                }
+            }
+        }
+        let focused = self.focused as usize;
+        let split = match self.showing(&file) {
+            Some(split) => split,
+            None if target.place == Place::Beside && self.splits.len() < SPLITS => {
+                self.splits.insert(focused + 1, Split::default());
+                focused + 1
+            }
+            None if target.place == Place::Beside => (focused + 1) % self.splits.len(),
+            None => focused,
+        };
+        self.focused = split as u32;
+        let shown = &mut self.splits[split];
+        if shown.tab.as_ref() != Some(&file) {
+            *shown = Split {
+                tab: Some(file),
+                ..Split::default()
+            };
+        }
+        if let Some(line) = target.line {
+            shown.top = line;
+            shown.line = Some(line);
+        }
+    }
+
+    pub fn keep(&mut self, file: &TabFile) {
+        if let Some(tab) = self.tabs.iter_mut().find(|tab| &tab.file == file) {
+            tab.preview = false;
+        }
+    }
+
+    /// Closes the Tab and, when more than one Split is open, the Split showing it.
+    pub fn close_tab(&mut self, file: &TabFile) {
+        self.tabs.retain(|tab| &tab.file != file);
+        match self.showing(file) {
+            Some(split) if self.splits.len() > 1 => self.close_split(split),
+            _ => self.unshow(file),
+        }
+    }
+
+    /// Adds an empty Split right of the focused one and focuses it; none past three.
+    pub fn split(&mut self) {
+        if self.splits.len() < SPLITS {
+            self.focused += 1;
+            self.splits.insert(self.focused as usize, Split::default());
+        }
+    }
+
+    /// The last Split never closes.
+    pub fn close_split(&mut self, split: usize) {
+        if self.splits.len() < 2 || split >= self.splits.len() {
+            return;
+        }
+        self.splits.remove(split);
+        let focused = self.focused as usize;
+        if focused > split || focused == self.splits.len() {
+            self.focused -= 1;
+        }
+    }
+
+    pub fn focus(&mut self, split: usize) {
+        if split < self.splits.len() {
+            self.focused = split as u32;
+        }
+    }
+
+    pub fn scrolled(&mut self, split: usize, top: u32) {
+        if let Some(split) = self.splits.get_mut(split) {
+            split.top = top;
+        }
+    }
+
+    fn showing(&self, file: &TabFile) -> Option<usize> {
+        (self.splits.iter()).position(|split| split.tab.as_ref() == Some(file))
+    }
+
+    fn unshow(&mut self, file: &TabFile) {
+        if let Some(split) = self.showing(file) {
+            self.splits[split] = Split::default();
+        }
     }
 }
 
@@ -79,7 +277,10 @@ impl WindowViews {
     }
 
     pub fn holds_any(&self, matches: impl Fn(&Path) -> bool) -> bool {
-        (self.views.values()).any(|view| view.projects.keys().any(|p| matches(p)))
+        (self.views.values()).any(|view| {
+            view.projects.keys().any(|p| matches(p))
+                || view.tabs.iter().any(|t| matches(&t.project))
+        })
     }
 
     /// Drops the Projects `matches` picks from every view, inside `Store::update`. Returns
@@ -87,7 +288,7 @@ impl WindowViews {
     pub fn drop_projects(
         &mut self,
         matches: impl Fn(&Path) -> bool,
-    ) -> Vec<(String, WindowView, Vec<PathBuf>)> {
+    ) -> Vec<(String, WindowView, BTreeSet<PathBuf>)> {
         let revision = self.revision + 1;
         let mut dropped = Vec::new();
         for (label, view) in &mut self.views {
@@ -95,12 +296,20 @@ impl WindowViews {
                 .into_iter()
                 .partition::<BTreeMap<_, _>, _>(|(project, _)| matches(project));
             view.projects = kept;
-            if gone.is_empty() {
+            let (closed, tabs) = std::mem::take(&mut view.tabs)
+                .into_iter()
+                .partition::<Vec<_>, _>(|tab| matches(&tab.project));
+            view.tabs = tabs;
+            if gone.is_empty() && closed.is_empty() {
                 continue;
+            }
+            for tab in &closed {
+                view.unshow(&tab.file);
             }
             view.revision = revision;
             let worktrees = (gone.into_values())
                 .flat_map(|expanded| expanded.folders.into_keys())
+                .chain(closed.into_iter().map(|tab| tab.file.worktree))
                 .collect();
             dropped.push((label.clone(), view.clone(), worktrees));
         }

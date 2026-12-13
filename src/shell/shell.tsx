@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useCoreEvent } from "../core";
 import type { Reveal } from "../files/files-panel";
+import { Reader } from "../reader/reader";
+import { Tabs } from "../reader/tabs";
 import type { Mode } from "./modes";
 import { GitPanel, Sidebar } from "./panels";
 import { Rail } from "./rail";
@@ -35,7 +37,9 @@ export function Shell() {
   return (
     <div className="window">
       <header className="titlebar" data-tauri-drag-region>
-        <div data-titlebar-slot data-tauri-drag-region />
+        <div data-titlebar-slot data-tauri-drag-region>
+          <Tabs />
+        </div>
       </header>
       <main className="window-body">
         <Rail
@@ -60,9 +64,7 @@ export function Shell() {
             reveal={reveal}
           />
         )}
-        <div className="reader">
-          <p className="hint">Files you open appear here.</p>
-        </div>
+        <Reader />
         {gitOpen && <GitPanel onHide={() => setGitOpen(false)} />}
       </main>
     </div>

@@ -5,6 +5,8 @@ import "./virtual-rows.css";
 export type VirtualRowsHandle = {
   /** Scrolls as little as needed to bring the row at `index` into view. */
   reveal(index: number): void;
+  /** Scrolls the row at `index` to the top of the view. */
+  showAtTop(index: number): void;
 };
 
 type VirtualRowsProps = {
@@ -16,11 +18,21 @@ type VirtualRowsProps = {
   row: (index: number) => ReactNode;
   /** The scrolling element's class. */
   className: string;
+  /** Called as the list scrolls, with the index of the first row in view. */
+  onTop?: (index: number) => void;
   ref?: Ref<VirtualRowsHandle>;
 };
 
 /** A scrolling list that renders only the rows in view (the one user of @tanstack/react-virtual). */
-export function VirtualRows({ count, estimate, rowKey, row, className, ref }: VirtualRowsProps) {
+export function VirtualRows({
+  count,
+  estimate,
+  rowKey,
+  row,
+  className,
+  onTop,
+  ref,
+}: VirtualRowsProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
     count,
@@ -33,12 +45,19 @@ export function VirtualRows({ count, estimate, rowKey, row, className, ref }: Vi
   });
   useImperativeHandle(
     ref,
-    () => ({ reveal: (index) => virtualizer.scrollToIndex(index, { align: "auto" }) }),
+    () => ({
+      reveal: (index) => virtualizer.scrollToIndex(index, { align: "auto" }),
+      showAtTop: (index) => virtualizer.scrollToIndex(index, { align: "start" }),
+    }),
     [virtualizer],
   );
+  const onScroll =
+    onTop &&
+    (() =>
+      onTop(virtualizer.getVirtualItemForOffset(scroller.current?.scrollTop ?? 0)?.index ?? 0));
 
   return (
-    <div ref={scroller} className={className}>
+    <div ref={scroller} className={className} onScroll={onScroll}>
       <div className="vrows" style={{ height: virtualizer.getTotalSize() }}>
         {virtualizer.getVirtualItems().map((item) => (
           <div

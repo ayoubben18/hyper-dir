@@ -21,6 +21,20 @@
 
   /* The sixth identity colour; --p1…--p5 come from the Theme stylesheet. */
   --p6: color-mix(in srgb, var(--p2) 45%, var(--p4));
+
+  /* Syntax roles (the Highlighter seam), derived so every Theme colours code without new keys. */
+  --syn-plain: var(--text);
+  --syn-keyword: color-mix(in srgb, var(--p4) 78%, var(--text));
+  --syn-string: color-mix(in srgb, var(--ok) 80%, var(--text));
+  --syn-comment: var(--text-3);
+  --syn-constant: color-mix(in srgb, var(--warn) 82%, var(--text));
+  --syn-function: color-mix(in srgb, var(--accent) 82%, var(--text));
+  --syn-parameter: color-mix(in srgb, var(--p5) 80%, var(--text));
+  --syn-punctuation: var(--text-2);
+  --syn-link: color-mix(in srgb, var(--accent) 90%, var(--text));
+
+  /* A line an open landed on. */
+  --mark-bg: color-mix(in srgb, var(--accent) 13%, transparent);
 }
 
 :root[data-density="compact"] {

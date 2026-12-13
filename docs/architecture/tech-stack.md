@@ -9,6 +9,8 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 - **Core:** `serde` 1, `serde_json` 1; `tauri-plugin-window-state` =2.5.1, `tauri-plugin-dialog` =2.9.0 (folder picker) and `tauri-plugin-opener` =2.7.3 (reveal in Finder), all Rust only: no JS package, no capability permission.
 - **Watching:** `notify-debouncer-full` =0.8.0 (behind `src-tauri/src/watch/`; `notify` 9 through its re-export).
 - **Theme files:** `csscolorparser` =0.9.2 (colours), `fontdb` =0.24.0 (installed fonts).
+- **Worktree files:** `base64` =0.23.1 (image `data:` URLs, in `worktree_files`).
+- **Highlighting:** `shiki`, `@shikijs/core`, `@shikijs/engine-javascript`, `@shikijs/langs` 4.6.1, only in `src/reader/highlight/` (a Web Worker; Vite `worker.format: "es"` so each grammar is its own lazy chunk).
 - **UI:** `@tanstack/react-virtual` 3.14.34 (only in `src/reader/virtual-rows.tsx`); React 19.3.1, TypeScript 7.0.2 (typecheck only), Vite 8.4.2 + `@vitejs/plugin-react` 6.3.1, build target `safari16`.
 - **Fonts:** `@fontsource/geist-sans` and `@fontsource/geist-mono` 5.3.1, bundled; family names `Geist Sans`, `Geist Mono`.
 - **Lint/format:** Biome 2.6.10 (UI), `rustfmt` + `clippy` (core).
@@ -23,13 +25,14 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 - `registry_get` → `Registry`; `registry_pick_folder` → folder path or `null` (native sheet); `registry_inspect(path)` → `Candidate` (Main worktree, name, Worktrees, how the path resolved, `alreadyRegistered`).
 - `registry_add(path)`, `registry_remove(path)`, `registry_refresh` → `Registry`; `registry_add` refuses a registered folder as `alreadyRegistered`.
 - `folder_list(worktree, folder)` → `Folder { revision, entries }` (`name`, `kind`, `ignored`; folders first, `.git` left out); paths confined, else `outsideWorktree` / `notRegistered`.
-- `window_view_get` → the calling Window's `WindowView` (expanded Projects and folders); `window_view_expand_project(project, open)`, `window_view_expand(worktree, folder, open)` → `WindowView`.
+- `file_read(worktree, path)` → `ReadFile { revision, content }`, `content` `text { text, lossy, plain }` · `image { mime, base64 }` · `binary { size }` · `tooLarge { size }` · `missing`; a gone Worktree fails as `folderMissing` / `notRegistered`. `file_reveal(worktree, path)` reveals it in Finder.
+- `window_view_get` → the calling Window's `WindowView` (expanded folders, Tabs, Splits, focused Split); `window_view_expand_project(project, open)`, `window_view_expand(worktree, folder, open)`, `window_view_open(target)`, `window_view_keep(file)`, `window_view_close_tab(file)`, `window_view_split`, `window_view_close_split(split)`, `window_view_focus(split)`, `window_view_scrolled(split, top)` → `WindowView`.
 
 **Events** (emitted to every Window, except `WindowViewChanged`):
 - `SettingsChanged` after each saved update; `ThemesChanged` when the chosen light or dark Theme changes or a file in the themes folder changes; `RegistryChanged` after each saved add, remove or refresh that changed the Registry.
 - `WorktreeChanged { project, worktree, files, git, rescan }` when files under a Worktree (relative, gitignored left out unless followed) or its git state change; `rescan: true` with no files over ~1000 files or when the OS dropped events.
 - `WindowViewChanged` after a saved change to one Window's view, to that Window only.
-- `SettingsRequested` from the native menu's Settings… ⌘,; a stream, not state.
+- `SettingsRequested` from the native menu's Settings… ⌘,; a stream, not state. Close Window is ⌘⇧W: ⌘W closes a Tab.
 
 **pnpm scripts:**
 - `pnpm tauri dev` — run the app (Vite on fixed port 1420).

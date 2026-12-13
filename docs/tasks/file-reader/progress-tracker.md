@@ -86,7 +86,7 @@ Reference: `docs/prototypes/rail-git.html` (user-supplied design; prototype-ui s
   - UI: `folder` (stale on `worktreeChanged`) and `windowView` resources; `src/files/` tree (Projects → Worktrees → folders/files, flattened and virtualized, dimmed ignored, Missing project marked) in the Files panel
   - rail avatar → Files with that Project expanded and scrolled into view
   - `bridge.rs`, `pnpm bindings`; tech-stack (commands, events, `window-views.json`)
-- [ ] Mission 3: Reading code and images in Tabs and Splits — verify: build
+- [x] Mission 3: Reading code and images in Tabs and Splits — verify: build
   - install `shiki@4.6.1`, `@shikijs/langs@4.6.1`, `@shikijs/engine-javascript@4.6.1`, `@shikijs/core@4.6.1`; `base64 = "=0.23.1"`
   - `worktree_files`: `file_read` (text / image / binary / tooLarge / missing, limits), `file_reveal`
   - Highlighter seam `src/reader/highlight/`: worker, lazy grammars, 500-line chunks, `languageOf`; `--syn-*` roles in `tokens.css`
@@ -117,6 +117,14 @@ Reference: `docs/prototypes/rail-git.html` (user-supplied design; prototype-ui s
 - **Not verified**: the GUI app (tree rendering, virtual scroll, rail reveal, `emit_to` reaching only its Window). No test edits were needed.
 - **Integrates with**: Mission 3 — a file row click goes through `pickFile(row)` in `src/files/files-panel.tsx` (it only selects for now): call `window_view_open` there. The code view uses `VirtualRows` (`rowKey: (i) => i`; `reveal(index)` for open-at-line). Tabs/Splits extend `WindowView` in `window_view/view.rs` and change it through `WindowViews::change`; followed open files reuse `follow()` in `window_view/mod.rs` (extend its path set beyond expanded folders).
 - **Shortcuts**: added `window_view_expand_project` (not in the plan) because Project rows need persisted expansion and the rail reveal expands one. `ProjectsPanel` keeps its `reveal` prop but `Sidebar` now passes `null` (the file stays untouched per the constraint); its reveal is dead until something inside the panel drives it. Each listing runs git twice (`Repository::discover` + `check-ignore`), unmeasured. Every `git: true` change re-reads all shown folders of that Worktree.
+
+### Mission 3: Reading code and images in Tabs and Splits
+- **Files**: `package.json`, `vite.config.ts` (`worker.format: "es"`); `Cargo.toml` (`base64`), `worktree_files/{mod,file}.rs`, `window_view/{mod,view}.rs`, `menu.rs`, `bridge.rs`, `src/core/{bindings,index,window-view,worktree-files}.ts`; `src/reader/{reader,tabs,split,file-view,code-view}.tsx`, `labels.ts`, `reader.css`, `highlight/{index,worker,protocol,roles,languages}.ts` (new); `virtual-rows.tsx`, `files-panel.tsx`, `shell.{tsx,css}`, `icons.tsx`, `tokens.css`; tech-stack, highlighter and worktree-files seam docs.
+- **Built**: `file_read` → `ReadFile { revision, content: FileContent }`; a gone Worktree errors `folderMissing`/`notRegistered`. `file_reveal`. `WindowView` gains `tabs: Tab { project, file: TabFile { worktree, path }, preview }`, `splits: Split { tab, top, line }` (1–3), `focused`; rules in `WindowView::{open, keep, close_tab, split, close_split, focus, scrolled}`; Tabs' ignored files join Followed paths (`read_paths`). Highlighter: `highlight(text, language|null) → { line(index), subscribe, dispose }`, `languageOf`, role theme encoding roles as colours. UI: Tabs in the titlebar, Splits with crumb/Split/Close and chooser, `FileView` switches on `content.kind` (text → `CodeView`, image, notes with Reveal).
+- **Verified**: `build` — full gate green (14 UI, 34 Rust tests), bindings current, seam Checks empty, check-docs 0 failing. Throwaway tests (removed): open/keep/close/split/drop rules; file kinds; TS roles across a chunk boundary. Main chunk 302 → 315 kB; worker 207 kB; ~240 grammar chunks (dist 9 MB).
+- **Not verified**: the GUI app (rendering, keys, scroll restore, worker in WKWebView).
+- **Integrates with**: Mission 4 — add a `markdown` case in `file-view.tsx` and `mode` to `Split`. Mission 5 — Find over `CodeView`'s `lines` via `VirtualRows.reveal`.
+- **Shortcuts**: Close Window moved to ⌘⇧W so ⌘W reaches the reader. `size` is `f64` (specta forbids `u64`). A removed Worktree's Tab refreshes only on a watcher event.
 
 ## Protected
 _Filled in by the protect step after the last mission._

@@ -30,11 +30,24 @@ export {
   type Themes,
   themes,
 } from "./themes";
-export { type ExpandedProject, type WindowView, windowView } from "./window-view";
+export {
+  type ExpandedProject,
+  type OpenTarget,
+  type Place,
+  type Split,
+  type Tab,
+  type TabFile,
+  type WindowView,
+  windowView,
+} from "./window-view";
 export {
   type Entry,
   type EntryKind,
+  type FileArgs,
+  type FileContent,
   type Folder,
   type FolderArgs,
+  file,
   folder,
+  type ReadFile,
 } from "./worktree-files";
