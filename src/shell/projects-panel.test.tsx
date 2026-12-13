@@ -85,6 +85,37 @@ test("the panel lists each Project with its Worktrees and marks a missing folder
   expect(screen.getAllByText("Folder missing")).toHaveLength(1);
 });
 
+test("the panel counts the Projects this Window hides and its Hide and Show act on this Window", async () => {
+  const apiHidden: WindowView = {
+    ...showing(saved),
+    visibility: {
+      projects: { kind: "all", hidden: ["/code/api"] },
+      worktrees: { kind: "all", hidden: [] },
+    },
+    shown: [{ path: "/code/app", worktrees: ["/code/app", "/code/app-hotfix"] }],
+  };
+  const windowViewHide = vi.fn(() => apiHidden);
+  const windowViewShow = vi.fn(() => apiHidden);
+  renderPanel(
+    fakeCore({
+      registryGet: () => saved,
+      windowViewGet: () => apiHidden,
+      windowViewHide,
+      windowViewShow,
+    }),
+  );
+
+  await screen.findByText("2 projects registered, 1 hidden.", { exact: false });
+  fireEvent.click(screen.getByRole("button", { name: "Hide worktree detached at 9f8e7d6" }));
+  await waitFor(() =>
+    expect(windowViewHide).toHaveBeenCalledWith({ kind: "worktree", path: "/code/app-hotfix" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Show" }));
+  await waitFor(() =>
+    expect(windowViewShow).toHaveBeenCalledWith({ kind: "project", path: "/code/api" }),
+  );
+});
+
 test("removing a Project asks first and only the confirm removes it", async () => {
   const registryRemove = vi.fn(() => ({ ...saved, projects: saved.projects.slice(1) }));
   renderPanel(

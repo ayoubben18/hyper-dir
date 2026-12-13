@@ -658,4 +658,124 @@ mod tests {
         let labels: Vec<_> = dropped.iter().map(|(label, ..)| label.as_str()).collect();
         assert_eq!(labels, ["main", "other"]);
     }
+
+    const FEAT: &str = "/code/app-feat";
+
+    fn open_in(view: &mut WindowView, worktree: &str, path: &str, place: Place) {
+        let target = OpenTarget {
+            worktree: worktree.into(),
+            path: path.into(),
+            line: None,
+            place,
+            keep: true,
+        };
+        view.open(PROJECT.into(), target);
+    }
+
+    fn hide_feat(view: &mut WindowView, registry: &Registry) {
+        let feat = crate::window_view::Hideable::Worktree(FEAT.into());
+        view.visibility.hide(&feat, registry);
+    }
+
+    fn show_feat(view: &mut WindowView, registry: &Registry) {
+        let feat = crate::window_view::Hideable::Worktree(FEAT.into());
+        view.visibility.show(&feat, registry);
+    }
+
+    #[test]
+    fn hiding_a_worktree_keeps_its_tabs_closes_their_splits_and_show_draws_them_again() {
+        let registry = registry(true, false);
+        let mut views = WindowViews::default();
+        for label in ["split", "single"] {
+            views.insert(label, WindowView::default(), &registry);
+        }
+        views.change("split", &registry, |view| {
+            open_in(view, PROJECT, "a.rs", Place::Here);
+            open_in(view, FEAT, "b.rs", Place::Beside);
+        });
+        views.change("single", &registry, |view| {
+            open_in(view, FEAT, "b.rs", Place::Here)
+        });
+
+        for label in ["split", "single"] {
+            views.change(label, &registry, |view| hide_feat(view, &registry));
+        }
+
+        let split = views.view("split", &registry);
+        assert_eq!(tabs(&split), [("a.rs", false), ("b.rs", false)]);
+        assert_eq!(shown(&split), [Some("a.rs")]);
+        let single = views.view("single", &registry);
+        assert_eq!(tabs(&single), [("b.rs", false)]);
+        assert_eq!(shown(&single), [None]);
+        assert_eq!(single.shown[0].worktrees, [PathBuf::from(PROJECT)]);
+
+        views.change("single", &registry, |view| show_feat(view, &registry));
+        let single = views.view("single", &registry);
+        assert_eq!(tabs(&single), [("b.rs", false)]);
+        assert_eq!(
+            single.shown[0].worktrees,
+            [PathBuf::from(PROJECT), FEAT.into()]
+        );
+    }
+
+    #[test]
+    fn a_git_panel_lets_go_of_a_hidden_worktree_for_the_focused_tabs() {
+        let registry = registry(true, false);
+        let mut views = WindowViews::default();
+        views.insert("main", WindowView::default(), &registry);
+        views.change("main", &registry, |view| {
+            open_in(view, PROJECT, "a.rs", Place::Here)
+        });
+        views.change("main", &registry, |view| {
+            view.git = GitPanel {
+                open: true,
+                worktree: Some(FEAT.into()),
+            }
+        });
+
+        views.change("main", &registry, |view| hide_feat(view, &registry));
+
+        let git = views.view("main", &registry).git;
+        assert_eq!(git.worktree, Some(PathBuf::from(PROJECT)));
+    }
+
+    #[test]
+    fn the_title_names_what_the_window_shows() {
+        let registry = registry(true, true);
+        let title = |visibility: Visibility| {
+            let mut views = WindowViews::default();
+            let view = WindowView {
+                visibility,
+                ..WindowView::default()
+            };
+            views.insert("main", view, &registry);
+            views.view("main", &registry).title(&registry)
+        };
+
+        assert_eq!(title(Visibility::default()), "All projects");
+        let group = Visibility::only_projects([PathBuf::from("/code/api"), PROJECT.into()]);
+        assert_eq!(title(group), "app, api");
+        assert_eq!(
+            title(Visibility::only_worktree(PROJECT.into(), FEAT.into())),
+            "app"
+        );
+        let mut api_hidden = Visibility::default();
+        let api = crate::window_view::Hideable::Project("/code/api".into());
+        api_hidden.hide(&api, &registry);
+        assert_eq!(title(api_hidden), "app");
+    }
+
+    #[test]
+    fn a_new_window_takes_the_smallest_label_no_stored_view_or_open_window_has() {
+        let registry = registry(false, false);
+        let mut views = WindowViews::default();
+        for label in ["main", "w1", "w3"] {
+            views.insert(label, WindowView::default(), &registry);
+        }
+        assert_eq!(views.unused_label(&["w2".into()]), "w4");
+
+        views.remove("w1");
+        assert_eq!(views.unused_label(&["w2".into()]), "w1");
+        assert_eq!(views.labels().collect::<Vec<_>>(), ["main", "w3"]);
+    }
 }

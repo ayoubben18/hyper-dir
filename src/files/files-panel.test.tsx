@@ -1,0 +1,108 @@
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { CoreProvider, fakeCore, type Registry, type WindowView } from "../core";
+import { FilesPanel } from "./files-panel";
+
+afterEach(cleanup);
+
+// happy-dom lays nothing out; the tree's virtual list draws only the rows that fit its height.
+const clientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight");
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+    configurable: true,
+    get: () => 600,
+  });
+});
+afterAll(() => {
+  if (clientHeight) Object.defineProperty(HTMLElement.prototype, "clientHeight", clientHeight);
+});
+
+const branch = (name: string) => ({ kind: "branch" as const, name });
+
+const registered: Registry = {
+  revision: 1,
+  projects: [
+    {
+      path: "/code/app",
+      name: "app",
+      colour: 1,
+      missing: false,
+      worktrees: [
+        { path: "/code/app", head: branch("main"), locked: false, main: true },
+        { path: "/code/app-feat", head: branch("feat"), locked: false, main: false },
+      ],
+    },
+    {
+      path: "/code/web",
+      name: "web",
+      colour: 2,
+      missing: false,
+      worktrees: [{ path: "/code/web", head: branch("main"), locked: false, main: true }],
+    },
+    {
+      path: "/code/api",
+      name: "api",
+      colour: 3,
+      missing: false,
+      worktrees: [{ path: "/code/api", head: branch("dev"), locked: false, main: true }],
+    },
+  ],
+};
+
+/** app expanded; hides the Worktree app-feat and the Project web, `shown` as the core resolves it. */
+const view: WindowView = {
+  revision: 1,
+  projects: { "/code/app": { open: true, folders: {} } },
+  tabs: [],
+  splits: [{ tab: null, top: 1, line: null, mode: "rendered" }],
+  focused: 0,
+  git: { open: false, worktree: null },
+  visibility: {
+    projects: { kind: "all", hidden: ["/code/web"] },
+    worktrees: { kind: "all", hidden: ["/code/app-feat"] },
+  },
+  shown: [
+    { path: "/code/app", worktrees: ["/code/app"] },
+    { path: "/code/api", worktrees: ["/code/api"] },
+  ],
+};
+
+test("the tree draws only what the Window shows, and its Hide and Show act on this Window", async () => {
+  const windowViewHide = vi.fn(() => view);
+  const windowViewShow = vi.fn(() => view);
+  render(
+    <CoreProvider
+      core={fakeCore({
+        registryGet: () => registered,
+        windowViewGet: () => view,
+        windowViewHide,
+        windowViewShow,
+      })}
+    >
+      <FilesPanel reveal={null} />
+    </CoreProvider>,
+  );
+
+  await screen.findByRole("button", { name: "Hide api" });
+  expect(screen.getByRole("button", { name: "Hide app" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Hide web" })).toBeNull();
+  expect(screen.getByText("feat is hidden")).toBeTruthy();
+  expect(screen.queryByText("web")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Hide api" }));
+  await waitFor(() =>
+    expect(windowViewHide).toHaveBeenCalledWith({ kind: "project", path: "/code/api" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Show" }));
+  await waitFor(() =>
+    expect(windowViewShow).toHaveBeenCalledWith({ kind: "worktree", path: "/code/app-feat" }),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: /Hidden projects \(1\)/ }));
+  expect(screen.getByText("web")).toBeTruthy();
+  fireEvent.click(screen.getAllByRole("button", { name: "Show" })[1]);
+  await waitFor(() =>
+    expect(windowViewShow).toHaveBeenCalledWith({ kind: "project", path: "/code/web" }),
+  );
+});

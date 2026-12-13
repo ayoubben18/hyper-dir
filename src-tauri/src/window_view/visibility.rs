@@ -188,3 +188,162 @@ impl Visibility {
             .any(|other| other.path != worktree && self.worktrees.shows(&other.path))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WEB: &str = "/code/web";
+    const WEB_FEAT: &str = "/code/web-feat";
+    const API: &str = "/code/api-server";
+
+    /// `projects`: each Project path with its Worktree paths, the first one its Main.
+    fn registry(projects: &[(&str, &[&str])]) -> Registry {
+        let mut registry = Registry::default();
+        for (path, worktrees) in projects {
+            let worktrees = (worktrees.iter().enumerate())
+                .map(|(i, worktree)| {
+                    serde_json::from_value(serde_json::json!({
+                        "path": worktree,
+                        "head": { "kind": "branch", "name": "main" },
+                        "locked": false,
+                        "main": i == 0,
+                    }))
+                    .unwrap()
+                })
+                .collect();
+            registry.add(path.into(), worktrees).unwrap();
+        }
+        registry
+    }
+
+    /// web (Main and web-feat) and api-server.
+    fn before() -> Registry {
+        registry(&[(WEB, &[WEB, WEB_FEAT]), (API, &[API])])
+    }
+
+    /// `before`, then a Worktree web-fix detected and a Project docs registered.
+    fn after() -> Registry {
+        registry(&[
+            (WEB, &[WEB, WEB_FEAT, "/code/web-fix"]),
+            (API, &[API]),
+            ("/code/docs", &["/code/docs"]),
+        ])
+    }
+
+    /// Each shown Project's path with its shown Worktrees' paths.
+    fn shown(visibility: &Visibility, registry: &Registry) -> Vec<(String, Vec<String>)> {
+        let text = |path: &PathBuf| path.to_str().unwrap().to_owned();
+        (visibility.shown(registry).iter())
+            .map(|project| {
+                (
+                    text(&project.path),
+                    project.worktrees.iter().map(text).collect(),
+                )
+            })
+            .collect()
+    }
+
+    fn of(project: &str, worktrees: &[&str]) -> (String, Vec<String>) {
+        let worktrees = worktrees.iter().map(|w| w.to_string()).collect();
+        (project.to_owned(), worktrees)
+    }
+
+    fn project(path: &str) -> Hideable {
+        Hideable::Project(path.into())
+    }
+
+    fn worktree(path: &str) -> Hideable {
+        Hideable::Worktree(path.into())
+    }
+
+    #[test]
+    fn each_opening_shows_its_projects_and_worktrees_and_newcomers_show_only_under_all() {
+        let everything = Visibility::default();
+        assert_eq!(
+            shown(&everything, &after()),
+            [
+                of(WEB, &[WEB, WEB_FEAT, "/code/web-fix"]),
+                of(API, &[API]),
+                of("/code/docs", &["/code/docs"]),
+            ]
+        );
+
+        let this_project = Visibility::only_projects([PathBuf::from(WEB)]);
+        assert_eq!(shown(&this_project, &before()), [of(WEB, &[WEB, WEB_FEAT])]);
+        assert_eq!(
+            shown(&this_project, &after()),
+            [of(WEB, &[WEB, WEB_FEAT, "/code/web-fix"])]
+        );
+
+        let group = Visibility::only_projects([PathBuf::from(API), WEB.into()]);
+        assert_eq!(
+            shown(&group, &after()),
+            [of(WEB, &[WEB, WEB_FEAT, "/code/web-fix"]), of(API, &[API])]
+        );
+
+        let this_worktree = Visibility::only_worktree(WEB.into(), WEB_FEAT.into());
+        assert_eq!(shown(&this_worktree, &after()), [of(WEB, &[WEB_FEAT])]);
+    }
+
+    #[test]
+    fn hiding_the_last_shown_worktree_hides_its_project_and_showing_the_project_brings_it_back() {
+        let registry = before();
+        let mut everything = Visibility::default();
+        everything.hide(&worktree(WEB_FEAT), &registry);
+        assert_eq!(
+            shown(&everything, &registry),
+            [of(WEB, &[WEB]), of(API, &[API])]
+        );
+        everything.hide(&worktree(WEB), &registry);
+        assert_eq!(shown(&everything, &registry), [of(API, &[API])]);
+        everything.show(&project(WEB), &registry);
+        assert_eq!(
+            shown(&everything, &registry),
+            [of(WEB, &[WEB]), of(API, &[API])]
+        );
+
+        let mut this_worktree = Visibility::only_worktree(WEB.into(), WEB_FEAT.into());
+        this_worktree.hide(&worktree(WEB_FEAT), &registry);
+        assert_eq!(shown(&this_worktree, &registry), []);
+        this_worktree.show(&project(WEB), &registry);
+        assert_eq!(shown(&this_worktree, &registry), [of(WEB, &[WEB_FEAT])]);
+    }
+
+    #[test]
+    fn showing_a_worktree_shows_its_project_and_a_project_with_none_shown_shows_them_all() {
+        let registry = before();
+        let mut everything = Visibility::default();
+        everything.hide(&project(API), &registry);
+        everything.show(&worktree(API), &registry);
+        assert_eq!(
+            shown(&everything, &registry),
+            [of(WEB, &[WEB, WEB_FEAT]), of(API, &[API])]
+        );
+
+        let mut this_worktree = Visibility::only_worktree(API.into(), API.into());
+        this_worktree.show(&project(WEB), &registry);
+        assert_eq!(
+            shown(&this_worktree, &registry),
+            [of(WEB, &[WEB, WEB_FEAT]), of(API, &[API])]
+        );
+    }
+
+    #[test]
+    fn a_project_added_from_a_window_shows_there_without_its_unticked_worktrees() {
+        let registry = before();
+        let mut this_project = Visibility::only_projects([PathBuf::from(API)]);
+        this_project.adopt(Path::new(WEB), &[WEB_FEAT.into()], &registry);
+        assert_eq!(
+            shown(&this_project, &registry),
+            [of(WEB, &[WEB]), of(API, &[API])]
+        );
+
+        let mut everything = Visibility::default();
+        everything.adopt(Path::new(WEB), &[WEB_FEAT.into()], &registry);
+        assert_eq!(
+            shown(&everything, &registry),
+            [of(WEB, &[WEB]), of(API, &[API])]
+        );
+    }
+}
