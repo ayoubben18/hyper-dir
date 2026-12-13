@@ -57,8 +57,16 @@ A gitignored path a **Window** reads, so its changes still reach that **Window**
 _Avoid_: Watched ignore, pinned path
 
 **Changes**:
-The uncommitted differences of a **Worktree** (staged, not staged, untracked), as git reports them.
+The uncommitted differences of a **Worktree** (staged, not staged, untracked, conflicted), as git reports them.
 _Avoid_: Diff list, modifications
+
+**Upstream**:
+The remote branch a **Worktree**'s branch tracks, as git last fetched it. Ahead and behind count commits against it; hyper-dir never fetches.
+_Avoid_: Remote, origin
+
+**Operation in progress**:
+A merge, rebase, cherry-pick or revert a **Worktree** is in the middle of.
+_Avoid_: Git state, pending operation
 
 **Search scope**:
 What a search covers: all visible **Projects**, one **Project**, or one **Worktree**.

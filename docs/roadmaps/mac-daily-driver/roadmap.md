@@ -20,8 +20,8 @@ hyper-dir is the app kept open all day on the user's Mac: every part of the Rail
       depends-on: [project-registry, worktree-watching]
       plan: ✅ planned      status: pending
 - [ ] **git-status** — per Worktree: branch, ahead/behind upstream, staged / not staged / untracked Changes, per-file status letters, recent commits; the Changes overview and the Git panel; refreshes on watcher events
-      depends-on: [project-registry, worktree-watching]
-      plan: ⬜ unplanned      status: pending
+      depends-on: [project-registry, worktree-watching, file-reader]
+      plan: ✅ planned      status: pending
 - [ ] **diff-viewer** — read a changed file's diff in a Split, unified or side by side (likely adopt a diff renderer)
       depends-on: [file-reader, git-status]
       plan: ⬜ unplanned      status: pending
