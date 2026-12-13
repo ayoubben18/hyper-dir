@@ -14,3 +14,10 @@ All three lenses clean — no findings.
 - [reusability-inspector] `Current.revision` beside `Store`'s revision — in-memory event counter, never persisted; `Store` is the wrong abstraction.
 - [reusability-inspector] `ThemesWatcher` as a shared watcher — deferred to worktree-watching per the tracker.
 - [cleaner-architecture] `docs/seams/theme-tokens.md` still says "only the built-ins" — routed to sync-architecture.
+
+## Architecture sync
+Applied in place (commit below): tech-stack Entry Points (two commands, entry `status`/`problems`, `ThemesChanged` on file changes), Stack (four crates), Constraints (themes folder); theme-tokens seam interface, invariants (canonical colours, installed fonts, last good version) and files. Seam status unchanged: `settled`, Check empty.
+
+### ⬜ [needs-judgment] "Missing Theme" as a domain term → `/domain-model`
+- **What**: a chosen Theme whose file is gone; the built-in of its kind shows and the choice is kept until the file returns (`ThemeStatus::Missing`). Mirrors **Missing project**.
+- **Proposed**: add **Missing Theme** to `CONTEXT.md` Language after **Theme** (_Avoid_: deleted theme, broken theme), or keep it only in the seam doc.
