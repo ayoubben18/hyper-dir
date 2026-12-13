@@ -9,14 +9,14 @@
 hyper-dir has a chosen design (`docs/prototypes/rail-git.html`) and a stack decision (ADR-0001) but no app. Every other roadmap task needs a window to live in, a way for the UI to reach the core, a Theme and persisted Settings.
 
 ## Outcome
-`pnpm app:install` puts hyper-dir in `/Applications`. It opens one Window laid out like the Rail prototype: an overlay titlebar with the traffic lights and an empty tab strip, the full rail, a sidebar, an empty reading area and a hideable Git panel. The Settings panel changes Appearance (Light / Dark / System, which picks the light or dark Theme), density and text size live; Settings and the window frame survive a relaunch.
+`pnpm app:install` puts hyper-dir in `/Applications`. It opens one Window laid out like the Rail prototype: an overlay titlebar with the traffic lights and an empty tab strip, the full rail, a sidebar, an empty reading area and a hideable Git panel. The Settings panel changes Appearance (Light / Dark / System, which picks the light or dark Theme), the light and dark Theme (built-in only until custom-themes), density and text size live; Settings and the window frame survive a relaunch.
 
 ## Constraints / Notes
 - Bundle identifier `dev.hyperdir.app`; Settings live in `~/Library/Application Support/dev.hyperdir.app/settings.json`. Changing the identifier orphans Settings.
 - Unsigned build, no `.dmg`, no auto-update (roadmap out of scope).
 - Overlay titlebar (`titleBarStyle: Overlay`, hidden title, traffic lights inset to the prototype's 38px strip); tabs sit right of the lights in later tasks.
 - Rail shows every prototype button (Files, Search, Changes, Projects, Git, Window, Settings); unbuilt panels show one line naming the task that fills them.
-- Settings now: Appearance, density, text size. Diff style and worktree detection join with diff-viewer and worktree-watching; `Settings` grows by one field per task without touching the rest.
+- Settings now: Appearance, light and dark Theme, density, text size. Diff style and worktree detection join with diff-viewer and worktree-watching; `Settings` grows by one field per task without touching the rest.
 - Appearance System follows macOS live. The core sets the native window appearance (traffic lights, menus) itself whenever Settings load or change; the UI never calls the Tauri window API.
 - Window frame (position, size, monitor) restored on relaunch, falling back to the main screen.
 - Unreadable `settings.json`: keep it aside as `settings.json.bad`, start from defaults, never crash. Unknown fields are ignored; missing fields take defaults.
@@ -31,7 +31,8 @@ Fit (greenfield). Target: a Rust core (`src-tauri/`) of feature modules, each ow
 - Core bridge → introduce `src/core/` + `src-tauri/src/bridge.rs`, `error.rs` (seam: `docs/seams/core-bridge.md`, design B "live resources")
 - typed commands/events → adopt `tauri-specta@=2.0.0-rc.30`, `specta@=2.0.0-rc.29`, `specta-typescript@=0.0.16` behind the Core bridge (checked 2026-12-12)
 - Settings → introduce `src-tauri/src/settings/` (serde_json file, revision counter) + a `settings` resource in `src/core/`
-- Appearance, density, text size → introduce `src/theme/` (seam: `docs/seams/theme-tokens.md`), token values from the prototype
+- Appearance, density, text size → introduce `src/theme/` (seam: `docs/seams/theme-tokens.md`, design A "one stylesheet for both sides", chosen in custom-themes planning 2026-12-13)
+- built-in Themes → introduce the Theme catalog `src-tauri/src/themes/` with `builtin/light.json` and `builtin/dark.json` (prototype values) and a `themes` resource; moved here from custom-themes so built-ins are data from the first commit and custom-themes only adds user files
 - window frame → adopt `tauri-plugin-window-state@2.5.1` (Rust only), registered in the core at startup (checked 2026-12-12)
 - native window appearance → extend `src-tauri/src/settings/` (applied on load and on every update)
 - fonts → adopt `@fontsource/geist-sans@5.3.1`, `@fontsource/geist-mono@5.3.1`, imported by `src/theme/` (checked 2026-12-12)
@@ -77,8 +78,9 @@ Design supplied: `docs/prototypes/rail-git.html` (prototype step skipped). Copy 
   - `src-tauri/src/settings/`: `Settings { appearance, density, textSize, revision }` with defaults, load / save (atomic write, `.bad` fallback), `settings_get` / `settings_update` commands, `SettingsChanged` event emitted to every Window after save, native window appearance set from `appearance` on load and after every update
   - `src/core/`: `defineResource`, `useResource`, `useCommand`, `useCoreEvent`, `CoreProvider`, `tauriCore()`, `fakeCore(seed)`; the `settings` resource
 - [ ] Mission 2: Rail window shell, themed by Settings — verify: build
-  - `src/theme/`: `tokens.css` (prototype light and dark Theme values, density and text-size scales), Geist fonts, `applyAppearance` driven by the `settings` resource, System following macOS live
-  - overlay titlebar, rail with every mode, sidebar panels (Settings real, the rest empty with their line), empty reading area, Git panel toggle, keyboard shortcuts ⌘, and ⌘⇧G
+  - `src-tauri/src/themes/`: Theme format (`ThemeColors` with every prototype colour token incl. `p1`…`p5`, `ThemeFonts { ui, code }`), compiled-in `builtin/light.json` / `builtin/dark.json`, resolve-against-built-in; Settings gains `lightTheme` / `darkTheme` (defaults `builtin/light` / `builtin/dark`); `themes` resource (`themes_get` → `{ revision, entries, light, dark }`, `ThemesChanged` after Settings or the catalog change)
+  - `src/theme/`: `apply-theme.ts` writes the Theme stylesheet (light, dark, System blocks) from the `themes` resource; `tokens.css` holds only density and text-size scales and derived values; Geist fonts; `applyAppearance` driven by the `settings` resource, System following macOS live
+  - overlay titlebar, rail with every mode, sidebar panels (Settings real, with Light Theme / Dark Theme pickers listing the built-ins, the rest empty with their line), empty reading area, Git panel toggle, keyboard shortcuts ⌘, and ⌘⇧G
   - native menu with Settings… ⌘,
   - window frame restored through `tauri-plugin-window-state`
 

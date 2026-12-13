@@ -41,3 +41,16 @@ Theme tokens              [touched]    M3
 
 also planned: Core bridge (core) registration in bridge.rs · generated bindings.ts · tauri-plugin-dialog in Cargo.toml and capabilities
 ```
+
+## Planned (revision 1) — 2026-12-13, mission 3 re-scoped
+_Reconcile fix from `/reconcile-roadmap mac-daily-driver`: app-foundation M2 now owns `--p1`…`--p5` as Theme colours. Replaces only the Theme tokens row above; the rest stands._
+
+```
+Theme tokens              [touched]    M3
+                          → tokens.css gains only the derived --p6 (color-mix of --p2 and --p4);
+                            --p1…--p5 are read from the Theme stylesheet
+        │
+Rail window shell         [extended]   M3
+                          └ will use   Theme tokens
+                          → maps a Project's colour slot (1–6) to var(--pN); never a hex value
+```

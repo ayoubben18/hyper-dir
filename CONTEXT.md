@@ -53,16 +53,16 @@ What a search covers: all visible **Projects**, one **Project**, or one **Worktr
 _Avoid_: Filter, search target
 
 **Theme**:
-A named set of colour and font values the UI reads; built-in or a user file.
+A named set of colour and font values the UI reads, either light or dark; built-in or a user file.
 _Avoid_: Skin, colour scheme
 
 **Appearance**:
-Whether the light or the dark **Theme** is shown, or macOS decides (System).
+Whether the light or the dark **Theme** is shown, or macOS decides (System). The user chooses which **Theme** fills each side.
 _Avoid_: Theme mode, colour mode
 
 **Settings**:
-The user's app-wide preferences (**Appearance**, density, text size), shared by every **Window** and kept across relaunches.
-_Avoid_: Preferences, config, prefs
+The user's app-wide preferences (**Appearance**, the light and dark **Theme**, density, text size), shared by every **Window** and kept across relaunches.
+_Avoid_: Preferences, config, prefs, Customize
 
 ## Relationships
 

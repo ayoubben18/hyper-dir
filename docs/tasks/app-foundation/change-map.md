@@ -39,3 +39,22 @@ App runtime               [NEW]        M1 · M2
 
 also planned: package and tooling config (pnpm, Biome, Vitest, Cargo, tauri.conf) · generated bindings.ts · fonts
 ```
+
+## Planned (extension 1) — 2026-12-13, built-in Themes moved in from custom-themes
+_Mission 2 now also builds the Theme catalog. The original `## Planned` above stays untouched._
+
+```
+Theme catalog (core)      [NEW]        M2
+                          + themes_get · ThemesChanged · Theme · ThemeColors · ThemeFonts
+                          └ will use   Core bridge (core) · Settings (core)
+                          → the built-in light and dark Themes as data, resolved for the light and dark
+                            Theme chosen in Settings
+        │
+Settings (core)           [CHANGED]    M2
+                          + lightTheme · darkTheme
+        │
+Theme tokens              [CHANGED]    M2
+                          + applyTheme
+                          └ will use   Core bridge (UI) · Theme catalog (core)
+                          → writes the one Theme stylesheet; tokens.css keeps scales and derived values
+```

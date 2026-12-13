@@ -1,7 +1,7 @@
 # Roadmap: Mac daily driver
 
 **Created**: 2026-12-10
-**Status**: Planning
+**Status**: In dev
 
 ## Objective
 hyper-dir is the app kept open all day on the user's Mac: every part of the Rail prototype (`docs/prototypes/rail-git.html`) works on real projects (Registry, Worktrees, tree, code and Markdown reading, Splits, search across Projects, Changes and diffs, Git panel, hide and show), with multiple Windows, custom Themes and always-on behaviour. Built on Tauri (see ADR-0001) so it can later ship to Windows and Linux.
@@ -9,7 +9,7 @@ hyper-dir is the app kept open all day on the user's Mac: every part of the Rail
 ## Tasks
 - [ ] **app-foundation** — Tauri 2 + React + TypeScript app: the Rail window shell (native titlebar, rail, sidebar, reading area), core ↔ UI command and event conventions, built-in light and dark Themes with a "follow system" setting that picks between them, persisted settings, an installable `.app` build
       depends-on: []
-      plan: ✅ planned      status: pending
+      plan: ✅ planned      status: in-dev
 - [ ] **project-registry** — register a Project from a folder, detect its Worktrees with git at registration and on refresh, remove from the Registry; the Registry persists and is shared by every Window
       depends-on: [app-foundation]
       plan: ✅ planned      status: pending
@@ -31,9 +31,9 @@ hyper-dir is the app kept open all day on the user's Mac: every part of the Rail
 - [ ] **cross-project-search** — live scan of file names and contents across the Window's visible Projects (ripgrep's libraries, streamed results), Search scope to one Project or one Worktree, identical files across Worktrees grouped, open a result at its line
       depends-on: [window-views]
       plan: ⬜ unplanned      status: pending
-- [ ] **custom-themes** — user Theme files (colours and fonts, whitelabel), hot-reloaded, picked in Customize
+- [ ] **custom-themes** — user Theme files (colours and fonts; look only, no branding), hot-reloaded, picked in Settings
       depends-on: [app-foundation]
-      plan: ⬜ unplanned      status: pending
+      plan: ✅ planned      status: pending
 - [ ] **always-on** — launch at login, a global hotkey that opens search from any app, keep running in the menu bar when the last Window closes
       depends-on: [window-views, cross-project-search]
       plan: ⬜ unplanned      status: pending

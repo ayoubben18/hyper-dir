@@ -1,9 +1,21 @@
 # Theme tokens
 
-**Interface:** components style themselves only with the CSS custom properties defined in `src/theme/tokens.css` (`--bg`, `--surface`, `--text`, `--accent`, `--row-h`, `--code-size`, `--font-ui`, …). `applyAppearance(settings)` maps **Settings** onto the root element (`data-theme` from **Appearance**, `data-density`, `data-size`); System follows macOS live. The native window appearance is the core's job, not this seam's.
+**Interface:**
+- Components style themselves only with the CSS custom properties the Theme stylesheet and `src/theme/tokens.css` define (`--bg`, `--surface`, `--text`, `--accent`, `--p1`…`--p5`, `--font-ui`, `--font-code`, `--row-h`, `--code-size`, …).
+- `applyTheme({ light, dark })` writes the one Theme stylesheet: a light block, a dark block and a System block, from the resolved Themes of the `themes` resource. System switching stays pure CSS.
+- `applyAppearance(settings)` maps **Settings** onto the root element (`data-theme` from **Appearance**, `data-density`, `data-size`).
+- Core: `themes::Catalog` is the only reader of Theme files, built-in and user. It validates, fills missing keys from the built-in Theme of the same kind, keeps the last good version of a broken user file, and watches the themes folder. The UI receives fully resolved Themes.
+
+Invariants:
+- A resolved Theme always has every key; the UI never falls back on its own.
+- A Theme id is its file stem; built-in ids are `builtin/light` and `builtin/dark`.
+
 **Files:**
-- `src/theme/tokens.css` — light and dark values, density and text-size scales
+- `src/theme/apply-theme.ts` — `applyTheme`, the Theme key → CSS property map
 - `src/theme/appearance.ts` — `applyAppearance`
-**Callers never:** write a literal colour, font family or font size in a component's styles; set `data-theme` / `data-density` / `data-size` themselves.
-**Check:** `grep -rnE "#[0-9a-fA-F]{3,8}\b|font-family|font-size: *[0-9]" src --include='*.css' --include='*.tsx' | grep -v '^src/theme/'`
+- `src/theme/tokens.css` — density and text-size scales, derived `color-mix` values; no Theme colours or fonts
+- `src-tauri/src/themes/` — catalog, Theme format, built-in Theme files, watcher
+
+**Callers never:** write a literal colour, font family or font size in a component's styles; set `data-theme` / `data-density` / `data-size` or a Theme property themselves; read a Theme file outside `src-tauri/src/themes/`.
+**Check:** `grep -rnE "#[0-9a-fA-F]{3,8}\b|font-family|font-size: *[0-9]|setProperty\('--" src --include='*.css' --include='*.ts' --include='*.tsx' | grep -v '^src/theme/'`
 **Status:** introducing

@@ -35,7 +35,7 @@ Fit. app-foundation's target already expects one Rust feature module per concern
 - Registry → introduce feature module `src-tauri/src/registry/` (state, persistence through `store`, commands, `RegistryChanged` event to every Window), registered in `bridge.rs` (mission 3)
 - `registry` resource → extend the Core bridge (one more resource of the documented shape; no gate)
 - folder picker → adopt `tauri-plugin-dialog@2.9.0` (crate only) inside `src-tauri/src/registry/` (checked 2026-12-12, see ## Adopt or Build)
-- identity colours → extend Theme tokens with `--p1`…`--p6` from the prototype
+- identity colours → reuse `--p1`…`--p5` from the Theme stylesheet (app-foundation M2, `ThemeColors`); extend `src/theme/tokens.css` with only the derived `--p6: color-mix(in srgb, var(--p2) 45%, var(--p4))` (`rail-git.html:100`). `Project.colour` is a slot 1–6 the UI maps to `var(--pN)`, never a hex value
 - Projects panel, add card, rail avatars → build in the shell from the prototype's markup and styles
 
 ## Adopt or Build
@@ -66,11 +66,11 @@ Design supplied: `docs/prototypes/rail-git.html` (prototype step skipped). Copy 
   - `Repository::discover`: subfolder or linked worktree → Main worktree, canonical path; `not_a_repository`, `bare_repository`, `folder_missing`
   - `worktrees()`: parse `git worktree list --porcelain -z` into `Worktree { path, head, locked, main }`, prunable entries left out
 - [ ] Mission 3: Registry end to end — add, refresh, remove, shared and persisted — verify: build
-  - `src-tauri/src/registry/`: `Registry { projects, revision }`, each `Project { path, name, colour, worktrees, missing }`; persisted through `store`; name collisions resolved with the parent folder; next identity colour
+  - `src-tauri/src/registry/`: `Registry { projects, revision }`, each `Project { path, name, colour, worktrees, missing }` with `colour` a slot number 1–6 (never a hex value); persisted through `store`; name collisions resolved with the parent folder; next colour slot, cycling
   - commands: `registry_get`, `registry_pick_folder` (tauri-plugin-dialog), `registry_inspect(path)` → candidate (Main worktree, name, Worktrees, resolved-from note, already-registered), `registry_add(path)` (discovers again, never trusts the UI's candidate), `registry_remove(path)`, `registry_refresh()`; `RegistryChanged` emitted to every Window after save
   - refresh on launch and on `registry_refresh`, off the main thread, Projects independent; folder gone → `missing`, back → cleared
   - `registry` resource in `src/core/`; `fakeCore` seed for it
-  - `--p1`…`--p6` tokens; Projects panel, add card (two steps), remove confirm, Missing badge, Refresh; rail avatars; "Add project" in the Files panel
+  - `--p6` in `tokens.css` as `color-mix(in srgb, var(--p2) 45%, var(--p4))`; `--p1`…`--p5` come from the Theme stylesheet; avatars map `colour` slot N to `var(--pN)`; Projects panel, add card (two steps), remove confirm, Missing badge, Refresh; rail avatars; "Add project" in the Files panel
 
 ## Mission Summaries
 _Filled in as each mission completes._
