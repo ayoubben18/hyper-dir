@@ -1,14 +1,13 @@
 # Window view
 
 **Interface:**
-- `window_view::open(app, Opening) -> CoreResult<Label>`: makes a **Window view** and its native **Window**. `Opening` is `everything` · `project(path)` · `worktree(path)` · `folder(worktree, folder)` · `file(target)` · `group(paths)`; command `window_open(opening)`. Always a new Window.
-- `window_view::reach(app, Reach) -> CoreResult<Label>`, `Reach` = `show(Opening)` · `lastUsed`: `show` focuses the Window showing exactly the target, or calls `open`; then lands (`folder` expanded and scrolled to, `file` a kept Tab).
-- A `reach` match shows only that Project (`project`), Worktree (`worktree`, `folder`), those Projects (`group`), or the file's Worktree or Project (`file`); never an `everything` view.
-- `lastUsed` focuses the last focused Window, or reopens every stored view; never in `open`. Outside callers (`hd`, Finder, `always_on`) use `reach`.
-- Launch: `window_view::setup(app, Launch)` opens one **Window** per stored view, or one `everything` Window when none is; `Launch::Quiet` (a login launch) opens none.
+- One **Window view** per open **Window**: visibility, expanded folders, Tabs, Splits, Git panel, search. `window_view_get` reads the caller's; each `window_view_*` change saves it, then emits `WindowViewChanged` to that Window only. Ignored paths it expands or opens become its Followed paths.
+- `window_open(opening)` → label, always a new Window. `Opening`: `everything` · `project(path)` · `worktree(path)` · `folder(worktree, folder)` · `file(worktree, path)` · `group(paths)`.
+- `window_view::reach(app, Reach) -> CoreResult<Label>`, `Reach` = `show(Opening)` · `lastUsed`, for outside callers (`hd`, Finder, `always_on`). `show` focuses the Window showing exactly the target (never an `everything` view; `file` matches its Worktree or Project), else opens one, then lands (`folder` expanded, `file` a kept Tab). `lastUsed` focuses the last focused Window, or reopens every stored view.
+- Launch: `window_view::setup(app, Launch)` opens one **Window** per stored view, or one `everything` Window when none is; `Launch::Quiet` opens none.
 - A view's visibility is `{ projects, worktrees }`, each `all { hidden }` or `only { shown }`. `everything` → both `all`; `project` / `group` → projects `only`, worktrees `all`; `worktree` / `folder` / `file` → both `only`. Newcomers show under `all`, stay hidden under `only`.
 - `window_view_hide` / `window_view_show(target)`; `window_view_adopt(project, hiddenWorktrees)` after `registry_add`. The UI never recomputes the payload's resolved `shown`.
-- Search state (query, toggles, **Search scope**, collapsed groups): `window_view_set_search(state)`; the Search seam reacts to `WindowViewChanged`.
+- Search state: `window_view_set_search(state)`.
 - Git panel `{ open, worktree }` (`window_view_git`): the picked Worktree while shown, else the focused Tab's.
 - `WindowsChanged` (app-wide) lists open Windows `{ label, title }`; `window_focus(label)` fronts one.
 
@@ -20,7 +19,8 @@ Invariants:
 - The native title names its content.
 
 **Files:**
-- `src-tauri/src/window_view/` — the Store, visibility, commands; `lifecycle.rs` creates, restores and closes native Windows
+- `src-tauri/src/window_view/` — `mod.rs` commands; `view.rs` stored views; `visibility.rs` hide, show, adopt
+- `window_view/lifecycle.rs` — builds, restores and closes native Windows
 **Callers never:** build a `WebviewWindowBuilder`, list Windows in `tauri.conf.json` or set the activation policy outside `window_view/lifecycle.rs`; open a Window from the UI's Tauri API.
 **Check:** `grep -rnE "WebviewWindowBuilder|set_activation_policy" src-tauri/src | grep -v 'window_view/lifecycle.rs'; grep -c '"label"\|"title"' src-tauri/tauri.conf.json`
-**Status:** introducing
+**Status:** settled
