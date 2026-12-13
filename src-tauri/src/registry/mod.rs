@@ -17,6 +17,7 @@ use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 use tauri_specta::Event;
 
+use crate::blocking::off_main;
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
 use crate::git::Worktree;
 use crate::store::Store;
@@ -176,13 +177,4 @@ fn typed_folder(typed: &str) -> CoreResult<PathBuf> {
     let home = std::env::home_dir()
         .ok_or_else(|| CoreError::new(CoreErrorKind::Io, "the home folder is unknown"))?;
     folder::typed_folder(typed, &home)
-}
-
-/// git and the folder picker block; they run on a blocking thread, never the main one.
-async fn off_main<T: Send + 'static>(
-    work: impl FnOnce() -> CoreResult<T> + Send + 'static,
-) -> CoreResult<T> {
-    tauri::async_runtime::spawn_blocking(work)
-        .await
-        .map_err(|error| CoreError::new(CoreErrorKind::Io, error.to_string()))?
 }

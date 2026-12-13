@@ -1,6 +1,6 @@
 # Task: File reader
 
-**Status**: Validated
+**Status**: In dev
 **Type**: Full-stack
 **Created**: 2026-12-13
 **Roadmap**: mac-daily-driver (depends on project-registry, worktree-watching)
@@ -74,7 +74,7 @@ Checked 2026-12-13 (full evidence: `sub-agents-outputs/adopt-or-build.md`).
 Reference: `docs/prototypes/rail-git.html` (user-supplied design; prototype-ui skipped) — Files tree (`filesHTML`, `.root`, `.wtg`, `.tr`), titlebar Tabs (`.tabs`, `.tab.vis/.focus`), Splits (`.pane`, `.pane-h` crumb + actions, `.empty` chooser), code (`.code .l` with `.n` line numbers), Markdown (`.md`, `.flink`). Not in the prototype: Preview tab = the Tab title in italics; ignored rows use `--text-3`; the find bar sits at the top right of the Split body (input, "n of m", previous, next, close); notes (binary, too large, lossy, deleted, Worktree gone) are a `.hint` block with Reveal in Finder where it applies. Git status letters, change pills and diffs from the prototype are not built here.
 
 ## Missions
-- [ ] Mission 1: Groundwork — `off_main` extracted, Core bridge gains `stale` resources and Window events — verify: build
+- [x] Mission 1: Groundwork — `off_main` extracted, Core bridge gains `stale` resources and Window events — verify: build
   - `src-tauri/src/blocking.rs`: `off_main` moved from `registry/mod.rs`; Registry calls it
   - core-wide revision counter for reads that are not Store state
   - `defineResource` accepts `stale(payload, args)` instead of `apply`: overlapping re-reads collapse, older revisions dropped
@@ -102,7 +102,13 @@ Reference: `docs/prototypes/rail-git.html` (user-supplied design; prototype-ui s
   - ⌘F find bar per Split over the whole text (code: all lines, scrolling the virtual list to each match; Markdown: the rendered text), smart case, "n of m", Enter / ⇧Enter, Esc closes
 
 ## Mission Summaries
-_Filled in as each mission completes._
+### Mission 1: Groundwork — `off_main` extracted, Core bridge gains `stale` resources and Window events
+- **Files**: `src-tauri/src/blocking.rs` (new), `src-tauri/src/revision.rs` (new), `src-tauri/src/registry/mod.rs`, `src-tauri/src/lib.rs`, `src/core/resource.ts`, `src/core/tauri-core.ts`, `docs/seams/core-bridge.md`
+- **Built**: `blocking::off_main(work)` (moved verbatim; the Registry imports it). `revision::next() -> u32`: process-wide `AtomicU32`, first value 1, for reads that are not `Store` state. `defineResource` takes either `apply(payload, args) => T` or `stale(payload, args) => boolean`; a `stale` hit re-reads through one queue per entry (a read in flight + at most one queued read, however many signals arrive), and `settle` drops anything not newer than the held `revision`. The first read goes through the same queue. `tauriCore().listen` now listens via `events[name](getCurrentWindow()).listen`, i.e. target `Window{label}`: it hears global `emit` and `emit_to(own label)`, not other Windows' `emit_to` (checked in tauri 2.13 `event/listener.rs` and `@tauri-apps/api` `window.js`; a bare `events[name].listen` targets `Any` and hears every Window's events). `fakeCore` unchanged.
+- **Verified**: `build` — `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm test` (14 passed); `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (34 passed, bindings current, unchanged); core-bridge seam Check grep prints nothing; `check-docs` 0 failing. A throwaway `stale` resource typechecked with inferred payload and args.
+- **Not verified**: the GUI app (Window-targeted listening only observable at runtime).
+- **Integrates with**: Mission 2 — `folder`/`file` resources use `defineResource({ read, event: "worktreeChanged", stale })`, reads stamp `revision: revision::next()` (removing its `#[expect(dead_code)]`, which then fails until removed); `WindowViewChanged` is emitted with tauri-specta's `.emit_to(app, window.label())`; blocking commands use `crate::blocking::off_main`.
+- **Shortcuts**: `revision::next` carries `#[expect(dead_code)]` until `worktree_files` calls it. No Rust `emit_to` helper: tauri-specta's `Event::emit_to` is already the one call, and nothing emits Window state until `window_view` (Mission 2).
 
 ## Protected
 _Filled in by the protect step after the last mission._

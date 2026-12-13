@@ -1,8 +1,10 @@
+mod blocking;
 mod bridge;
 mod error;
 mod git;
 mod menu;
 mod registry;
+mod revision;
 mod settings;
 mod store;
 mod themes;

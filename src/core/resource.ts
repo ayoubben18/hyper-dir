@@ -12,11 +12,18 @@ export type ResourceState<T> =
 export type Resource<T extends Revisioned, A, E extends EventName> = {
   read: (commands: Commands, args: A) => Promise<Result<T>>;
   event: E;
-  /** Turns the event's payload into the resource's new value. */
-  apply: (payload: EventPayload<E>, args: A) => T;
-};
+} & (
+  | {
+      /** Turns the event's payload into the resource's new value. */
+      apply: (payload: EventPayload<E>, args: A) => T;
+    }
+  | {
+      /** True when the event changed what `read` returns for `args`: it is read again. */
+      stale: (payload: EventPayload<E>, args: A) => boolean;
+    }
+);
 
-/** Declares a piece of live core state: how to read it and which event replaces it. */
+/** Declares a piece of live core state: how to read it and which event replaces it or marks it stale. */
 export function defineResource<T extends Revisioned, E extends EventName, A = void>(
   resource: Resource<T, A, E>,
 ): Resource<T, A, E> {
@@ -30,6 +37,8 @@ type Entry = {
   subscribers: Set<() => void>;
   unlisten?: Unlisten;
   closed: boolean;
+  reading: boolean;
+  readAgain: boolean;
 };
 
 const entriesByCore = new WeakMap<Core, Map<object, Map<string, Entry>>>();
@@ -54,6 +63,20 @@ function settle(entry: Entry, next: Result<Revisioned>) {
   for (const notify of entry.subscribers) notify();
 }
 
+// One read at a time: signals during a read queue a single further read, however many arrive.
+async function reread(entry: Entry, read: () => Promise<Result<Revisioned>>) {
+  if (entry.reading) {
+    entry.readAgain = true;
+    return;
+  }
+  entry.reading = true;
+  do {
+    entry.readAgain = false;
+    settle(entry, await read());
+  } while (entry.readAgain && !entry.closed);
+  entry.reading = false;
+}
+
 // The first subscriber opens the Window's one listener, then reads; the last one closes it.
 function open<T extends Revisioned, A, E extends EventName>(
   core: Core,
@@ -65,16 +88,27 @@ function open<T extends Revisioned, A, E extends EventName>(
   const existing = entries.get(key);
   if (existing) return existing;
 
-  const entry: Entry = { state: LOADING, subscribers: new Set(), closed: false };
+  const entry: Entry = {
+    state: LOADING,
+    subscribers: new Set(),
+    closed: false,
+    reading: false,
+    readAgain: false,
+  };
   entries.set(key, entry);
+  const read = () => resource.read(core.commands, args);
   void (async () => {
-    const listening = await core.listen(resource.event, (payload) =>
-      settle(entry, { status: "ok", data: resource.apply(payload, args) }),
-    );
+    const listening = await core.listen(resource.event, (payload) => {
+      if ("apply" in resource) {
+        settle(entry, { status: "ok", data: resource.apply(payload, args) });
+      } else if (resource.stale(payload, args)) {
+        void reread(entry, read);
+      }
+    });
     if (listening.status === "error") return settle(entry, listening);
     if (entry.closed) return listening.data();
     entry.unlisten = listening.data;
-    settle(entry, await resource.read(core.commands, args));
+    await reread(entry, read);
   })();
   return entry;
 }
