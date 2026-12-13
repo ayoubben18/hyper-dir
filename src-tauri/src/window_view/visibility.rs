@@ -85,6 +85,11 @@ impl Showing {
 }
 
 impl Visibility {
+    /// True while every registered Project shows, newcomers included.
+    pub fn hides_no_project(&self) -> bool {
+        matches!(&self.projects, Showing::All { hidden } if hidden.is_empty())
+    }
+
     /// Shows only `projects`, each with every Worktree: a newcomer Worktree shows too.
     pub fn only_projects(projects: impl IntoIterator<Item = PathBuf>) -> Self {
         Self {
@@ -197,7 +202,6 @@ mod tests {
     const WEB_FEAT: &str = "/code/web-feat";
     const API: &str = "/code/api-server";
 
-    /// `projects`: each Project path with its Worktree paths, the first one its Main.
     /// web (Main and web-feat) and api-server.
     fn before() -> Registry {
         Registry::of(&[(WEB, &[WEB, WEB_FEAT]), (API, &[API])])

@@ -47,3 +47,19 @@ Applied in place (`docs(window-views): sync architecture docs`): Window view sea
 ### ⬜ [needs-judgment] CONTEXT.md does not say closing a Window forgets its view
 - **Doc**: CONTEXT.md § Relationships (830/2000 words)
 - **What**: a user close drops that Window's view unless it is the last; a quit keeps every view. Suggested: extend "Each **Window** has exactly one **Window view**…" with "Closing a **Window** forgets its view, unless it is the last; quitting keeps every view." → `/domain-model`.
+
+## PR review
+PR #8 · seams 1 · rules 4 · security 0. Worst per axis: seams — the seam doc showed unbuilt `reach` / `Launch` as settled; rules — `WindowView::title` matched on `Showing`'s variants outside `visibility.rs`; security — clean.
+
+Applied ✅ (`refactor(window-views): PR review fixes`):
+- [seams] Window view Status `settled; reach, Launch introducing` (index line too); `windows_get` named beside `WindowsChanged` — docs/seams/window-view.md, docs/seams/index.md
+- [rules] `Visibility::hides_no_project()` replaces the `Showing` match in `WindowView::title` — window_view/{visibility,view}.rs
+- [rules] removed a test comment naming a parameter `before()` does not have — window_view/visibility.rs
+- [rules] boolean `registry(linked, api)` test helper replaced by named fixtures `app`, `app_and_api`, `app_with_feat`, `app_with_feat_and_api` — window_view/view.rs
+
+### ⬜ [rules] Hide / Show failure labels written two ways
+- **Files**: src/files/files-panel.tsx (`[command, "Not hidden"]` table), src/shell/projects-panel.tsx (`failure === hide.error ? "Not hidden" : "Not shown"`)
+- **Why it matters**: one rule (failed command → label) in two shapes; a new visibility command or reworded label is edited twice.
+- **Suggested change**: use one style in both panels, or leave it (two lines each).
+
+Security: clean. Capability `"windows": ["*"]` adds no risk (every Window loads the bundled app under `default-src 'self'`); `window_open`, hide, show and adopt check every path against the Registry, `file` / `folder` through `confine`; labels are made in the core.

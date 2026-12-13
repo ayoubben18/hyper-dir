@@ -6,7 +6,7 @@ use std::{
 };
 use tauri_specta::Event;
 
-use super::visibility::{Showing, ShownProject, Visibility};
+use super::visibility::{ShownProject, Visibility};
 use crate::registry::Registry;
 use crate::store::Persisted;
 
@@ -302,7 +302,7 @@ impl WindowView {
     /// The native title: `All projects` while no Project is hidden, else the shown
     /// Projects' names, comma separated.
     pub fn title(&self, registry: &Registry) -> String {
-        if matches!(&self.visibility.projects, Showing::All { hidden } if hidden.is_empty()) {
+        if self.visibility.hides_no_project() {
             return "All projects".into();
         }
         let names: Vec<&str> = (self.shown.iter())
@@ -448,6 +448,7 @@ mod tests {
     use super::*;
 
     const PROJECT: &str = "/code/app";
+    const FEAT: &str = "/code/app-feat";
 
     fn file(path: &str) -> TabFile {
         TabFile {
@@ -540,26 +541,30 @@ mod tests {
         assert_eq!(view.splits[0].mode, SplitMode::Rendered);
     }
 
-    /// A Registry of `/code/app` (with a linked `/code/app-feat` when `linked`) and
-    /// `/code/api`.
-    fn registry(linked: bool, api: bool) -> Registry {
-        let app: &[&str] = if linked {
-            &[PROJECT, "/code/app-feat"]
-        } else {
-            &[PROJECT]
-        };
-        let mut projects = vec![(PROJECT, app)];
-        if api {
-            projects.push(("/code/api", &["/code/api"]));
-        }
-        Registry::of(&projects)
+    const API: &str = "/code/api";
+
+    fn app() -> Registry {
+        Registry::of(&[(PROJECT, &[PROJECT])])
+    }
+
+    fn app_and_api() -> Registry {
+        Registry::of(&[(PROJECT, &[PROJECT]), (API, &[API])])
+    }
+
+    /// `/code/app` with the linked Worktree `/code/app-feat`.
+    fn app_with_feat() -> Registry {
+        Registry::of(&[(PROJECT, &[PROJECT, FEAT])])
+    }
+
+    fn app_with_feat_and_api() -> Registry {
+        Registry::of(&[(PROJECT, &[PROJECT, FEAT]), (API, &[API])])
     }
 
     #[test]
     fn removing_a_project_drops_its_tabs_and_expanded_folders_and_empties_its_splits() {
         let mut views = WindowViews::default();
-        views.insert("main", WindowView::default(), &registry(false, true));
-        views.change("main", &registry(false, true), |view| {
+        views.insert("main", WindowView::default(), &app_and_api());
+        views.change("main", &app_and_api(), |view| {
             open(view, "a.rs", Place::Here, true);
             view.open(
                 "/code/api".into(),
@@ -575,7 +580,7 @@ mod tests {
                 .insert(PROJECT.into(), [PathBuf::from("src")].into());
         });
         let without_app = {
-            let mut registry = registry(false, true);
+            let mut registry = app_and_api();
             registry.remove(Path::new(PROJECT));
             registry
         };
@@ -592,7 +597,7 @@ mod tests {
 
     #[test]
     fn a_view_saved_before_the_git_panel_and_visibility_existed_loads_showing_everything() {
-        let registry = registry(true, false);
+        let registry = app_with_feat();
         let mut views = WindowViews::default();
         views.insert("main", WindowView::default(), &registry);
         views.change("main", &registry, |view| {
@@ -618,8 +623,8 @@ mod tests {
         let linked = PathBuf::from("/code/app-feat");
         let mut views = WindowViews::default();
         for label in ["main", "other"] {
-            views.insert(label, WindowView::default(), &registry(true, false));
-            views.change(label, &registry(true, false), |view| {
+            views.insert(label, WindowView::default(), &app_with_feat());
+            views.change(label, &app_with_feat(), |view| {
                 view.git = GitPanel {
                     open: true,
                     worktree: Some(if label == "main" {
@@ -631,7 +636,7 @@ mod tests {
             });
         }
 
-        let without_linked = registry(false, false);
+        let without_linked = app();
         let dropped = views.follow_registry(&without_linked);
 
         assert_eq!(
@@ -649,8 +654,6 @@ mod tests {
         let labels: Vec<_> = dropped.iter().map(|(label, ..)| label.as_str()).collect();
         assert_eq!(labels, ["main", "other"]);
     }
-
-    const FEAT: &str = "/code/app-feat";
 
     fn open_in(view: &mut WindowView, worktree: &str, path: &str, place: Place) {
         let target = OpenTarget {
@@ -675,7 +678,7 @@ mod tests {
 
     #[test]
     fn hiding_a_worktree_keeps_its_tabs_closes_their_splits_and_show_draws_them_again() {
-        let registry = registry(true, false);
+        let registry = app_with_feat();
         let mut views = WindowViews::default();
         for label in ["split", "single"] {
             views.insert(label, WindowView::default(), &registry);
@@ -711,7 +714,7 @@ mod tests {
 
     #[test]
     fn a_git_panel_lets_go_of_a_hidden_worktree_for_the_focused_tabs() {
-        let registry = registry(true, false);
+        let registry = app_with_feat();
         let mut views = WindowViews::default();
         views.insert("main", WindowView::default(), &registry);
         views.change("main", &registry, |view| {
@@ -732,7 +735,7 @@ mod tests {
 
     #[test]
     fn the_title_names_what_the_window_shows() {
-        let registry = registry(true, true);
+        let registry = app_with_feat_and_api();
         let title = |visibility: Visibility| {
             let mut views = WindowViews::default();
             let view = WindowView {
@@ -758,7 +761,7 @@ mod tests {
 
     #[test]
     fn a_new_window_takes_the_smallest_label_no_stored_view_or_open_window_has() {
-        let registry = registry(false, false);
+        let registry = app();
         let mut views = WindowViews::default();
         for label in ["main", "w1", "w3"] {
             views.insert(label, WindowView::default(), &registry);
