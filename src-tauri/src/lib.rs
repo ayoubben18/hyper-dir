@@ -6,6 +6,7 @@ mod registry;
 mod settings;
 mod store;
 mod themes;
+mod watch;
 
 use tauri_plugin_window_state::StateFlags;
 
@@ -34,6 +35,7 @@ pub fn run() {
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app)?;
+            watch::setup(app.handle());
             settings::setup(app.handle())?;
             themes::setup(app.handle())?;
             registry::setup(app.handle())?;

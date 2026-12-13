@@ -1,6 +1,6 @@
 # Task: Worktree watching
 
-**Status**: Validated
+**Status**: In dev
 **Type**: Backend
 **Created**: 2026-12-13
 **Roadmap**: mac-daily-driver (depends on project-registry)
@@ -45,7 +45,7 @@ Checked 2026-12-13.
 | file watching | covered, healthy | notify-debouncer-full 0.8.0 / notify 9.0.0 (installed) | released 2026-11-21, human commits 2026-12-09, 72M recent, MSRV 1.91, no advisories |
 
 ## Missions
-- [ ] Mission 1: File watcher seam — one shared watcher, Themes migrated onto it — verify: build
+- [x] Mission 1: File watcher seam — one shared watcher, Themes migrated onto it — verify: build
   - `src-tauri/src/watch/`: `Watcher` (managed, one debouncer, ~100 ms), `watch(path, Depth, on_batch) -> CoreResult<Watch>`, `Batch { paths, rescan }`, routing to every watch containing a path, drop stops the watch, a missing path fails as `folderMissing`
   - `watch::setup` in `lib.rs` before `settings::setup`
   - Themes holds a `Watch` on its folder (`Depth::Folder`); its own debouncer and `notify` imports deleted
@@ -59,7 +59,12 @@ Checked 2026-12-13.
   - docs: tech-stack Entry Points (event), Constraints (watching)
 
 ## Mission Summaries
-_Filled in as each mission completes._
+### Mission 1: File watcher seam — one shared watcher, Themes migrated onto it
+- Built `src-tauri/src/watch/mod.rs`: managed `Watcher` (one `notify-debouncer-full` debouncer, 100 ms), `Watcher::watch(path, Depth, on_batch) -> CoreResult<Watch>`, `Batch { paths, rescan }`, `Depth::{Recursive, Folder}`, `setup`. Paths are canonicalized (missing → `folderMissing`); each OS path is watched once, recursive if any `Watch` on it is, and downgraded or unwatched as `Watch`es drop. Routing dedups each window's paths and gives every route the ones it contains; rescan events and errors flag the routes they touch (all routes when pathless). A route whose own path vanished gets that batch, then nothing. Callbacks run after the routing lock is released.
+- Themes holds a `Watch` (`Depth::Folder`) on its folder; its debouncer and `notify` imports are gone; 200 ms → 100 ms. If the watcher can't start, `setup` still manages a `Watcher` whose `watch` fails, and Themes reads files only at launch.
+- Files: `src-tauri/src/watch/mod.rs` (new), `src-tauri/src/themes/mod.rs`, `src-tauri/src/lib.rs` (`watch::setup` before `settings::setup`).
+- Shortcut: `Batch` carries `#[expect(dead_code)]` until worktree_watch reads its fields (Mission 2 removes it; the expect fails once they are read).
+- Verify: `cargo fmt --check` clean; `cargo clippy --all-targets -- -D warnings` clean; `cargo test` 26 passed (incl. `committed_bindings_are_current`); seam Check grep prints nothing.
 
 ## Protected
 _Filled in by the protect step after the last mission._
