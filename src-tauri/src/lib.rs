@@ -1,7 +1,10 @@
 mod bridge;
 mod error;
+mod git;
 mod menu;
+mod registry;
 mod settings;
+mod store;
 mod themes;
 
 use tauri_plugin_window_state::StateFlags;
@@ -24,6 +27,7 @@ pub fn run() {
                 )
                 .build(),
         )
+        .plugin(tauri_plugin_dialog::init())
         .menu(menu::build)
         .on_menu_event(menu::on_event)
         .invoke_handler(builder.invoke_handler())
@@ -31,6 +35,7 @@ pub fn run() {
             builder.mount_events(app)?;
             settings::setup(app.handle())?;
             themes::setup(app.handle());
+            registry::setup(app.handle())?;
             Ok(())
         })
         .run(tauri::generate_context!())

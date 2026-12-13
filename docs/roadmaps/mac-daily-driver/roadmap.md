@@ -7,12 +7,12 @@
 hyper-dir is the app kept open all day on the user's Mac: every part of the Rail prototype (`docs/prototypes/rail-git.html`) works on real projects (Registry, Worktrees, tree, code and Markdown reading, Splits, search across Projects, Changes and diffs, Git panel, hide and show), with multiple Windows, custom Themes and always-on behaviour. Built on Tauri (see ADR-0001) so it can later ship to Windows and Linux.
 
 ## Tasks
-- [ ] **app-foundation** — Tauri 2 + React + TypeScript app: the Rail window shell (native titlebar, rail, sidebar, reading area), core ↔ UI command and event conventions, built-in light and dark Themes with a "follow system" setting that picks between them, persisted settings, an installable `.app` build
+- [x] **app-foundation** — Tauri 2 + React + TypeScript app: the Rail window shell (native titlebar, rail, sidebar, reading area), core ↔ UI command and event conventions, built-in light and dark Themes with a "follow system" setting that picks between them, persisted settings, an installable `.app` build
       depends-on: []
-      plan: ✅ planned      status: in-dev
+      plan: ✅ planned      status: done
 - [ ] **project-registry** — register a Project from a folder, detect its Worktrees with git at registration and on refresh, remove from the Registry; the Registry persists and is shared by every Window
       depends-on: [app-foundation]
-      plan: ✅ planned      status: pending
+      plan: ✅ planned      status: in-dev
 - [ ] **worktree-watching** — watch every registered Worktree's files (respecting .gitignore) and its git dir (index, HEAD, refs, worktree list), publish both as one event stream that the tree, git status and open files react to, and pick up new or removed Worktrees from it
       depends-on: [project-registry]
       plan: ⬜ unplanned      status: pending

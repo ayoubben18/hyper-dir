@@ -2,14 +2,22 @@ import { useEffect, useState } from "react";
 import { useCoreEvent } from "../core";
 import type { Mode } from "./modes";
 import { GitPanel, Sidebar } from "./panels";
+import type { Reveal } from "./projects-panel";
 import { Rail } from "./rail";
 import "./shell.css";
+import "./projects.css";
 
 /** One Window: titlebar strip, rail, sidebar, reading area and the Git panel. */
 export function Shell() {
   const [mode, setMode] = useState<Mode | null>("files");
   const [gitOpen, setGitOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [reveal, setReveal] = useState<Reveal | null>(null);
   const toggleGit = () => setGitOpen((open) => !open);
+  const showAdding = (open: boolean) => {
+    setAdding(open);
+    if (open) setMode("projects");
+  };
 
   useCoreEvent("settingsRequested", () => setMode("settings"));
   useEffect(() => {
@@ -32,11 +40,26 @@ export function Shell() {
       <main className="window-body">
         <Rail
           mode={mode}
-          onMode={(m) => setMode((current) => (current === m ? null : m))}
+          onMode={(m) => {
+            setReveal(null);
+            setMode((current) => (current === m ? null : m));
+          }}
           gitOpen={gitOpen}
           onGit={toggleGit}
+          onProject={(path) => {
+            setReveal({ path });
+            setMode("projects");
+          }}
         />
-        {mode && <Sidebar mode={mode} onHide={() => setMode(null)} />}
+        {mode && (
+          <Sidebar
+            mode={mode}
+            onHide={() => setMode(null)}
+            adding={adding}
+            onAdding={showAdding}
+            reveal={reveal}
+          />
+        )}
         <div className="reader">
           <p className="hint">Files you open appear here.</p>
         </div>

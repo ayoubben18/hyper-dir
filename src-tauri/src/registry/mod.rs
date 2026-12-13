@@ -1,0 +1,165 @@
+//! The Registry: every Project the user added, with its last-known Worktrees. One JSON file
+//! and one in-memory copy, shared by every Window; `RegistryChanged` follows every save.
+//! Worktrees are refreshed on launch and on `registry_refresh`; never automatically.
+
+mod folder;
+mod project;
+
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use std::{collections::HashMap, path::PathBuf, thread};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
+use tauri_plugin_dialog::DialogExt;
+use tauri_specta::Event;
+
+use crate::error::{CoreError, CoreErrorKind, CoreResult};
+use crate::git::Worktree;
+use crate::store::Store;
+pub use folder::ResolvedFrom;
+pub use project::Registry;
+
+/// A folder as it would be added; nothing is saved until `registry_add`.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Candidate {
+    /// The Main worktree, which becomes the Project's path.
+    pub path: PathBuf,
+    pub name: String,
+    pub worktrees: Vec<Worktree>,
+    pub resolved_from: Option<ResolvedFrom>,
+    /// `name` is then the registered Project's name.
+    pub already_registered: bool,
+}
+
+/// Emitted to every Window after a change is saved.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+pub struct RegistryChanged(pub Registry);
+
+pub struct RegistryState(Store<Registry>);
+
+pub fn setup(app: &AppHandle) -> tauri::Result<()> {
+    let store = Store::open(app.path().app_config_dir()?.join("registry.json"));
+    app.manage(RegistryState(store));
+    let app = app.clone();
+    // The UI shows the last-known Worktrees meanwhile; a failed refresh keeps them.
+    thread::spawn(move || refresh(&app));
+    Ok(())
+}
+
+#[tauri::command]
+pub fn registry_get(state: State<'_, RegistryState>) -> CoreResult<Registry> {
+    Ok(state.0.current())
+}
+
+/// The native folder picker, as a sheet on the calling Window. `null` when cancelled.
+#[tauri::command]
+pub async fn registry_pick_folder(window: WebviewWindow) -> CoreResult<Option<PathBuf>> {
+    off_main(move || {
+        let picked = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .blocking_pick_folder();
+        Ok(picked.and_then(|folder| folder.into_path().ok()))
+    })
+    .await
+}
+
+/// Resolves a typed or picked folder to the Project it would add.
+#[tauri::command]
+pub async fn registry_inspect(app: AppHandle, path: String) -> CoreResult<Candidate> {
+    off_main(move || {
+        let found = folder::discover(&typed_folder(&path)?)?;
+        let registry = app.state::<RegistryState>().0.current();
+        Ok(Candidate {
+            name: registry.name_for(&found.main_worktree),
+            already_registered: registry.find(&found.main_worktree).is_some(),
+            path: found.main_worktree,
+            worktrees: found.worktrees,
+            resolved_from: found.resolved_from,
+        })
+    })
+    .await
+}
+
+/// Discovers the folder again rather than trusting an earlier `registry_inspect`.
+#[tauri::command]
+pub async fn registry_add(app: AppHandle, path: String) -> CoreResult<Registry> {
+    off_main(move || {
+        let found = folder::discover(&typed_folder(&path)?)?;
+        save(&app, |registry| {
+            registry.add(found.main_worktree, found.worktrees)
+        })
+    })
+    .await
+}
+
+/// Takes the Project off the list; its files are never touched.
+#[tauri::command]
+pub fn registry_remove(app: AppHandle, path: PathBuf) -> CoreResult<Registry> {
+    save(&app, |registry| {
+        registry.remove(&path);
+        Ok(())
+    })
+}
+
+#[tauri::command]
+pub async fn registry_refresh(app: AppHandle) -> CoreResult<Registry> {
+    off_main(move || refresh(&app)).await
+}
+
+/// Asks git about every Project at once; one failing leaves the others' answers standing.
+/// Saves (and emits) only when something changed.
+fn refresh(app: &AppHandle) -> CoreResult<Registry> {
+    let store = &app.state::<RegistryState>().0;
+    let current = store.current();
+    let refreshed: HashMap<_, _> = thread::scope(|scope| {
+        let workers: Vec<_> = current
+            .projects
+            .iter()
+            .map(|project| scope.spawn(|| (project.path.clone(), folder::refresh(&project.path))))
+            .collect();
+        workers
+            .into_iter()
+            .filter_map(|worker| {
+                let (path, refreshed) = worker.join().unwrap();
+                Some((path, refreshed?))
+            })
+            .collect()
+    });
+
+    let mut next = current.clone();
+    next.apply(&refreshed);
+    if next == current {
+        return Ok(current);
+    }
+    save(app, |registry| {
+        registry.apply(&refreshed);
+        Ok(())
+    })
+}
+
+fn save(
+    app: &AppHandle,
+    change: impl FnOnce(&mut Registry) -> CoreResult<()>,
+) -> CoreResult<Registry> {
+    let next = app.state::<RegistryState>().0.update(change)?;
+    // The change is saved; a Window that misses the event still reads it on its next get.
+    let _ = RegistryChanged(next.clone()).emit(app);
+    Ok(next)
+}
+
+fn typed_folder(typed: &str) -> CoreResult<PathBuf> {
+    let home = std::env::home_dir()
+        .ok_or_else(|| CoreError::new(CoreErrorKind::Io, "the home folder is unknown"))?;
+    folder::typed_folder(typed, &home)
+}
+
+/// git and the folder picker block; they run on a blocking thread, never the main one.
+async fn off_main<T: Send + 'static>(
+    work: impl FnOnce() -> CoreResult<T> + Send + 'static,
+) -> CoreResult<T> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|error| CoreError::new(CoreErrorKind::Io, error.to_string()))?
+}

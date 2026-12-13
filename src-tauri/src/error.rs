@@ -16,9 +16,30 @@ pub enum CoreErrorKind {
     /// The call never reached a command (unknown command, bad arguments, broken IPC).
     /// Produced by the UI side of the bridge, never by a command.
     Ipc,
+    /// `git` is not installed (on macOS: the Xcode Command Line Tools are missing).
+    GitMissing,
+    /// The folder is not inside a git repository.
+    NotARepository,
+    /// The folder is in a bare repository, which has no Main worktree.
+    BareRepository,
+    /// The folder does not exist.
+    FolderMissing,
+    /// git ran and failed (or timed out); the message carries its stderr.
+    GitFailed,
+    /// The folder's repository is already a Project; the message names it.
+    AlreadyRegistered,
 }
 
 pub type CoreResult<T> = Result<T, CoreError>;
+
+impl CoreError {
+    pub fn new(kind: CoreErrorKind, message: impl Into<String>) -> Self {
+        Self {
+            kind,
+            message: message.into(),
+        }
+    }
+}
 
 impl From<std::io::Error> for CoreError {
     fn from(error: std::io::Error) -> Self {

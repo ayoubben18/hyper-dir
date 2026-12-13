@@ -1,13 +1,31 @@
 import { Icon } from "./icons";
 import { MODES, type Mode } from "./modes";
+import { ProjectsPanel, type Reveal } from "./projects-panel";
 import { SettingsPanel } from "./settings-panel";
 
-export function Sidebar({ mode, onHide }: { mode: Mode; onHide: () => void }) {
+type SidebarProps = {
+  mode: Mode;
+  onHide: () => void;
+  /** Whether the Projects panel shows the add card; `onAdding(true)` also opens that panel. */
+  adding: boolean;
+  onAdding: (adding: boolean) => void;
+  reveal: Reveal | null;
+};
+
+export function Sidebar({ mode, onHide, adding, onAdding, reveal }: SidebarProps) {
   const { label, keys, empty } = MODES[mode];
   return (
     <aside className="side" aria-label={label}>
       <PanelHeader title={label} keys={keys} onHide={onHide} />
-      {mode === "settings" ? <SettingsPanel /> : <p className="hint">{empty}</p>}
+      {mode === "settings" && <SettingsPanel />}
+      {mode === "projects" && <ProjectsPanel adding={adding} onAdding={onAdding} reveal={reveal} />}
+      {empty && <p className="hint">{empty}</p>}
+      {mode === "files" && (
+        <button type="button" className="btn side-action" onClick={() => onAdding(true)}>
+          <Icon name="plus" />
+          Add project
+        </button>
+      )}
     </aside>
   );
 }

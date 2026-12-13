@@ -1,0 +1,135 @@
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { type Candidate, CoreProvider, type FakeCore, fakeCore, type Registry } from "../core";
+import { ProjectsPanel } from "./projects-panel";
+
+afterEach(cleanup);
+
+const saved: Registry = {
+  projects: [
+    {
+      path: "/code/app",
+      name: "app",
+      colour: 1,
+      missing: false,
+      worktrees: [
+        { path: "/code/app", head: { kind: "branch", name: "main" }, locked: false, main: true },
+        {
+          path: "/code/app-hotfix",
+          head: { kind: "detached", sha: "9f8e7d6c5b4a" },
+          locked: true,
+          main: false,
+        },
+      ],
+    },
+    {
+      path: "/code/api",
+      name: "api",
+      colour: 2,
+      missing: true,
+      worktrees: [
+        { path: "/code/api", head: { kind: "branch", name: "dev" }, locked: false, main: true },
+      ],
+    },
+  ],
+  revision: 3,
+};
+
+function renderPanel(core: FakeCore, adding = false) {
+  render(
+    <CoreProvider core={core}>
+      <ProjectsPanel adding={adding} onAdding={() => {}} reveal={null} />
+    </CoreProvider>,
+  );
+}
+
+function findWorktrees() {
+  fireEvent.change(screen.getByRole("textbox", { name: "Folder path" }), {
+    target: { value: "~/code/app-feat" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Find worktrees" }));
+}
+
+test("the panel lists each Project with its Worktrees and marks a missing folder", async () => {
+  renderPanel(fakeCore({ registryGet: () => saved }));
+
+  await screen.findByText("2 projects registered.", { exact: false });
+  expect(screen.getByText("app")).toBeTruthy();
+  expect(screen.getByText("main")).toBeTruthy();
+  expect(screen.getByText("detached at 9f8e7d6")).toBeTruthy();
+  expect(screen.getByText("Locked")).toBeTruthy();
+  expect(screen.getByText("dev")).toBeTruthy();
+  expect(screen.getAllByText("Folder missing")).toHaveLength(1);
+});
+
+test("removing a Project asks first and only the confirm removes it", async () => {
+  const registryRemove = vi.fn(() => ({ ...saved, projects: saved.projects.slice(1) }));
+  renderPanel(fakeCore({ registryGet: () => saved, registryRemove }));
+
+  const [removeApp] = await screen.findAllByRole("button", { name: "Remove from list" });
+  fireEvent.click(removeApp);
+  expect(registryRemove).not.toHaveBeenCalled();
+
+  const confirm = screen.getByRole("alert");
+  expect(confirm.textContent).toContain("Remove app from the list?");
+  fireEvent.click(within(confirm).getByRole("button", { name: "Remove from list" }));
+  await waitFor(() => expect(registryRemove).toHaveBeenCalledWith("/code/app"));
+});
+
+test("the add card shows the Worktrees found and adds the Project it resolved to", async () => {
+  const found: Candidate = {
+    path: "/code/app",
+    name: "app",
+    worktrees: saved.projects[0].worktrees,
+    resolvedFrom: { kind: "linkedWorktree", folder: "/code/app-feat" },
+    alreadyRegistered: false,
+  };
+  const registryInspect = vi.fn(() => found);
+  const registryAdd = vi.fn(() => saved);
+  renderPanel(
+    fakeCore({ registryGet: () => ({ projects: [], revision: 0 }), registryInspect, registryAdd }),
+    true,
+  );
+
+  await screen.findByText("0 projects registered.", { exact: false });
+  findWorktrees();
+
+  await screen.findByText("Found 2 worktrees");
+  expect(registryInspect).toHaveBeenCalledWith("~/code/app-feat");
+  expect(screen.getByText("app-feat is a worktree of app; adding app.")).toBeTruthy();
+  expect(screen.getByText("detached at 9f8e7d6")).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Add app" }));
+  await waitFor(() => expect(registryAdd).toHaveBeenCalledWith("/code/app"));
+});
+
+test("the add card shows why a folder is refused", async () => {
+  const core = fakeCore({
+    registryGet: () => saved,
+    registryInspect: () => ({
+      path: "/code/app",
+      name: "app",
+      worktrees: [],
+      resolvedFrom: null,
+      alreadyRegistered: true,
+    }),
+  });
+  renderPanel(core, true);
+  await screen.findByText("2 projects registered.", { exact: false });
+
+  findWorktrees();
+  expect((await screen.findByRole("alert")).textContent).toBe("app is already registered.");
+
+  core.fail("registryInspect", {
+    kind: "notARepository",
+    message: "/code/notes is not inside a git repository",
+  });
+  findWorktrees();
+  await waitFor(() =>
+    expect(screen.getByRole("alert").textContent).toBe(
+      "/code/notes is not inside a git repository",
+    ),
+  );
+  expect(screen.queryByText(/^Found/)).toBeNull();
+});

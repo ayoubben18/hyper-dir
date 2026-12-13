@@ -13,11 +13,7 @@ export const MODES: Record<Mode, { label: string; icon: IconName; keys?: string;
       empty: "Search arrives with cross-project search.",
     },
     changes: { label: "Changes", icon: "diff", empty: "Changes arrive with git status." },
-    projects: {
-      label: "Projects",
-      icon: "projects",
-      empty: "Projects arrive with the project registry.",
-    },
+    projects: { label: "Projects", icon: "projects" },
     window: {
       label: "Window",
       icon: "window",
