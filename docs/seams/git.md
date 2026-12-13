@@ -3,13 +3,13 @@
 **Interface:**
 - `git::Repository::discover(path) -> CoreResult<Repository>` resolves any folder inside a repository (a subfolder, a linked worktree) to its **Main worktree**.
 - `repo.main_worktree() -> &Path` (canonical), `repo.worktrees() -> CoreResult<Vec<Worktree>>`.
-- `Worktree { path, head: Head::Branch(name) | Head::Detached(sha), locked, main }`. Entries git reports as prunable are left out.
+- `Worktree { path, head: Head::Branch { name } | Head::Detached { sha }, locked, main }`. Entries git reports as prunable are left out.
 - Later tasks add read queries on `Repository` (status, log); each returns typed data, never raw output.
 
 Invariants:
 - Read-only: no method writes to a repository, and every run sets `GIT_OPTIONAL_LOCKS=0`, so reading never takes the index lock.
 - Runs are non-interactive (`LC_ALL=C`, no pager, no credential prompts) and time out.
-- Errors are `CoreError` kinds: `git_missing`, `not_a_repository`, `bare_repository`, `folder_missing`, `git_failed` (with git's stderr).
+- Errors are `CoreError` kinds: `gitMissing`, `notARepository`, `bareRepository`, `folderMissing`, `gitFailed` (with git's stderr, or a timeout).
 
 **Files:**
 - `src-tauri/src/git/` — process runner, porcelain parsers, `Repository`, `Worktree`

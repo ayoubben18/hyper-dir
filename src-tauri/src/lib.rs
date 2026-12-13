@@ -1,5 +1,7 @@
 mod bridge;
 mod error;
+#[allow(dead_code, unused_imports)] // Until the Registry, its first caller, lands.
+mod git;
 mod menu;
 mod settings;
 mod store;

@@ -70,7 +70,17 @@ export type CoreErrorKind =
  *  The call never reached a command (unknown command, bad arguments, broken IPC).
  *  Produced by the UI side of the bridge, never by a command.
  */
-"ipc";
+"ipc" | 
+/**  `git` is not installed (on macOS: the Xcode Command Line Tools are missing). */
+"gitMissing" | 
+/**  The folder is not inside a git repository. */
+"notARepository" | 
+/**  The folder is in a bare repository, which has no Main worktree. */
+"bareRepository" | 
+/**  The folder does not exist. */
+"folderMissing" | 
+/**  git ran and failed (or timed out); the message carries its stderr. */
+"gitFailed";
 
 export type Density = "compact" | "normal" | "roomy";
 
