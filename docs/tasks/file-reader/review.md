@@ -33,7 +33,7 @@
 - [reusability-inspector] `watch::open_error` left out of `at_folder` — its message differs
 
 ## Architecture sync
-Applied in place (commit below): tech-stack opener use, Highlighter → settled, Worktree files → settled (`listed`, `open` still introducing).
+Applied in place (commit 44f79e6): tech-stack opener use, Highlighter → settled, Worktree files → settled (`listed`, `open` still introducing).
 
 ### ⬜ Window view seam doc omits the per-Window view this task built
 - **Doc**: docs/seams/window-view.md `**Interface:**` (at its 400-word budget)
