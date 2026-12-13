@@ -39,3 +39,10 @@
 
 ## Architecture sync
 No open findings. Applied in place: new `docs/architecture/tech-stack.md`; core-bridge and theme-tokens seams moved to `settled` (both Checks empty); `ThemeRoot` added to theme-tokens; module setup and cross-module events added to core-bridge's Rust side.
+
+## PR review
+PR #1, 2026-12-13. Seams: 2 applied ✅. Rules: 1 open ⬜. Security: clean.
+
+- ✅ seams — `docs/seams/theme-tokens.md` described user Theme files and a folder watcher that don't exist yet; now describes the built-in catalog only.
+- ✅ seams — the theme-tokens Check missed the `font:` shorthand; it now flags a literal size or quoted family in `font:` too.
+- ⬜ rules (needs-judgment) — built-in Theme ids `builtin/light` / `builtin/dark` are written in both `src-tauri/src/settings/mod.rs:33-34` and `src-tauri/src/themes/catalog.rs:86-87`. Renaming one leaves saved defaults matching no picker option, silently. Fix: let `themes` own the ids (constants or `builtin_id(kind)`) and have `Settings::default()` use them, or make the default "no choice" resolved by the catalog. The dependency direction (settings → themes, while themes listens to settings) is the design call.
