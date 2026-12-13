@@ -12,7 +12,9 @@ Invariants:
 - One listener per resource per Window, closed when its last user unmounts.
 - The core emits a state event only after the change is persisted. App-wide events reach every Window.
 
-Rust side: each feature module owns its `#[tauri::command]` functions and `Event` structs, returns `CoreResult<T>`, and is listed once in `bridge.rs`, the only `tauri_specta::Builder`.
+Rust side: each feature module owns its `#[tauri::command]` functions, `Event` structs and managed State, returns `CoreResult<T>`, and is listed once in `bridge.rs`, the only `tauri_specta::Builder`; `pnpm bindings` then regenerates `bindings.ts` (`cargo test` fails while it is stale).
+
+A module's `setup(app)` is called from `lib.rs` in dependency order; it reacts to another module through that module's event (`SettingsChanged::listen_any`, see `src-tauri/src/themes/mod.rs`), never by calling its internals.
 
 **Files:**
 - `src/core/` — resources, hooks, provider, both adapters; the only UI code that imports `@tauri-apps/*` or `bindings.ts`
@@ -22,5 +24,5 @@ Rust side: each feature module owns its `#[tauri::command]` functions and `Event
 **Adapters:** `tauriCore()` over the generated bindings; `fakeCore(seed)` in memory, with `emit` and `fail` for tests.
 **Callers never:** import `@tauri-apps/api`, a Tauri plugin's JS package or `bindings.ts` outside `src/core/`; read files, git or search in the UI.
 **Check:** `grep -rlE "@tauri-apps/|/bindings" src --include='*.ts' --include='*.tsx' | grep -v '^src/core/'`
-**Status:** introducing
+**Status:** settled
 **Decision:** see ADR-0001

@@ -1,0 +1,37 @@
+{
+  "name": "hyper-dir",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write . && cargo fmt --manifest-path src-tauri/Cargo.toml",
+    "test": "vitest run",
+    "tauri": "tauri",
+    "app:install": "tauri build --bundles app && rm -rf /Applications/hyper-dir.app && cp -R src-tauri/target/release/bundle/macos/hyper-dir.app /Applications/",
+    "bindings": "UPDATE_BINDINGS=1 cargo test --manifest-path src-tauri/Cargo.toml committed_bindings_are_current"
+  },
+  "dependencies": {
+    "@fontsource/geist-mono": "5.3.1",
+    "@fontsource/geist-sans": "5.3.1",
+    "@tauri-apps/api": "2.13.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@tauri-apps/cli": "2.13.0",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "happy-dom": "21.0.4",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  }
+}

@@ -1,0 +1,54 @@
+//! The only `tauri_specta::Builder`: every feature module's commands and events are
+//! listed here once, and the TypeScript bindings are generated from this list.
+
+use tauri::Wry;
+use tauri_specta::{Builder, ErrorHandlingMode, collect_commands, collect_events};
+
+use crate::{menu, settings, themes};
+
+#[cfg(any(test, debug_assertions))]
+pub const BINDINGS_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../src/core/bindings.ts");
+
+pub fn builder() -> Builder<Wry> {
+    Builder::<Wry>::new()
+        .error_handling(ErrorHandlingMode::Result)
+        .commands(collect_commands![
+            settings::settings_get,
+            settings::settings_update,
+            themes::themes_get,
+        ])
+        .events(collect_events![
+            settings::SettingsChanged,
+            themes::ThemesChanged,
+            menu::SettingsRequested,
+        ])
+}
+
+#[cfg(any(test, debug_assertions))]
+pub fn export(builder: &Builder<Wry>, path: &str) -> Result<(), specta_typescript::Error> {
+    builder.export(specta_typescript::Typescript::default(), path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `UPDATE_BINDINGS=1 cargo test bindings` (or `pnpm bindings`) rewrites the file instead.
+    #[test]
+    fn committed_bindings_are_current() {
+        if std::env::var_os("UPDATE_BINDINGS").is_some() {
+            export(&builder(), BINDINGS_PATH).unwrap();
+            return;
+        }
+        let fresh =
+            std::env::temp_dir().join(format!("hyper-dir-bindings-{}.ts", std::process::id()));
+        export(&builder(), fresh.to_str().unwrap()).unwrap();
+        let generated = std::fs::read_to_string(&fresh).unwrap();
+        std::fs::remove_file(&fresh).ok();
+        let committed = std::fs::read_to_string(BINDINGS_PATH).unwrap_or_default();
+        assert!(
+            generated == committed,
+            "src/core/bindings.ts is stale: run `pnpm bindings`"
+        );
+    }
+}

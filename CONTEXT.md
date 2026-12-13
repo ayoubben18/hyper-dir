@@ -16,6 +16,14 @@ _Avoid_: Branch, checkout, clone
 The **Worktree** at the **Project**'s registered folder; the others are linked worktrees.
 _Avoid_: Root, primary
 
+**Missing project**:
+A registered **Project** whose folder is gone from disk. It stays in the **Registry**, marked, until removed or the folder returns.
+_Avoid_: Broken project, stale project
+
+**Repository**:
+A git repository on disk, as the core's Git seam sees it. It becomes a **Project** only once registered; the word stays inside the Git seam.
+_Avoid_: Repo
+
 **Registry**:
 The app-wide list of registered **Projects**, shared by every **Window**.
 _Avoid_: Workspace list, recent projects
@@ -45,16 +53,16 @@ What a search covers: all visible **Projects**, one **Project**, or one **Worktr
 _Avoid_: Filter, search target
 
 **Theme**:
-A named set of colour and font values the UI reads; built-in or a user file.
+A named set of colour and font values the UI reads, either light or dark; built-in or a user file.
 _Avoid_: Skin, colour scheme
 
 **Appearance**:
-Whether the light or the dark **Theme** is shown, or macOS decides (System).
+Whether the light or the dark **Theme** is shown, or macOS decides (System). The user chooses which **Theme** fills each side.
 _Avoid_: Theme mode, colour mode
 
 **Settings**:
-The user's app-wide preferences (**Appearance**, density, text size), shared by every **Window** and kept across relaunches.
-_Avoid_: Preferences, config, prefs
+The user's app-wide preferences (**Appearance**, the light and dark **Theme**, density, text size), shared by every **Window** and kept across relaunches.
+_Avoid_: Preferences, config, prefs, Customize
 
 ## Relationships
 
