@@ -89,8 +89,12 @@ Whether the light or the dark **Theme** is shown, or macOS decides (System). The
 _Avoid_: Theme mode, colour mode
 
 **Settings**:
-The user's app-wide preferences (**Appearance**, the light and dark **Theme**, density, text size), shared by every **Window** and kept across relaunches.
+The user's app-wide preferences (**Appearance**, the light and dark **Theme**, density, text size, the **Search hotkey**, launch at login), shared by every **Window** and kept across relaunches.
 _Avoid_: Preferences, config, prefs, Customize
+
+**Search hotkey**:
+The key combination that opens search in the last used **Window** from any app; pressed again from that search, it hides hyper-dir.
+_Avoid_: Global shortcut, quick search
 
 ## Relationships
 

@@ -8,3 +8,4 @@
 - [Highlighter](highlighter.md) — code is coloured only through `src/reader/highlight/` (Shiki in a Web Worker), by syntax roles the Theme derives · introducing
 - [Window view](window-view.md) — Windows are opened, restored and closed only through `window_view`, one stored view per Window · introducing
 - [Search](search.md) — files are matched only in `search`, through Worktree files; results reach a Window as one patched resource · introducing
+- [Always on](always-on.md) — the Search hotkey, menu bar icon and login item live only in `always_on`, driven by Settings · introducing
