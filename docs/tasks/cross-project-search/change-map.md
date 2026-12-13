@@ -5,7 +5,7 @@ _Predicted from missions 1–3. Not edited afterwards; drift is measured against
 
 ```
 Search (core)             [NEW]        M2 · M3
-                          + search_results · search_in_file · SearchPatch · engine::scan · Source
+                          + search_results · search_in_lines · SearchPatch · engine::scan · Source
                           └ will use   Worktree files · Git seam (files) · Window view (WindowViewChanged)
                                        · worktree_watch (WorktreeChanged) · Registry (RegistryChanged)
                           ▲ will be called by  Search panel · Reader (Find in file)

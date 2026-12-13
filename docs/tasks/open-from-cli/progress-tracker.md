@@ -47,7 +47,7 @@ Hand-written (tweak to existing UI; prototype-ui skipped). Settings panel gains 
 
 ## Missions
 - [ ] Mission 1: Reach a Window for a target — verify: build
-  - `window_view`: `Opening::folder(worktree, folder)` (visibility as `worktree`); `reach(app, Opening)`: find the matching view per the seam rule, focus it or call `open`, then land (`folder` expanded up to the folder and scrolled into view; `file` opened as a kept Tab)
+  - `window_view`: `Opening::folder(worktree, folder)` (visibility as `worktree`); `reach(app, Reach::show(Opening))` (seam `Reach`; always-on adds `lastUsed`): find the matching view per the seam rule, focus it or call `open`, then land (`folder` expanded up to the folder and scrolled into view; `file` opened as a kept Tab)
   - UI: the Files tree scrolls a landed folder into view (reuse the rail-avatar reveal)
   - `bridge.rs`, `pnpm bindings` if a type changed
 - [ ] Mission 2: Open paths from outside the app — verify: build

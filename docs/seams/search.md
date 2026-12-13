@@ -4,7 +4,7 @@
 - The search state (query, names-only, regex, match case, whole word, **Search scope**, collapsed groups) lives in the **Window view**, written by `window_view_set_search`. `search` reacts to `WindowViewChanged`, `WorktreeChanged` and `RegistryChanged`; it has no write command.
 - Results: Window resource `searchResults` (`search_results` + `SearchPatch`, `emit_to` the Window, read with `fold`). A patch is `{ revision, run, seq, reset, ops }`, ops `upsert(entry)` · `remove(key)` · `status`.
 - `Entry` is `content { key, project, path, worktrees, hits }` or `name { key, project, path, worktrees, positions }`. `Status` is `idle` · `running` · `done { capped }` · `invalidQuery { message }`.
-- `search_in_file(target, query)` → match ranges in one file; Find in file uses it.
+- `search_in_lines(lines, query)` → `{ line, start, end }` matches over the lines a view shows (file lines, rendered Markdown blocks, Diff rows); every Find uses it.
 - Engine: `engine::scan(source: &impl Source, plan, cancel, emit)`, pure; `Source` lists and opens files.
 
 Invariants:

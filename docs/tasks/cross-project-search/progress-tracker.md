@@ -50,7 +50,7 @@ Unlocks: always-on's global hotkey opens search by writing a Window view; a late
 - parallel scan → build: `std::thread::scope` + shared `AtomicUsize` index, `AtomicBool` cancel
 - Search panel → introduce `src/search/` (replaces the Search placeholder in `src/shell/panels.tsx`); virtual rows reuse `src/reader/virtual-rows.tsx`
 - open a result → reuse file-reader's open target `{ worktree, path, line, where, keep }`
-- Find in file → its matching moves into `search/` as `search_in_file(target, query)` (critique-plan, 2026-12-13: one matcher, none in the UI); `src/reader/` Find keeps the bar and gains the toggles
+- Find in file → its matching moves into `search/` as `search_in_lines(lines, query)` (critique-plan, 2026-12-13: one matcher, none in the UI; reconcile-roadmap 2026-12-13: takes the view's lines, not a file, so Diff and rendered Markdown Find use it too); `src/reader/` Find keeps the bar and gains the toggles
 
 ## Adopt or Build
 Checked 2026-12-13 (full evidence: `sub-agents-outputs/adopt-or-build.md`).
@@ -81,7 +81,7 @@ Reference: `docs/prototypes/rail-git.html` (user-supplied; prototype-ui skipped)
   - `window_view`: search state fields, `window_view_set_search(state)`
   - `src-tauri/src/search/`: `engine::scan(Source, plan, cancel, emit)` with `WorktreeFiles` and `MemSource` sources; matchers (smart case / regex / word via grep, `search_reader`, binary drop; nucleo path mode + file-name bonus); per-Project grouping with xxh3-128; caps; `thread::scope` workers; one run per Window, cancelled on a new state; 50 ms `SearchPatch` batches (`run`, `seq`, `reset`, ops); scope from `shown` with fallback; `search_results`; re-run on launch when the panel was open
   - UI `src/search/`: `searchResults` fold resource; panel per the UI Spec (field, toggles, switch, Project and Worktree chips with counts, groups, snippets, summary, caps, hidden footer, hints, Invalid pattern), virtualized
-  - `search_in_file(target, query)` → match ranges in one file through the same matcher; file-reader's Find in file switches to it (no matching in the UI) and gains Regex, Match case, Whole word
+  - `search_in_lines(lines, query)` → `{ line, start, end }` matches through the same matcher; Find in file (File and Diff views) switches to it (no matching in the UI) and gains Regex, Match case, Whole word
   - opening: Preview tab at the line, double-click keeps, ⌘-click beside, Worktree chips, Enter / ↓ / ↑; Find bar filled with query and toggles
   - keys and menu: ⌘⇧F, ⌘⌥F (current Project), ⌘P names only; Edit › Find items through `MenuRequested`
   - `bridge.rs`, `pnpm bindings`; tech-stack (commands, events, packages)

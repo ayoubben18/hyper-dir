@@ -45,7 +45,7 @@ Unlocks: a later commit-history view diffs any two revisions through the same `b
 - Diff style default → extend Settings (`diffStyle`) and the Settings panel
 - rows (unified / side by side, folds, change index) → introduce `src/reader/diff/`; renders through reuse of `virtual-rows.tsx`, the Highlighter (two callers per Diff: old and new text) and the code line markup of `src/reader/`
 - word marks → adopt `diff@9.0.0`, imported only in `src/reader/diff/words.ts`
-- find in a Diff → extend file-reader's find to take a line source and a `reveal(index)` (File and Diff views both supply one)
+- find in a Diff → extend file-reader's find to take a line source and a `reveal(index)` (File and Diff views both supply one); matching stays in the core's `search_in_lines` (search seam), never in the UI
 - entry points → extend `src/git/` rows (Changes overview, Git panel lists open with `view: diff` and their `against`; deleted rows clickable) and the Split header in `src/reader/`
 
 ## Adopt or Build
@@ -62,7 +62,7 @@ Checked 2026-12-13.
 | ↳ | lost | fast-diff@1.3.0 · diff-match-patch-es@2.0.1 | unreleased since 2023-06 · character-level only, 438k/wk |
 
 ## UI Spec
-Design supplied: `docs/prototypes/rail-git.html` (prototype step skipped). Copy markup and styles, not code: Split header switch (`paneHead`, `.seg sm` File / Changes `+a −d`), Diff bar (`.diff-sum`, `.what`, Unified / Side by side seg), unified rows (`uniHTML`, `.code.diff .l.add/.del`, two `.n` columns, `.m` marker), side by side (`sbsHTML`, `.sbs`, `.sc.add/.del/.emp`), narrow fallback (`.sbs-note`, container query 619 px), Settings row "Diff style". Not in the prototype: fold bar as a full-width `.hint`-styled row "N unchanged lines"; word marks as a stronger `--add-bg` / `--del-bg` mix (new tokens `--add-word-bg`, `--del-word-bg` in `tokens.css`); "change 2 of 7" and All / Staged / Not staged seg in the Diff bar; Before | After images in two columns with sizes under each; notes (binary, too large, submodule, mode, no changes left) as `.hint` blocks.
+Design supplied: `docs/prototypes/rail-git.html` (prototype step skipped). Copy markup and styles, not code: Split header switch (`paneHead`, `.seg sm` File / Changes `+a −d`), Diff bar (`.diff-sum`, `.what`, Unified / Side by side seg), unified rows (`uniHTML`, `.code.diff .l.add/.del`, two `.n` columns, `.m` marker), side by side (`sbsHTML`, `.sbs`, `.sc.add/.del/.emp`), narrow fallback (`.sbs-note`, container query 619 px), Settings row "Diff style". Not in the prototype: fold bar as a full-width `.hint`-styled row "N unchanged lines"; word marks as a stronger `--add-bg` / `--del-bg` mix (new tokens `--add-bg`, `--del-bg`, derived from `--ok` / `--danger`, plus `--add-word-bg`, `--del-word-bg` in `tokens.css`); "change 2 of 7" and All / Staged / Not staged seg in the Diff bar; Before | After images in two columns with sizes under each; notes (binary, too large, submodule, mode, no changes left) as `.hint` blocks.
 
 ## Missions
 - [ ] Mission 1: Content classification shared — extract `content.rs` from Worktree files — verify: build
@@ -73,9 +73,9 @@ Design supplied: `docs/prototypes/rail-git.html` (prototype step skipped). Copy 
   - `src-tauri/src/file_diff/`: `file_diff_get(worktree, path, from, against)` → `FileDiff { old, new, hunks, added, removed, kind }` (sides via `content::classify`, working tree via `worktree_files`, untracked = all added); `bridge.rs`, `pnpm bindings`
   - `window_view`: Split `view`, `against`, `style`; open target `view` / `against`; `window_view_split_view`; Settings `diffStyle` + Settings panel row (clears overrides)
   - install `diff@9.0.0`; UI `fileDiff` stale resource; `src/reader/diff/`: rows (unified, side by side, folds, pairing), word marks, Diff bar (status, `against` seg, counts, change n of m, style seg), 620 px fallback, images Before | After, notes, no-changes-left
-  - ⌥↓ / ⌥↑; find takes a line source (File and Diff); new-side line number → File at that line
+  - ⌥↓ / ⌥↑; find takes a line source (File and Diff) and matches it with `search_in_lines` if cross-project-search has landed, else file-reader's UI matcher that it later moves; new-side line number → File at that line
   - entry points: Split header switch; Changes overview and Git panel rows open the Diff (`view: diff`) with their `against`; deleted rows clickable
-  - docs: tech-stack (command, Settings field, `diff` dependency); `--add-word-bg` / `--del-word-bg` in `tokens.css`
+  - docs: tech-stack (command, Settings field, `diff` dependency); `--add-bg` / `--del-bg` (from `--ok` / `--danger`) and `--add-word-bg` / `--del-word-bg` in `tokens.css`
 
 ## Mission Summaries
 _Filled in as each mission completes._
