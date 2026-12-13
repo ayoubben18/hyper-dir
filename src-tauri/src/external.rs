@@ -1,9 +1,17 @@
-//! Links that leave the app, opened by macOS in the default browser or mail app.
+//! What leaves the app: links opened by macOS in the default browser or mail app, and a
+//! Worktree opened in the terminal app Settings name.
 
-use tauri::AppHandle;
+use std::path::{Path, PathBuf};
+use tauri::{AppHandle, Manager};
 use tauri_plugin_opener::OpenerExt;
 
+use crate::blocking::off_main;
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
+use crate::settings::SettingsState;
+use crate::worktree_files::confine;
+
+/// Opens a Worktree when Settings name no terminal app.
+const DEFAULT_TERMINAL: &str = "Terminal";
 
 const SCHEMES: [&str; 3] = ["http", "https", "mailto"];
 
@@ -20,6 +28,24 @@ pub fn external_open(app: AppHandle, url: String) -> CoreResult<()> {
     app.opener()
         .open_url(url, None::<&str>)
         .map_err(|error| CoreError::new(CoreErrorKind::Io, error.to_string()))
+}
+
+/// Opens the folder of `worktree` (a Worktree of a registered Project) in the terminal app
+/// Settings name, or Terminal. An app macOS can't find fails as `io`.
+#[tauri::command]
+pub async fn worktree_open_terminal(app: AppHandle, worktree: PathBuf) -> CoreResult<()> {
+    off_main(move || {
+        let folder = confine(&app, &worktree, Path::new(""))?;
+        let chosen = app.state::<SettingsState>().current().terminal_app;
+        let terminal = match chosen.trim() {
+            "" => DEFAULT_TERMINAL,
+            named => named,
+        };
+        app.opener()
+            .open_path(folder.path().to_string_lossy(), Some(terminal))
+            .map_err(|error| CoreError::new(CoreErrorKind::Io, error.to_string()))
+    })
+    .await
 }
 
 fn allowed(url: &str) -> bool {

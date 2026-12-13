@@ -86,6 +86,7 @@ test("applyAppearance maps Settings onto the root element", () => {
     textSize: "small",
     lightTheme: "builtin/light",
     darkTheme: "builtin/dark",
+    terminalApp: "",
     revision: 1,
   };
 

@@ -1,4 +1,5 @@
-import { type Project, registry, useResource } from "../core";
+import { gitStatus, type Project, registry, useResource } from "../core";
+import { byWorktree, changedInProjects } from "../git/changes";
 import { ProjectAvatar } from "./avatar";
 import { Icon } from "./icons";
 import { MODES, type Mode } from "./modes";
@@ -15,8 +16,19 @@ type RailProps = {
 export function Rail({ mode, onMode, gitOpen, onGit, onProject }: RailProps) {
   const state = useResource(registry);
   const projects = state.status === "ready" ? state.data.projects : [];
+  const statuses = useResource(gitStatus);
+  const changed = changedInProjects(
+    projects,
+    byWorktree(statuses.status === "ready" ? statuses.data : null),
+  );
   const button = (m: Mode) => (
-    <RailButton key={m} {...MODES[m]} pressed={mode === m} onClick={() => onMode(m)} />
+    <RailButton
+      key={m}
+      {...MODES[m]}
+      pressed={mode === m}
+      onClick={() => onMode(m)}
+      badge={m === "changes" && changed > 0 ? changed : undefined}
+    />
   );
   return (
     <nav className="rail" aria-label="Projects and panels">
@@ -43,12 +55,20 @@ function RailButton({
   keys,
   pressed,
   onClick,
-}: (typeof MODES)[Mode] & { pressed: boolean; onClick: () => void }) {
+  badge,
+}: (typeof MODES)[Mode] & { pressed: boolean; onClick: () => void; badge?: number }) {
   return (
-    <button type="button" className="rb" aria-pressed={pressed} onClick={onClick}>
+    <button
+      type="button"
+      className="rb"
+      aria-pressed={pressed}
+      aria-label={badge ? `${label}, ${badge} changed` : undefined}
+      onClick={onClick}
+    >
       <Icon name={icon} />
       <span className="lbl">{label}</span>
       {keys && <kbd>{keys}</kbd>}
+      {badge && <span className="badge">{badge}</span>}
     </button>
   );
 }

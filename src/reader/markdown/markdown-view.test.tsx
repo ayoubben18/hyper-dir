@@ -18,7 +18,14 @@ function renderMarkdown(text: string) {
     }),
     windowViewOpen: (target) => {
       opened.push(target);
-      return { revision: 1, projects: {}, tabs: [], splits: [split], focused: 0 };
+      return {
+        revision: 1,
+        projects: {},
+        tabs: [],
+        splits: [split],
+        focused: 0,
+        git: { open: false, worktree: null },
+      };
     },
   });
   const view = render(

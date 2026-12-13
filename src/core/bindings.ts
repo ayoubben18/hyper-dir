@@ -47,6 +47,14 @@ export const commands = {
 	 */
 	externalOpen: (url: string, options?: InvokeOptions) => typedError<null, CoreError>(__TAURI_INVOKE("external_open", { url }, options)),
 	/**
+	 * Opens the folder of `worktree` (a Worktree of a registered Project) in the terminal app
+	 * Settings name, or Terminal. An app macOS can't find fails as `io`.
+	 */
+	worktreeOpenTerminal: (worktree: string, options?: InvokeOptions) => typedError<null, CoreError>(__TAURI_INVOKE("worktree_open_terminal", { worktree }, options)),
+	gitStatusGet: (options?: InvokeOptions) => typedError<GitStatuses_Serialize, CoreError>(__TAURI_INVOKE("git_status_get", undefined, options)),
+	/** Computes every registered Worktree again; each answer arrives as `GitStatusChanged`. */
+	gitStatusRefresh: (options?: InvokeOptions) => typedError<null, CoreError>(__TAURI_INVOKE("git_status_refresh", undefined, options)),
+	/**
 	 * The calling Window's view. Also hands its Followed paths to `worktree_watch`, which
 	 * forgets them when a Window closes.
 	 */
@@ -80,10 +88,16 @@ export const commands = {
 	windowViewScrolled: (split: number, top: number, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_scrolled", { split, top }, options)),
 	/** Shows the Markdown file in the Split at `split` rendered or as source. */
 	windowViewSetMode: (split: number, mode: SplitMode, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_set_mode", { split, mode }, options)),
+	/**
+	 * Opens or closes the calling Window's Git panel, and points it at `worktree` (a Worktree
+	 * of a registered Project, else `notRegistered`). An absent argument keeps its value.
+	 */
+	windowViewGit: (open: boolean | null, worktree: string | null, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_git", { open, worktree }, options)),
 };
 
 /** Events */
 export const events = {
+	gitStatusChanged: makeEvent<GitStatusChanged_Serialize, GitStatusChanged_Deserialize>("git-status-changed"),
 	registryChanged: makeEvent<RegistryChanged_Serialize, RegistryChanged_Deserialize>("registry-changed"),
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
 	settingsRequested: makeEvent<SettingsRequested, SettingsRequested>("settings-requested"),
@@ -154,6 +168,68 @@ export type Candidate_Serialize = {
 	resolvedFrom: ResolvedFrom | null,
 	/**  `name` is then the registered Project's name. */
 	alreadyRegistered: boolean,
+};
+
+/**
+ *  One path git reports as changed. A path deleted in the index but present on disk is two
+ *  Changes with the same `path`: a staged `D` and an untracked `?`.
+ */
+export type Change = Change_Serialize | Change_Deserialize;
+
+/**
+ *  One path git reports as changed. A path deleted in the index but present on disk is two
+ *  Changes with the same `path`: a staged `D` and an untracked `?`.
+ */
+export type Change_Deserialize = {
+	/**  Relative to the Worktree. */
+	path: string,
+	/**  The old path of a rename. */
+	from?: string | null,
+	/**
+	 *  The one letter for the Changes overview and the Files tree: `U` for a conflict, `?`
+	 *  untracked, else the staged side's `A` or `R` over the side not staged.
+	 */
+	letter: Letter,
+	/**
+	 *  Against HEAD, both sides together; `None` for binary, conflicted and untracked files
+	 *  (the Git seam does not count those), and in a branch with no commits yet.
+	 */
+	lines?: Lines | null,
+	staged?: Side_Deserialize | null,
+	unstaged?: Side_Deserialize | null,
+};
+
+/**
+ *  One path git reports as changed. A path deleted in the index but present on disk is two
+ *  Changes with the same `path`: a staged `D` and an untracked `?`.
+ */
+export type Change_Serialize = {
+	/**  Relative to the Worktree. */
+	path: string,
+	/**  The old path of a rename. */
+	from: string | null,
+	/**
+	 *  The one letter for the Changes overview and the Files tree: `U` for a conflict, `?`
+	 *  untracked, else the staged side's `A` or `R` over the side not staged.
+	 */
+	letter: Letter,
+	/**
+	 *  Against HEAD, both sides together; `None` for binary, conflicted and untracked files
+	 *  (the Git seam does not count those), and in a branch with no commits yet.
+	 */
+	lines: Lines | null,
+	staged: Side_Serialize | null,
+	unstaged: Side_Serialize | null,
+};
+
+export type Commit = {
+	/**  Abbreviated, as git shows it. */
+	sha: string,
+	subject: string,
+	/**  Committer time, in Unix seconds. */
+	time: number | null,
+	/**  The Upstream lacks it ("Not pushed yet"). Never true without an Upstream. */
+	unpushed: boolean,
 };
 
 /**  The one error shape every command returns; the UI receives it unchanged. */
@@ -246,9 +322,119 @@ export type Folder = {
 	entries: Entry[],
 };
 
+/**  The Git panel of one Window. */
+export type GitPanel = GitPanel_Serialize | GitPanel_Deserialize;
+
+/**  The Git panel of one Window. */
+export type GitPanel_Deserialize = {
+	open?: boolean,
+	/**
+	 *  The Worktree it shows: the last one picked, or the focused Split's once focus moves
+	 *  to another Tab. Unset until then, and once the Worktree leaves the Registry.
+	 */
+	worktree?: string | null,
+};
+
+/**  The Git panel of one Window. */
+export type GitPanel_Serialize = {
+	open: boolean,
+	/**
+	 *  The Worktree it shows: the last one picked, or the focused Split's once focus moves
+	 *  to another Tab. Unset until then, and once the Worktree leaves the Registry.
+	 */
+	worktree: string | null,
+};
+
+/**  One Worktree's git status as last computed. */
+export type GitStatus = GitStatus_Serialize | GitStatus_Deserialize;
+
+/**  Emitted to every Window each time one Worktree's status is computed. */
+export type GitStatusChanged = GitStatusChanged_Serialize | GitStatusChanged_Deserialize;
+
+/**  Emitted to every Window each time one Worktree's status is computed. */
+export type GitStatusChanged_Deserialize = GitStatus_Deserialize;
+
+/**  Emitted to every Window each time one Worktree's status is computed. */
+export type GitStatusChanged_Serialize = GitStatus_Serialize;
+
+/**  One Worktree's git status as last computed. */
+export type GitStatus_Deserialize = {
+	/**  The Project's Main worktree. */
+	project: string,
+	worktree: string,
+	/**
+	 *  From `revision::next()`, per Worktree: the UI drops a status older than the one it
+	 *  holds for that Worktree.
+	 */
+	revision: number,
+	/**  When it was computed, in Unix seconds. */
+	checked: number | null,
+	/**  Untracked text files carry their line count as `lines.added`. */
+	status: WorktreeStatus_Deserialize,
+	operation?: Operation | null,
+	/**  The last few commits of HEAD, newest first. */
+	commits: Commit[],
+};
+
+/**  One Worktree's git status as last computed. */
+export type GitStatus_Serialize = {
+	/**  The Project's Main worktree. */
+	project: string,
+	worktree: string,
+	/**
+	 *  From `revision::next()`, per Worktree: the UI drops a status older than the one it
+	 *  holds for that Worktree.
+	 */
+	revision: number,
+	/**  When it was computed, in Unix seconds. */
+	checked: number | null,
+	/**  Untracked text files carry their line count as `lines.added`. */
+	status: WorktreeStatus_Serialize,
+	operation: Operation | null,
+	/**  The last few commits of HEAD, newest first. */
+	commits: Commit[],
+};
+
+/**
+ *  Every Worktree's last computed status, in no order. A Worktree not yet computed, or
+ *  whose git failed every time, is absent; one that left the Registry may linger, so the UI
+ *  reads statuses through the Registry.
+ */
+export type GitStatuses = GitStatuses_Serialize | GitStatuses_Deserialize;
+
+/**
+ *  Every Worktree's last computed status, in no order. A Worktree not yet computed, or
+ *  whose git failed every time, is absent; one that left the Registry may linger, so the UI
+ *  reads statuses through the Registry.
+ */
+export type GitStatuses_Deserialize = {
+	/**  From `revision::next()` at the read. */
+	revision: number,
+	worktrees: GitStatus_Deserialize[],
+};
+
+/**
+ *  Every Worktree's last computed status, in no order. A Worktree not yet computed, or
+ *  whose git failed every time, is absent; one that left the Registry may linger, so the UI
+ *  reads statuses through the Registry.
+ */
+export type GitStatuses_Serialize = {
+	/**  From `revision::next()` at the read. */
+	revision: number,
+	worktrees: GitStatus_Serialize[],
+};
+
 export type Head = 
 /**  The short name, `main` rather than `refs/heads/main`. */
 { kind: "branch"; name: string } | { kind: "detached"; sha: string };
+
+/**  A type change shows as `M`, a copy as `A`. */
+export type Letter = "M" | "A" | "D" | "R" | "?" | "U";
+
+export type Lines = {
+	added: number,
+	removed: number,
+};
 
 /**  Where `window_view_open` shows a file. */
 export type OpenTarget = OpenTarget_Serialize | OpenTarget_Deserialize;
@@ -274,6 +460,11 @@ export type OpenTarget_Serialize = {
 	/**  Keep the Tab; otherwise a new Tab is the Preview tab, replacing the old one. */
 	keep: boolean,
 };
+
+/**  An Operation in progress: git stopped part-way and waits for the user. */
+export type Operation = { kind: "merging" } | 
+/**  At commit `step` of `total`; both 0 when git has not written them yet. */
+{ kind: "rebasing"; step: number; total: number } | { kind: "cherryPicking" } | { kind: "reverting" };
 
 export type Place = 
 /**  The focused Split. */
@@ -349,6 +540,7 @@ export type SettingsChanges_Deserialize = {
 	textSize?: TextSize | null,
 	lightTheme?: string | null,
 	darkTheme?: string | null,
+	terminalApp?: string | null,
 };
 
 /**  The fields to change; an absent field keeps its current value. */
@@ -358,6 +550,7 @@ export type SettingsChanges_Serialize = {
 	textSize?: TextSize | null,
 	lightTheme?: string | null,
 	darkTheme?: string | null,
+	terminalApp?: string | null,
 };
 
 /**  The user chose Settings… in the menu; the UI opens its Settings panel. */
@@ -370,6 +563,8 @@ export type Settings_Deserialize = {
 	/**  Theme ids; one that names no Theme of its kind shows the built-in. */
 	lightTheme?: string,
 	darkTheme?: string,
+	/**  The app "Open in terminal" opens a Worktree with; empty means Terminal. */
+	terminalApp?: string,
 	/**  Increments on every save; the UI drops any payload older than the one it holds. */
 	revision?: number,
 };
@@ -381,8 +576,36 @@ export type Settings_Serialize = {
 	/**  Theme ids; one that names no Theme of its kind shows the built-in. */
 	lightTheme: string,
 	darkTheme: string,
+	/**  The app "Open in terminal" opens a Worktree with; empty means Terminal. */
+	terminalApp: string,
 	/**  Increments on every save; the UI drops any payload older than the one it holds. */
 	revision: number,
+};
+
+/**
+ *  One side of a Change: the index against HEAD (staged), or the files against the index
+ *  (not staged).
+ */
+export type Side = Side_Serialize | Side_Deserialize;
+
+/**
+ *  One side of a Change: the index against HEAD (staged), or the files against the index
+ *  (not staged).
+ */
+export type Side_Deserialize = {
+	letter: Letter,
+	/**  `None` for a binary file. */
+	lines?: Lines | null,
+};
+
+/**
+ *  One side of a Change: the index against HEAD (staged), or the files against the index
+ *  (not staged).
+ */
+export type Side_Serialize = {
+	letter: Letter,
+	/**  `None` for a binary file. */
+	lines: Lines | null,
 };
 
 export type Split = Split_Serialize | Split_Deserialize;
@@ -534,6 +757,14 @@ export type Themes_Serialize = {
 	dark: Theme,
 };
 
+export type Upstream = {
+	/**  As git shows it: `origin/main`. */
+	name: string,
+	/**  Commits on HEAD the Upstream lacks, and the reverse; from refs on disk, never fetched. */
+	ahead: number,
+	behind: number,
+};
+
 /**  What one Window shows. */
 export type WindowView = WindowView_Serialize | WindowView_Deserialize;
 
@@ -561,6 +792,7 @@ export type WindowView_Deserialize = {
 	splits?: Split_Deserialize[],
 	/**  Index into `splits`. */
 	focused?: number,
+	git?: GitPanel_Deserialize,
 };
 
 /**  What one Window shows. */
@@ -578,6 +810,7 @@ export type WindowView_Serialize = {
 	splits: Split_Serialize[],
 	/**  Index into `splits`. */
 	focused: number,
+	git: GitPanel_Serialize,
 };
 
 export type Worktree = {
@@ -602,6 +835,30 @@ export type WorktreeChanged = {
 	git: boolean,
 	/**  Too much changed, or events were dropped: re-read everything under `worktree`. */
 	rescan: boolean,
+};
+
+export type WorktreeStatus = WorktreeStatus_Serialize | WorktreeStatus_Deserialize;
+
+export type WorktreeStatus_Deserialize = {
+	/**  The branch, even one with no commits yet; detached carries the full sha. */
+	head: Head,
+	/**  `None` without one, or when its remote branch is gone. */
+	upstream?: Upstream | null,
+	/**  In git's order (tracked by path, then untracked), at most `MAX_CHANGES`. */
+	changes: Change_Deserialize[],
+	/**  Every Change, those past the cap included. */
+	total: number,
+};
+
+export type WorktreeStatus_Serialize = {
+	/**  The branch, even one with no commits yet; detached carries the full sha. */
+	head: Head,
+	/**  `None` without one, or when its remote branch is gone. */
+	upstream: Upstream | null,
+	/**  In git's order (tracked by path, then untracked), at most `MAX_CHANGES`. */
+	changes: Change_Serialize[],
+	/**  Every Change, those past the cap included. */
+	total: number,
 };
 
 /* Tauri Specta runtime */

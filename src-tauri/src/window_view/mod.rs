@@ -1,9 +1,10 @@
 //! The Window view: what one Window shows, kept per Window label in `window-views.json` and
-//! restored on relaunch: what its Files tree has expanded, its Tabs and its Splits. Commands
+//! restored on relaunch: what its Files tree has expanded, its Tabs, its Splits and its Git
+//! panel. Commands
 //! act on the calling Window's view; `WindowViewChanged` goes to that Window only. Expanded
 //! folders and open files git ignores become that Window's Followed paths in
-//! `worktree_watch`. Projects removed from the Registry leave every view, closing their Tabs
-//! (this module listens to `RegistryChanged`).
+//! `worktree_watch`. Projects removed from the Registry leave every view, closing their Tabs,
+//! and a Git panel lets go of a Worktree that left (this module listens to `RegistryChanged`).
 
 mod view;
 
@@ -230,6 +231,40 @@ pub fn window_view_set_mode(
     })
 }
 
+/// Opens or closes the calling Window's Git panel, and points it at `worktree` (a Worktree
+/// of a registered Project, else `notRegistered`). An absent argument keeps its value.
+#[tauri::command]
+pub fn window_view_git(
+    app: AppHandle,
+    window: WebviewWindow,
+    open: Option<bool>,
+    worktree: Option<PathBuf>,
+) -> CoreResult<WindowView> {
+    if let Some(worktree) = &worktree
+        && app
+            .state::<RegistryState>()
+            .current()
+            .owner_of(worktree)
+            .is_none()
+    {
+        return Err(CoreError::new(
+            CoreErrorKind::NotRegistered,
+            format!(
+                "{} is not a Worktree of a registered Project",
+                worktree.display()
+            ),
+        ));
+    }
+    change(&app, window.label(), |view| {
+        if let Some(open) = open {
+            view.git.open = open;
+        }
+        if worktree.is_some() {
+            view.git.worktree = worktree;
+        }
+    })
+}
+
 /// Saves a change to the view of the Window `label`, then tells only that Window.
 fn change(
     app: &AppHandle,
@@ -266,12 +301,13 @@ fn follow(app: &AppHandle, window: &WebviewWindow, project: &Path, worktree: &Pa
 fn drop_removed(app: &AppHandle, registry: &Registry) {
     let state = app.state::<WindowViewState>();
     let removed = |project: &Path| registry.find(project).is_none();
-    if !state.store.current().holds_any(removed) {
+    let gone = |worktree: &Path| registry.owner_of(worktree).is_none();
+    if !state.store.current().holds_any(removed, gone) {
         return;
     }
     let mut dropped = Vec::new();
     let saved = state.store.update(|views| {
-        dropped = views.drop_projects(removed);
+        dropped = views.forget(removed, gone);
         Ok(())
     });
     if saved.is_err() {

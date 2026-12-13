@@ -23,7 +23,7 @@ use crate::error::{CoreError, CoreErrorKind, CoreResult};
 pub use layout::{GitChange, Layout};
 pub use log::Commit;
 pub use operation::Operation;
-pub use status::WorktreeStatus;
+pub use status::{Letter, Lines, WorktreeStatus};
 pub use worktree::Worktree;
 
 /// A non-bare repository, held by its Main worktree.
@@ -105,10 +105,6 @@ impl Repository {
     /// The git status of `worktree` (one of this repository's Worktrees): its HEAD, Upstream
     /// and Changes with line counts per side. Every untracked file is listed (none counted);
     /// past `MAX_CHANGES` the list stops and `total` stays exact.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "git_status calls it in mission 2")
-    )]
     pub fn status(&self, worktree: &Path) -> CoreResult<WorktreeStatus> {
         let output = run::git(
             worktree,
@@ -148,20 +144,12 @@ impl Repository {
 
     /// The Operation in progress in `worktree`, read from its own git dir (a linked
     /// Worktree's `<common>/worktrees/<name>`).
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "git_status calls it in mission 2")
-    )]
     pub fn operation(&self, worktree: &Path) -> CoreResult<Option<Operation>> {
         Ok(operation::read(&git_dir(worktree, "--git-dir")?))
     }
 
     /// The last `count` commits of `worktree`'s HEAD, newest first; empty on a branch with no
     /// commits yet. Marks the ones its Upstream lacks.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "git_status calls it in mission 2")
-    )]
     pub fn log(&self, worktree: &Path, count: usize) -> CoreResult<Vec<Commit>> {
         let refs = run::git(
             worktree,

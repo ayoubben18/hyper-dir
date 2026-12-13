@@ -5,7 +5,8 @@ use tauri::Wry;
 use tauri_specta::{Builder, ErrorHandlingMode, collect_commands, collect_events};
 
 use crate::{
-    external, menu, registry, settings, themes, window_view, worktree_files, worktree_watch,
+    external, git_status, menu, registry, settings, themes, window_view, worktree_files,
+    worktree_watch,
 };
 
 #[cfg(any(test, debug_assertions))]
@@ -31,6 +32,9 @@ pub fn builder() -> Builder<Wry> {
             worktree_files::files_exist,
             worktree_files::file_reveal,
             external::external_open,
+            external::worktree_open_terminal,
+            git_status::git_status_get,
+            git_status::git_status_refresh,
             window_view::window_view_get,
             window_view::window_view_expand_project,
             window_view::window_view_expand,
@@ -42,12 +46,14 @@ pub fn builder() -> Builder<Wry> {
             window_view::window_view_focus,
             window_view::window_view_scrolled,
             window_view::window_view_set_mode,
+            window_view::window_view_git,
         ])
         .events(collect_events![
             settings::SettingsChanged,
             themes::ThemesChanged,
             registry::RegistryChanged,
             worktree_watch::WorktreeChanged,
+            git_status::GitStatusChanged,
             window_view::WindowViewChanged,
             menu::SettingsRequested,
         ])

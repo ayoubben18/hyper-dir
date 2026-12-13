@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   type Appearance,
   type Density,
@@ -67,6 +68,10 @@ export function SettingsPanel() {
           ["large", "Large"],
         ]}
         onChange={(textSize) => change({ textSize })}
+      />
+      <TerminalApp
+        value={current.terminalApp}
+        onChange={(terminalApp) => change({ terminalApp })}
       />
       {update.error && <p className="error">Not saved: {update.error.message}</p>}
     </div>
@@ -172,6 +177,34 @@ function ThemeFiles({ appearance }: { appearance: Appearance }) {
       </div>
       {error && <p className="error">{error.message}</p>}
     </div>
+  );
+}
+
+/** The app "Open in terminal" uses; saved when the field loses focus or on Return. */
+function TerminalApp({ value, onChange }: { value: string; onChange: (app: string) => void }) {
+  const [typed, setTyped] = useState(value);
+  const save = () => {
+    if (typed.trim() !== value) onChange(typed.trim());
+  };
+  return (
+    <label className="set-row">
+      <span>Terminal app</span>
+      <input
+        className="picker"
+        type="text"
+        value={typed}
+        placeholder="Terminal"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        onChange={(e) => setTyped(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") save();
+        }}
+      />
+      <small>Open in terminal opens a worktree with this app, such as iTerm or Ghostty.</small>
+    </label>
   );
 }
 

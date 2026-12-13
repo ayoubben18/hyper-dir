@@ -72,6 +72,26 @@ pub fn exists(file: &Confined) -> bool {
     file.path().is_file()
 }
 
+/// The lines of a text file, as git counts them: a last line without a newline counts.
+/// `None` for a binary file, one over the plain-text limit (~1 MB), a folder or one gone.
+pub fn line_count(file: &Confined) -> Option<u32> {
+    let metadata = fs::metadata(file.path()).ok()?;
+    if !metadata.is_file() || metadata.len() > PLAIN_LIMIT {
+        return None;
+    }
+    let bytes = fs::read(file.path()).ok()?;
+    if binary(&bytes) {
+        return None;
+    }
+    let newlines = bytes.iter().filter(|byte| **byte == b'\n').count();
+    let unterminated = bytes.last().is_some_and(|last| *last != b'\n');
+    Some((newlines + usize::from(unterminated)) as u32)
+}
+
+fn binary(bytes: &[u8]) -> bool {
+    bytes[..bytes.len().min(BINARY_PROBE)].contains(&0)
+}
+
 fn content(path: &Path) -> io::Result<FileContent> {
     let metadata = fs::metadata(path)?;
     let size = metadata.len();
@@ -92,7 +112,7 @@ fn content(path: &Path) -> io::Result<FileContent> {
         return Ok(FileContent::TooLarge { size: size as f64 });
     }
     let bytes = fs::read(path)?;
-    if bytes[..bytes.len().min(BINARY_PROBE)].contains(&0) {
+    if binary(&bytes) {
         return Ok(FileContent::Binary { size: size as f64 });
     }
     let plain = bytes.len() as u64 > PLAIN_LIMIT;

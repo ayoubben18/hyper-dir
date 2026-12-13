@@ -1,5 +1,17 @@
 export type { Core, CoreError, Result } from "./core";
 export { type FakeCore, fakeCore } from "./fake-core";
+export {
+  type Change,
+  type Commit,
+  type GitStatus,
+  type GitStatuses,
+  gitStatus,
+  type Letter,
+  type Lines,
+  type Operation,
+  type Side,
+  type Upstream,
+} from "./git-status";
 export { type CommandState, useCommand, useCoreEvent } from "./hooks";
 export { CoreProvider } from "./provider";
 export {
@@ -32,6 +44,7 @@ export {
 } from "./themes";
 export {
   type ExpandedProject,
+  type GitPanel,
   type OpenTarget,
   type Place,
   type Split,

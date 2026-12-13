@@ -1,4 +1,7 @@
+import type { TabFile } from "../core";
 import { FilesPanel, type Reveal } from "../files/files-panel";
+import { ChangesOverview } from "../git/changes-overview";
+import { GitStatusPanel } from "../git/git-panel";
 import { Icon } from "./icons";
 import { MODES, type Mode } from "./modes";
 import { ProjectsPanel } from "./projects-panel";
@@ -22,6 +25,7 @@ export function Sidebar({ mode, onHide, adding, onAdding, reveal }: SidebarProps
       {mode === "settings" && <SettingsPanel />}
       {mode === "projects" && <ProjectsPanel adding={adding} onAdding={onAdding} reveal={null} />}
       {empty && <p className="hint">{empty}</p>}
+      {mode === "changes" && <ChangesOverview />}
       {mode === "files" && <FilesPanel reveal={reveal} />}
       {mode === "files" && (
         <button type="button" className="btn side-action" onClick={() => onAdding(true)}>
@@ -33,11 +37,19 @@ export function Sidebar({ mode, onHide, adding, onAdding, reveal }: SidebarProps
   );
 }
 
-export function GitPanel({ onHide }: { onHide: () => void }) {
+type GitPanelProps = {
+  onHide: () => void;
+  /** The Worktree it shows, if any. */
+  worktree: string | null;
+  /** What the focused Split shows. */
+  shown: TabFile | null;
+};
+
+export function GitPanel({ onHide, worktree, shown }: GitPanelProps) {
   return (
     <aside className="gitp" aria-label="Git">
       <PanelHeader title="Git" keys="⌘⇧G" onHide={onHide} />
-      <p className="hint">The Git panel fills in with git status.</p>
+      <GitStatusPanel worktree={worktree} shown={shown} />
     </aside>
   );
 }

@@ -3,6 +3,7 @@ mod bridge;
 mod error;
 mod external;
 mod git;
+mod git_status;
 mod menu;
 mod registry;
 mod revision;
@@ -46,6 +47,7 @@ pub fn run() {
             themes::setup(app.handle())?;
             registry::setup(app.handle())?;
             worktree_watch::setup(app.handle());
+            git_status::setup(app.handle());
             window_view::setup(app.handle())?;
             Ok(())
         })

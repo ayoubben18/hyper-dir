@@ -21,6 +21,7 @@ const chosen: Settings = {
   textSize: "medium",
   lightTheme: "paper",
   darkTheme: "ember",
+  terminalApp: "",
   revision: 1,
 };
 
