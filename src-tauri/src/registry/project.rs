@@ -54,6 +54,13 @@ impl Registry {
         self.projects.iter().find(|project| project.path == path)
     }
 
+    /// The Project that has `worktree` among its Worktrees.
+    pub fn owner_of(&self, worktree: &Path) -> Option<&Project> {
+        self.projects
+            .iter()
+            .find(|project| project.worktrees.iter().any(|w| w.path == worktree))
+    }
+
     /// The name the Project at `path` has, or would have once added.
     pub fn name_for(&self, path: &Path) -> String {
         if let Some(project) = self.find(path) {

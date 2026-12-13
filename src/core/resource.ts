@@ -1,4 +1,4 @@
-import { useCallback, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import type { Commands, Core, CoreError, EventName, EventPayload, Result, Unlisten } from "./core";
 import { useCore } from "./provider";
 
@@ -124,22 +124,69 @@ export function useResource<T extends Revisioned, A, E extends EventName>(
   resource: Resource<T, A, E>,
   ...[args]: A extends void ? [] : [A]
 ): ResourceState<T> {
+  return useResources(resource, [args as A])[0];
+}
+
+/** One state per `argsList` item, in order; an item kept across renders is never re-read. */
+export function useResources<T extends Revisioned, A, E extends EventName>(
+  resource: Resource<T, A, E>,
+  argsList: readonly A[],
+): ResourceState<T>[] {
   const core = useCore();
-  const key = JSON.stringify(args ?? null);
-  const latestArgs = useRef(args as A);
-  latestArgs.current = args as A;
+  const keys = argsList.map((args) => JSON.stringify(args ?? null));
+  const wanted = useRef({ keys, argsList });
+  wanted.current = { keys, argsList };
+  const held = useRef(new Map<string, Entry>());
+  const subscriber = useRef<(() => void) | null>(null);
 
   const subscribe = useCallback(
     (notify: () => void) => {
-      const entry = open(core, resource, latestArgs.current, key);
-      entry.subscribers.add(notify);
+      subscriber.current = notify;
+      hold(core, resource, held.current, wanted.current, notify);
       return () => {
-        entry.subscribers.delete(notify);
-        close(core, resource, key, entry);
+        subscriber.current = null;
+        hold(core, resource, held.current, { keys: [], argsList: [] }, notify);
       };
     },
-    [core, resource, key],
+    [core, resource],
   );
-  const snapshot = () => (entriesOf(core, resource).get(key)?.state ?? LOADING) as ResourceState<T>;
+  const joinedKeys = keys.join("\n");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-holds whenever the keys change.
+  useEffect(() => {
+    if (subscriber.current) hold(core, resource, held.current, wanted.current, subscriber.current);
+  }, [core, resource, joinedKeys]);
+
+  const last = useRef<ResourceState<T>[]>([]);
+  const snapshot = () => {
+    const entries = entriesOf(core, resource);
+    const next = keys.map((key) => (entries.get(key)?.state ?? LOADING) as ResourceState<T>);
+    const same =
+      next.length === last.current.length && next.every((state, i) => state === last.current[i]);
+    if (!same) last.current = next;
+    return last.current;
+  };
   return useSyncExternalStore(subscribe, snapshot);
+}
+
+// Opens the entries `keys` names before closing the ones it no longer names, so an entry
+// kept across a change of keys is never closed and read again.
+function hold<T extends Revisioned, A, E extends EventName>(
+  core: Core,
+  resource: Resource<T, A, E>,
+  held: Map<string, Entry>,
+  { keys, argsList }: { keys: string[]; argsList: readonly A[] },
+  notify: () => void,
+) {
+  keys.forEach((key, i) => {
+    if (held.has(key)) return;
+    const entry = open(core, resource, argsList[i] as A, key);
+    entry.subscribers.add(notify);
+    held.set(key, entry);
+  });
+  for (const [key, entry] of held) {
+    if (keys.includes(key)) continue;
+    entry.subscribers.delete(notify);
+    close(core, resource, key, entry);
+    held.delete(key);
+  }
 }

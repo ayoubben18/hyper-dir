@@ -1,6 +1,7 @@
+import { FilesPanel, type Reveal } from "../files/files-panel";
 import { Icon } from "./icons";
 import { MODES, type Mode } from "./modes";
-import { ProjectsPanel, type Reveal } from "./projects-panel";
+import { ProjectsPanel } from "./projects-panel";
 import { SettingsPanel } from "./settings-panel";
 
 type SidebarProps = {
@@ -9,6 +10,7 @@ type SidebarProps = {
   /** Whether the Projects panel shows the add card; `onAdding(true)` also opens that panel. */
   adding: boolean;
   onAdding: (adding: boolean) => void;
+  /** Which Project the Files tree expands and scrolls to. */
   reveal: Reveal | null;
 };
 
@@ -18,8 +20,9 @@ export function Sidebar({ mode, onHide, adding, onAdding, reveal }: SidebarProps
     <aside className="side" aria-label={label}>
       <PanelHeader title={label} keys={keys} onHide={onHide} />
       {mode === "settings" && <SettingsPanel />}
-      {mode === "projects" && <ProjectsPanel adding={adding} onAdding={onAdding} reveal={reveal} />}
+      {mode === "projects" && <ProjectsPanel adding={adding} onAdding={onAdding} reveal={null} />}
       {empty && <p className="hint">{empty}</p>}
+      {mode === "files" && <FilesPanel reveal={reveal} />}
       {mode === "files" && (
         <button type="button" className="btn side-action" onClick={() => onAdding(true)}>
           <Icon name="plus" />

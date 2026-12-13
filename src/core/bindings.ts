@@ -25,6 +25,23 @@ export const commands = {
 	/** Takes the Project off the list; its files are never touched. */
 	registryRemove: (path: string, options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_remove", { path }, options)),
 	registryRefresh: (options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_refresh", undefined, options)),
+	/** The entries of `folder` (relative to `worktree`; `""` is the Worktree itself). */
+	folderList: (worktree: string, folder: string, options?: InvokeOptions) => typedError<Folder, CoreError>(__TAURI_INVOKE("folder_list", { worktree, folder }, options)),
+	/**
+	 * The calling Window's view. Also hands its Followed paths to `worktree_watch`, which
+	 * forgets them when a Window closes.
+	 */
+	windowViewGet: (options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_get", undefined, options)),
+	/**
+	 * Expands or collapses a Project's row in the calling Window's tree. A Missing project
+	 * does not expand (`folderMissing`).
+	 */
+	windowViewExpandProject: (project: string, open: boolean, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_expand_project", { project, open }, options)),
+	/**
+	 * Expands or collapses `folder` (relative to `worktree`; `""` is the Worktree's own row) in
+	 * the calling Window's tree. An expanded folder git ignores is followed.
+	 */
+	windowViewExpand: (worktree: string, folder: string, open: boolean, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_expand", { worktree, folder, open }, options)),
 };
 
 /** Events */
@@ -33,6 +50,7 @@ export const events = {
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
 	settingsRequested: makeEvent<SettingsRequested, SettingsRequested>("settings-requested"),
 	themesChanged: makeEvent<ThemesChanged_Serialize, ThemesChanged_Deserialize>("themes-changed"),
+	windowViewChanged: makeEvent<WindowViewChanged_Serialize, WindowViewChanged_Deserialize>("window-view-changed"),
 	worktreeChanged: makeEvent<WorktreeChanged, WorktreeChanged>("worktree-changed"),
 };
 
@@ -125,9 +143,49 @@ export type CoreErrorKind =
 /**  git ran and failed (or timed out); the message carries its stderr. */
 "gitFailed" | 
 /**  The folder's repository is already a Project; the message names it. */
-"alreadyRegistered";
+"alreadyRegistered" | 
+/**
+ *  The path leaves its Worktree: `..`, an absolute path, a symlink pointing outside, or
+ *  anything under `.git`.
+ */
+"outsideWorktree" | 
+/**  The Worktree is not one of a registered Project's. */
+"notRegistered";
 
 export type Density = "compact" | "normal" | "roomy";
+
+export type Entry = {
+	name: string,
+	kind: EntryKind,
+	/**  git's ignore rules exclude it. Unmarked when git can't answer. */
+	ignored: boolean,
+};
+
+/**  A symlink takes the kind of what it points to; a broken one is a file. */
+export type EntryKind = "folder" | "file";
+
+export type ExpandedProject = ExpandedProject_Serialize | ExpandedProject_Deserialize;
+
+export type ExpandedProject_Deserialize = {
+	/**  The Project's row is expanded. Collapsing a row keeps what is expanded under it. */
+	open?: boolean,
+	/**  By Worktree path: its expanded folders, relative; `""` is the Worktree's own row. */
+	folders?: { [key in string]: string[] },
+};
+
+export type ExpandedProject_Serialize = {
+	/**  The Project's row is expanded. Collapsing a row keeps what is expanded under it. */
+	open: boolean,
+	/**  By Worktree path: its expanded folders, relative; `""` is the Worktree's own row. */
+	folders: { [key in string]: string[] },
+};
+
+export type Folder = {
+	/**  From `revision::next()`: the UI drops a listing older than the one it holds. */
+	revision: number,
+	/**  Folders first, then files, each by name ignoring case. `.git` is left out. */
+	entries: Entry[],
+};
 
 export type Head = 
 /**  The short name, `main` rather than `refs/heads/main`. */
@@ -335,6 +393,40 @@ export type Themes_Serialize = {
 	entries: ThemeEntry_Serialize[],
 	light: Theme,
 	dark: Theme,
+};
+
+/**  What one Window shows. */
+export type WindowView = WindowView_Serialize | WindowView_Deserialize;
+
+/**  Emitted only to the Window whose view changed, after it is saved. */
+export type WindowViewChanged = WindowViewChanged_Serialize | WindowViewChanged_Deserialize;
+
+/**  Emitted only to the Window whose view changed, after it is saved. */
+export type WindowViewChanged_Deserialize = WindowView_Deserialize;
+
+/**  Emitted only to the Window whose view changed, after it is saved. */
+export type WindowViewChanged_Serialize = WindowView_Serialize;
+
+/**  What one Window shows. */
+export type WindowView_Deserialize = {
+	/**
+	 *  The file's revision at this view's last change; the UI drops any payload older than
+	 *  the one it holds.
+	 */
+	revision?: number,
+	/**  By Project path: what the Files tree has expanded in it. */
+	projects?: { [key in string]: ExpandedProject_Deserialize },
+};
+
+/**  What one Window shows. */
+export type WindowView_Serialize = {
+	/**
+	 *  The file's revision at this view's last change; the UI drops any payload older than
+	 *  the one it holds.
+	 */
+	revision: number,
+	/**  By Project path: what the Files tree has expanded in it. */
+	projects: { [key in string]: ExpandedProject_Serialize },
 };
 
 export type Worktree = {

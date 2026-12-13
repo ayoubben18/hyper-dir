@@ -1,0 +1,114 @@
+/* The Files tree, ported from the Rail prototype's `.root`, `.wt` and `.tr`. Rows are
+   virtualized, so each is one flat line indented by `--d`. */
+.ftree {
+  padding: 0 6px 6px;
+}
+
+.root-t {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 30px;
+  margin-top: 4px;
+  padding: 4px 6px 4px 4px;
+  border-radius: var(--radius-m);
+}
+.root-t .rn {
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.root-t .bdg {
+  margin-left: auto;
+}
+.root-t.off {
+  cursor: default;
+  color: var(--text-3);
+}
+
+.wt {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr);
+  column-gap: 6px;
+  row-gap: 1px;
+  align-items: center;
+  width: 100%;
+  padding: 4px 8px 5px 22px;
+  border-radius: var(--radius-s);
+}
+.wt .pth {
+  grid-column: 2;
+  padding-left: 18px;
+}
+
+.tr {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: var(--row-h);
+  margin: 0;
+  padding: 0 8px 0 calc(14px + var(--d, 0) * 13px);
+  border-radius: var(--radius-s);
+  color: var(--text);
+  font-size: var(--ui-size-s);
+  white-space: nowrap;
+}
+.tr.dir {
+  color: var(--text-2);
+}
+.tr .nm {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tr.ign,
+.tr.note {
+  color: var(--text-3);
+}
+.tr.on {
+  background: var(--surface);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .root-t:not(.off):hover,
+  .wt:hover,
+  .tr:not(.note):hover {
+    background: var(--surface-3);
+  }
+  .tr.on:hover {
+    background: var(--surface);
+  }
+}
+
+/* Icons last, in rising specificity: chevrons turn when their row is expanded. */
+.tr svg.i {
+  --icon: 14px;
+  color: var(--text-3);
+}
+.root-t > svg.i:first-child {
+  --icon: 12px;
+}
+.wt > svg.i:first-child {
+  --icon: 10px;
+}
+.root-t > svg.i:first-child,
+.wt > svg.i:first-child,
+.tr.dir > svg.i:first-child {
+  color: var(--text-3);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.tr.dir > svg.i:first-child {
+  --icon: 10px;
+}
+.root-t.off > svg.i:first-child {
+  visibility: hidden;
+}
+.root-t[aria-expanded="true"] > svg.i:first-child,
+.wt[aria-expanded="true"] > svg.i:first-child,
+.tr.dir[aria-expanded="true"] > svg.i:first-child {
+  transform: rotate(90deg);
+}

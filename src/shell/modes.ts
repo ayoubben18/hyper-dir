@@ -5,7 +5,7 @@ export type Mode = "files" | "search" | "changes" | "projects" | "window" | "set
 
 export const MODES: Record<Mode, { label: string; icon: IconName; keys?: string; empty?: string }> =
   {
-    files: { label: "Files", icon: "files", empty: "Files arrive with the file reader." },
+    files: { label: "Files", icon: "files" },
     search: {
       label: "Search",
       icon: "search",

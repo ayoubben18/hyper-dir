@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useCoreEvent } from "../core";
+import type { Reveal } from "../files/files-panel";
 import type { Mode } from "./modes";
 import { GitPanel, Sidebar } from "./panels";
-import type { Reveal } from "./projects-panel";
 import { Rail } from "./rail";
 import "./shell.css";
 import "./projects.css";
@@ -48,7 +48,7 @@ export function Shell() {
           onGit={toggleGit}
           onProject={(path) => {
             setReveal({ path });
-            setMode("projects");
+            setMode("files");
           }}
         />
         {mode && (

@@ -28,6 +28,11 @@ pub enum CoreErrorKind {
     GitFailed,
     /// The folder's repository is already a Project; the message names it.
     AlreadyRegistered,
+    /// The path leaves its Worktree: `..`, an absolute path, a symlink pointing outside, or
+    /// anything under `.git`.
+    OutsideWorktree,
+    /// The Worktree is not one of a registered Project's.
+    NotRegistered,
 }
 
 pub type CoreResult<T> = Result<T, CoreError>;
