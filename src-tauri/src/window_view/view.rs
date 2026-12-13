@@ -6,6 +6,8 @@ use std::{
 };
 use tauri_specta::Event;
 
+use super::visibility::{ShownProject, Visibility};
+use crate::registry::Registry;
 use crate::store::Persisted;
 
 /// What one Window shows.
@@ -24,6 +26,10 @@ pub struct WindowView {
     /// Index into `splits`.
     pub focused: u32,
     pub git: GitPanel,
+    pub visibility: Visibility,
+    /// `visibility` resolved against the Registry; Tabs of Worktrees not listed here stay
+    /// kept but are not drawn.
+    pub shown: Vec<ShownProject>,
 }
 
 impl Default for WindowView {
@@ -35,6 +41,8 @@ impl Default for WindowView {
             splits: vec![Split::default()],
             focused: 0,
             git: GitPanel::default(),
+            visibility: Visibility::default(),
+            shown: Vec::new(),
         }
     }
 }
@@ -45,7 +53,8 @@ impl Default for WindowView {
 pub struct GitPanel {
     pub open: bool,
     /// The Worktree it shows: the last one picked, or the focused Split's once focus moves
-    /// to another Tab. Unset until then, and once the Worktree leaves the Registry.
+    /// to another Tab. When that one is hidden or left the Registry, the focused Split's;
+    /// unset when it shows nothing.
     pub worktree: Option<PathBuf>,
 }
 
@@ -266,6 +275,30 @@ impl WindowView {
         }
     }
 
+    /// Recomputes `shown`, closes the Splits showing Tabs it leaves out (empties the only
+    /// one) and moves the Git panel off a Worktree it leaves out. Call after every change
+    /// and every Registry change.
+    pub fn resolve(&mut self, registry: &Registry) {
+        self.visibility.forget_gone(registry);
+        self.shown = self.visibility.shown(registry);
+        let shown: BTreeSet<PathBuf> = (self.shown.iter())
+            .flat_map(|project| project.worktrees.iter().cloned())
+            .collect();
+        let hidden: Vec<TabFile> = (self.splits.iter())
+            .filter_map(|split| split.tab.clone())
+            .filter(|file| !shown.contains(&file.worktree))
+            .collect();
+        for file in &hidden {
+            match self.showing(file) {
+                Some(split) if self.splits.len() > 1 => self.close_split(split),
+                _ => self.unshow(file),
+            }
+        }
+        if !(self.git.worktree.as_ref()).is_some_and(|worktree| shown.contains(worktree)) {
+            self.git.worktree = self.focused_tab().map(|file| file.worktree.clone());
+        }
+    }
+
     /// The Tab the focused Split shows.
     fn focused_tab(&self) -> Option<&TabFile> {
         (self.splits.get(self.focused as usize)).and_then(|split| split.tab.as_ref())
@@ -297,18 +330,27 @@ impl Persisted for WindowViews {
 }
 
 impl WindowViews {
-    /// An empty view for a label never seen.
-    pub fn view(&self, label: &str) -> WindowView {
-        self.views.get(label).cloned().unwrap_or_default()
+    /// The view of `label`, resolved against `registry`; an empty one, showing everything,
+    /// for a label never seen.
+    pub fn view(&self, label: &str, registry: &Registry) -> WindowView {
+        let mut view = self.views.get(label).cloned().unwrap_or_default();
+        view.resolve(registry);
+        view
     }
 
     /// Call inside `Store::update`, which then bumps the file's revision to the one the view
     /// takes here.
-    pub fn change(&mut self, label: &str, change: impl FnOnce(&mut WindowView)) {
+    pub fn change(
+        &mut self,
+        label: &str,
+        registry: &Registry,
+        change: impl FnOnce(&mut WindowView),
+    ) {
         let revision = self.revision + 1;
         let view = self.views.entry(label.to_owned()).or_default();
         let focused = view.focused_tab().cloned();
         change(view);
+        view.resolve(registry);
         // The Git panel follows focus to another Tab.
         if let Some(now) = view.focused_tab()
             && focused.as_ref() != Some(now)
@@ -318,27 +360,24 @@ impl WindowViews {
         view.revision = revision;
     }
 
-    /// Whether any view holds a Project `removed` picks, or shows a Worktree `gone` picks in
-    /// its Git panel.
-    pub fn holds_any(&self, removed: impl Fn(&Path) -> bool, gone: impl Fn(&Path) -> bool) -> bool {
-        (self.views.values()).any(|view| {
-            view.projects.keys().any(|p| removed(p))
-                || view.tabs.iter().any(|t| removed(&t.project))
-                || view.git.worktree.as_deref().is_some_and(&gone)
-        })
-    }
-
-    /// Drops the Projects `removed` picks from every view, and lets go of a Git panel
-    /// Worktree `gone` picks, inside `Store::update`. Returns each changed view with its
-    /// label and the Worktrees it no longer holds.
-    pub fn forget(
+    /// Brings every view, and one for each `open` Window label, in line with `registry`,
+    /// inside `Store::update`: drops the Projects that left it (their expanded folders and
+    /// Tabs) and resolves the rest again. Returns each view that changed with its label and
+    /// the Worktrees it no longer holds.
+    pub fn follow_registry(
         &mut self,
-        removed: impl Fn(&Path) -> bool,
-        gone: impl Fn(&Path) -> bool,
+        registry: &Registry,
+        open: &[String],
     ) -> Vec<(String, WindowView, BTreeSet<PathBuf>)> {
         let revision = self.revision + 1;
-        let mut dropped = Vec::new();
+        for label in open {
+            // A Window that never changed its view still shows Projects that come and go.
+            self.views.entry(label.clone()).or_default();
+        }
+        let removed = |project: &Path| registry.find(project).is_none();
+        let mut changed = Vec::new();
         for (label, view) in &mut self.views {
+            let before = view.clone();
             let (left, kept) = std::mem::take(&mut view.projects)
                 .into_iter()
                 .partition::<BTreeMap<_, _>, _>(|(project, _)| removed(project));
@@ -347,24 +386,21 @@ impl WindowViews {
                 .into_iter()
                 .partition::<Vec<_>, _>(|tab| removed(&tab.project));
             view.tabs = tabs;
-            let let_go = view.git.worktree.as_deref().is_some_and(&gone);
-            if let_go {
-                view.git.worktree = None;
-            }
-            if left.is_empty() && closed.is_empty() && !let_go {
-                continue;
-            }
             for tab in &closed {
                 view.unshow(&tab.file);
+            }
+            view.resolve(registry);
+            if *view == before {
+                continue;
             }
             view.revision = revision;
             let worktrees = (left.into_values())
                 .flat_map(|expanded| expanded.folders.into_keys())
                 .chain(closed.into_iter().map(|tab| tab.file.worktree))
                 .collect();
-            dropped.push((label.clone(), view.clone(), worktrees));
+            changed.push((label.clone(), view.clone(), worktrees));
         }
-        dropped
+        changed
     }
 }
 
@@ -465,10 +501,34 @@ mod tests {
         assert_eq!(view.splits[0].mode, SplitMode::Rendered);
     }
 
+    /// A Registry of `/code/app` (with a linked `/code/app-feat` when `linked`) and
+    /// `/code/api`.
+    fn registry(linked: bool, api: bool) -> Registry {
+        let worktree = |path: &str| -> crate::git::Worktree {
+            serde_json::from_value(serde_json::json!({
+                "path": path,
+                "head": { "kind": "branch", "name": "main" },
+                "locked": false,
+                "main": !path.ends_with("-feat"),
+            }))
+            .unwrap()
+        };
+        let mut registry = Registry::default();
+        let mut app = vec![worktree(PROJECT)];
+        if linked {
+            app.push(worktree("/code/app-feat"));
+        }
+        registry.add(PROJECT.into(), app).unwrap();
+        if api {
+            (registry.add("/code/api".into(), vec![worktree("/code/api")])).unwrap();
+        }
+        registry
+    }
+
     #[test]
     fn removing_a_project_drops_its_tabs_and_expanded_folders_and_empties_its_splits() {
         let mut views = WindowViews::default();
-        views.change("main", |view| {
+        views.change("main", &registry(false, true), |view| {
             open(view, "a.rs", Place::Here, true);
             view.open(
                 "/code/api".into(),
@@ -483,10 +543,15 @@ mod tests {
             (view.projects.entry(PROJECT.into()).or_default().folders)
                 .insert(PROJECT.into(), [PathBuf::from("src")].into());
         });
+        let without_app = {
+            let mut registry = registry(false, true);
+            registry.remove(Path::new(PROJECT));
+            registry
+        };
 
-        let dropped = views.forget(|project| project == Path::new(PROJECT), |_| false);
+        let dropped = views.follow_registry(&without_app, &[]);
 
-        let view = views.view("main");
+        let view = views.view("main", &without_app);
         assert_eq!(tabs(&view), [("lib.rs", false)]);
         assert_eq!(shown(&view), [None, Some("lib.rs")]);
         assert!(view.projects.is_empty());
@@ -495,19 +560,25 @@ mod tests {
     }
 
     #[test]
-    fn a_view_saved_before_the_git_panel_existed_still_loads_with_its_tabs() {
+    fn a_view_saved_before_the_git_panel_and_visibility_existed_loads_showing_everything() {
+        let registry = registry(true, false);
         let mut views = WindowViews::default();
-        views.change("main", |view| open(view, "a.rs", Place::Here, true));
+        views.change("main", &registry, |view| {
+            open(view, "a.rs", Place::Here, true)
+        });
         let mut saved = serde_json::to_value(&views).unwrap();
-        saved["views"]["main"]
-            .as_object_mut()
-            .unwrap()
-            .remove("git");
+        let main = saved["views"]["main"].as_object_mut().unwrap();
+        for field in ["git", "visibility", "shown"] {
+            main.remove(field);
+        }
 
         let loaded: WindowViews = serde_json::from_value(saved).unwrap();
-        let view = loaded.view("main");
+        let view = loaded.view("main", &registry);
         assert_eq!(tabs(&view), [("a.rs", false)]);
-        assert_eq!(view.git, GitPanel::default());
+        assert_eq!(view.git.worktree, Some(PathBuf::from(PROJECT)));
+        assert_eq!(view.visibility, Visibility::default());
+        let worktrees = [PathBuf::from(PROJECT), "/code/app-feat".into()];
+        assert_eq!(view.shown[0].worktrees, worktrees);
     }
 
     #[test]
@@ -515,7 +586,7 @@ mod tests {
         let linked = PathBuf::from("/code/app-feat");
         let mut views = WindowViews::default();
         for label in ["main", "other"] {
-            views.change(label, |view| {
+            views.change(label, &registry(true, false), |view| {
                 view.git = GitPanel {
                     open: true,
                     worktree: Some(if label == "main" {
@@ -526,23 +597,23 @@ mod tests {
                 }
             });
         }
-        let gone = |worktree: &Path| worktree == linked;
-        assert!(views.holds_any(|_| false, gone));
 
-        let dropped = views.forget(|_| false, gone);
+        let without_linked = registry(false, false);
+        let dropped = views.follow_registry(&without_linked, &[]);
 
         assert_eq!(
-            views.view("main").git,
+            views.view("main", &without_linked).git,
             GitPanel {
                 open: true,
                 worktree: None
             }
         );
         assert_eq!(
-            views.view("other").git.worktree,
+            views.view("other", &without_linked).git.worktree,
             Some(PathBuf::from(PROJECT))
         );
+        // Both views showed the linked Worktree, so both change.
         let labels: Vec<_> = dropped.iter().map(|(label, ..)| label.as_str()).collect();
-        assert_eq!(labels, ["main"]);
+        assert_eq!(labels, ["main", "other"]);
     }
 }

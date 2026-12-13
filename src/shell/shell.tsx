@@ -74,7 +74,7 @@ export function Shell() {
         {gitOpen && (
           <GitPanel
             onHide={() => void setGit.run(false, null)}
-            worktree={git?.worktree ?? shown?.worktree ?? null}
+            worktree={git?.worktree ?? null}
             shown={shown}
           />
         )}

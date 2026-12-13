@@ -3,7 +3,6 @@ import {
   type GitStatus,
   gitStatus,
   type Project,
-  registry,
   type TabFile,
   useCommand,
   useResource,
@@ -12,6 +11,7 @@ import {
 import { sameFile } from "../reader/labels";
 import { ProjectAvatar } from "../shell/avatar";
 import { Icon } from "../shell/icons";
+import { useShown } from "../shell/shown";
 import { BranchName } from "../shell/worktree-row";
 import { ChangeRow } from "./change-row";
 import { byWorktree, unlisted } from "./changes";
@@ -27,16 +27,16 @@ type GitStatusPanelProps = {
   shown: TabFile | null;
 };
 
-/** One Worktree's git status: branch, Upstream, Changes, recent commits and its siblings. */
+/** One Worktree's git status: branch, Upstream, Changes, recent commits and its shown siblings. */
 export function GitStatusPanel({ worktree, shown }: GitStatusPanelProps) {
-  const projects = useResource(registry);
+  const shownState = useShown();
   const statuses = useResource(gitStatus);
-  const failed = [projects, statuses].find((state) => state.status === "error");
+  const failed = [shownState, statuses].find((state) => state.status === "error");
   if (failed?.status === "error") {
     return <p className="hint">Git status is unavailable: {failed.error.message}</p>;
   }
-  if (projects.status !== "ready" || statuses.status !== "ready") return null;
-  const project = projects.data.projects.find(
+  if (shownState.status !== "ready" || statuses.status !== "ready") return null;
+  const project = shownState.data.projects.find(
     (p) => !p.missing && p.worktrees.some((w) => w.path === worktree),
   );
   const found = project?.worktrees.find((w) => w.path === worktree);

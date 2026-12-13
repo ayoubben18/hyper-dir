@@ -1,19 +1,20 @@
 //! The Window view: what one Window shows, kept per Window label in `window-views.json` and
-//! restored on relaunch: what its Files tree has expanded, its Tabs, its Splits and its Git
-//! panel. Commands
-//! act on the calling Window's view; `WindowViewChanged` goes to that Window only. Expanded
-//! folders and open files git ignores become that Window's Followed paths in
-//! `worktree_watch`. Projects removed from the Registry leave every view, closing their Tabs,
-//! and a Git panel lets go of a Worktree that left (this module listens to `RegistryChanged`).
+//! restored on relaunch: which Projects and Worktrees it shows, what its Files tree has
+//! expanded, its Tabs, its Splits and its Git panel. Commands act on the calling Window's
+//! view; `WindowViewChanged` goes to that Window only. Expanded folders and open files git
+//! ignores become that Window's Followed paths in `worktree_watch`. On `RegistryChanged`,
+//! Projects removed from the Registry leave every view, closing their Tabs, and every view's
+//! `shown` is resolved again; each Window whose view changed is told.
 
 mod view;
+mod visibility;
 
 use std::{
     path::{Path, PathBuf},
     sync::Mutex,
     thread,
 };
-use tauri::{AppHandle, Manager, State, WebviewWindow};
+use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_specta::Event;
 
 use crate::blocking::off_main;
@@ -25,6 +26,7 @@ use crate::worktree_files;
 use crate::worktree_watch::WorktreeWatchState;
 use view::WindowViews;
 pub use view::{OpenTarget, SplitMode, TabFile, WindowView, WindowViewChanged};
+pub use visibility::Hideable;
 
 pub struct WindowViewState {
     store: Store<WindowViews>,
@@ -33,10 +35,10 @@ pub struct WindowViewState {
     following: Mutex<()>,
 }
 
-impl WindowViewState {
-    fn view(&self, label: &str) -> WindowView {
-        self.store.current().view(label)
-    }
+/// The view of the Window `label`, resolved against the current Registry.
+fn current_view(app: &AppHandle, label: &str) -> WindowView {
+    let registry = app.state::<RegistryState>().current();
+    (app.state::<WindowViewState>().store.current()).view(label, &registry)
 }
 
 /// Call after `registry::setup` and `worktree_watch::setup`.
@@ -47,19 +49,17 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         following: Mutex::new(()),
     });
     let handle = app.clone();
-    RegistryChanged::listen_any(app, move |event| drop_removed(&handle, &event.payload.0));
+    RegistryChanged::listen_any(app, move |event| follow_registry(&handle, &event.payload.0));
+    // The Registry may have changed while the app was closed, or before the listener above.
+    follow_registry(app, &app.state::<RegistryState>().current());
     Ok(())
 }
 
 /// The calling Window's view. Also hands its Followed paths to `worktree_watch`, which
 /// forgets them when a Window closes.
 #[tauri::command]
-pub fn window_view_get(
-    app: AppHandle,
-    window: WebviewWindow,
-    state: State<'_, WindowViewState>,
-) -> CoreResult<WindowView> {
-    let view = state.view(window.label());
+pub fn window_view_get(app: AppHandle, window: WebviewWindow) -> CoreResult<WindowView> {
+    let view = current_view(&app, window.label());
     let worktrees = view.worktrees();
     // git answers which folders are ignored; the tree need not wait for it.
     thread::spawn(move || {
@@ -166,7 +166,7 @@ pub async fn window_view_close_tab(
     file: TabFile,
 ) -> CoreResult<WindowView> {
     off_main(move || {
-        let closed = (app.state::<WindowViewState>().view(window.label()).tabs)
+        let closed = (current_view(&app, window.label()).tabs)
             .into_iter()
             .find(|tab| tab.file == file);
         let view = change(&app, window.label(), |view| view.close_tab(&file))?;
@@ -240,20 +240,8 @@ pub fn window_view_git(
     open: Option<bool>,
     worktree: Option<PathBuf>,
 ) -> CoreResult<WindowView> {
-    if let Some(worktree) = &worktree
-        && app
-            .state::<RegistryState>()
-            .current()
-            .owner_of(worktree)
-            .is_none()
-    {
-        return Err(CoreError::new(
-            CoreErrorKind::NotRegistered,
-            format!(
-                "{} is not a Worktree of a registered Project",
-                worktree.display()
-            ),
-        ));
+    if let Some(worktree) = &worktree {
+        registered(&app, &Hideable::Worktree(worktree.clone()))?;
     }
     change(&app, window.label(), |view| {
         if let Some(open) = open {
@@ -265,17 +253,93 @@ pub fn window_view_git(
     })
 }
 
+/// Hides a Project or a Worktree in the calling Window (a registered one, else
+/// `notRegistered`). Its Tabs stay, undrawn, and the Splits showing them close; hiding the
+/// last shown Worktree of a Project hides the Project.
+#[tauri::command]
+pub fn window_view_hide(
+    app: AppHandle,
+    window: WebviewWindow,
+    target: Hideable,
+) -> CoreResult<WindowView> {
+    let registry = registered(&app, &target)?;
+    change(&app, window.label(), |view| {
+        view.visibility.hide(&target, &registry)
+    })
+}
+
+/// Shows a Project or a Worktree in the calling Window again (a registered one, else
+/// `notRegistered`), with its kept Tabs. Showing a Worktree shows its Project.
+#[tauri::command]
+pub fn window_view_show(
+    app: AppHandle,
+    window: WebviewWindow,
+    target: Hideable,
+) -> CoreResult<WindowView> {
+    let registry = registered(&app, &target)?;
+    change(&app, window.label(), |view| {
+        view.visibility.show(&target, &registry)
+    })
+}
+
+/// Call after `registry_add` from the Window that added `project`: shows it there, but for
+/// `hidden_worktrees` (Worktrees of that Project, else `notRegistered`).
+#[tauri::command]
+pub fn window_view_adopt(
+    app: AppHandle,
+    window: WebviewWindow,
+    project: PathBuf,
+    hidden_worktrees: Vec<PathBuf>,
+) -> CoreResult<WindowView> {
+    let registry = registered(&app, &Hideable::Project(project.clone()))?;
+    for worktree in &hidden_worktrees {
+        if registry.owner_of(worktree).map(|owner| &owner.path) != Some(&project) {
+            return Err(not_registered(format!(
+                "{} is not a Worktree of {}",
+                worktree.display(),
+                project.display()
+            )));
+        }
+    }
+    change(&app, window.label(), |view| {
+        (view.visibility).adopt(&project, &hidden_worktrees, &registry)
+    })
+}
+
+/// The current Registry, when it holds `target`.
+fn registered(app: &AppHandle, target: &Hideable) -> CoreResult<Registry> {
+    let registry = app.state::<RegistryState>().current();
+    match target {
+        Hideable::Project(path) if registry.find(path).is_none() => Err(not_registered(format!(
+            "{} is not a registered Project",
+            path.display()
+        ))),
+        Hideable::Worktree(path) if registry.owner_of(path).is_none() => {
+            Err(not_registered(format!(
+                "{} is not a Worktree of a registered Project",
+                path.display()
+            )))
+        }
+        _ => Ok(registry),
+    }
+}
+
+fn not_registered(message: String) -> CoreError {
+    CoreError::new(CoreErrorKind::NotRegistered, message)
+}
+
 /// Saves a change to the view of the Window `label`, then tells only that Window.
 fn change(
     app: &AppHandle,
     label: &str,
     change: impl FnOnce(&mut WindowView),
 ) -> CoreResult<WindowView> {
+    let registry = app.state::<RegistryState>().current();
     let views = app.state::<WindowViewState>().store.update(|views| {
-        views.change(label, change);
+        views.change(label, &registry, change);
         Ok(())
     })?;
-    let view = views.view(label);
+    let view = views.view(label, &registry);
     // Saved already; a Window that misses the event reads it on its next get.
     let _ = WindowViewChanged(view.clone()).emit_to(app, label);
     Ok(view)
@@ -286,7 +350,7 @@ fn change(
 fn follow(app: &AppHandle, window: &WebviewWindow, project: &Path, worktree: &Path) {
     let state = app.state::<WindowViewState>();
     let _following = state.following.lock().unwrap();
-    let paths = state.view(window.label()).read_paths(project, worktree);
+    let paths = current_view(app, window.label()).read_paths(project, worktree);
     let ignored = if paths.is_empty() {
         Ok(Vec::new())
     } else {
@@ -298,22 +362,26 @@ fn follow(app: &AppHandle, window: &WebviewWindow, project: &Path, worktree: &Pa
     }
 }
 
-fn drop_removed(app: &AppHandle, registry: &Registry) {
+fn follow_registry(app: &AppHandle, registry: &Registry) {
     let state = app.state::<WindowViewState>();
-    let removed = |project: &Path| registry.find(project).is_none();
-    let gone = |worktree: &Path| registry.owner_of(worktree).is_none();
-    if !state.store.current().holds_any(removed, gone) {
+    let open: Vec<String> = app.webview_windows().into_keys().collect();
+    if state
+        .store
+        .current()
+        .follow_registry(registry, &open)
+        .is_empty()
+    {
         return;
     }
-    let mut dropped = Vec::new();
+    let mut changed = Vec::new();
     let saved = state.store.update(|views| {
-        dropped = views.forget(removed, gone);
+        changed = views.follow_registry(registry, &open);
         Ok(())
     });
     if saved.is_err() {
         return;
     }
-    for (label, view, worktrees) in dropped {
+    for (label, view, worktrees) in changed {
         let _ = WindowViewChanged(view).emit_to(app, label.as_str());
         let Some(window) = app.get_webview_window(&label) else {
             continue;

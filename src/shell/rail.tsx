@@ -1,9 +1,10 @@
-import { gitStatus, type Project, registry, useResource } from "../core";
+import { gitStatus, type Project, useResource } from "../core";
 import { byWorktree, changedInProjects } from "../git/changes";
 import { ProjectAvatar } from "./avatar";
 import { Icon } from "./icons";
 import { MODES, type Mode } from "./modes";
 import { plural } from "./plural";
+import { useShown } from "./shown";
 
 type RailProps = {
   mode: Mode | null;
@@ -14,8 +15,8 @@ type RailProps = {
 };
 
 export function Rail({ mode, onMode, gitOpen, onGit, onProject }: RailProps) {
-  const state = useResource(registry);
-  const projects = state.status === "ready" ? state.data.projects : [];
+  const shown = useShown();
+  const projects = shown.status === "ready" ? shown.data.projects : [];
   const statuses = useResource(gitStatus);
   const changed = changedInProjects(
     projects,

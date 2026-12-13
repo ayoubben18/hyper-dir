@@ -47,6 +47,9 @@ pub fn builder() -> Builder<Wry> {
             window_view::window_view_scrolled,
             window_view::window_view_set_mode,
             window_view::window_view_git,
+            window_view::window_view_hide,
+            window_view::window_view_show,
+            window_view::window_view_adopt,
         ])
         .events(collect_events![
             settings::SettingsChanged,

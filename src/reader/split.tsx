@@ -3,7 +3,7 @@ import { type Registry, type Split, type SplitMode, useCommand, type WindowView 
 import { Icon } from "../shell/icons";
 import { FileView } from "./file-view";
 import type { Find } from "./find";
-import { identityStyle, labelOf, sameFile, showHere, tabKey } from "./labels";
+import { drawnTabs, identityStyle, labelOf, sameFile, showHere, tabKey } from "./labels";
 import { isMarkdown } from "./markdown";
 
 export const MOST_SPLITS = 3;
@@ -148,7 +148,7 @@ function ModeSwitch({ mode, index }: { mode: SplitMode; index: number }) {
   );
 }
 
-/** The empty Split's offer: the Tabs no Split shows. */
+/** The empty Split's offer: the drawn Tabs no Split shows. */
 function Chooser({
   view,
   registry,
@@ -160,7 +160,9 @@ function Chooser({
 }) {
   const focus = useCommand((c) => c.windowViewFocus);
   const open = useCommand((c) => c.windowViewOpen);
-  const unshown = view.tabs.filter((tab) => !view.splits.some((s) => sameFile(s.tab, tab.file)));
+  const unshown = drawnTabs(view).filter(
+    (tab) => !view.splits.some((s) => sameFile(s.tab, tab.file)),
+  );
   return (
     <div className="empty">
       <p>

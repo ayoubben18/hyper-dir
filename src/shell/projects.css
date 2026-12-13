@@ -145,7 +145,7 @@
 }
 .pm-w {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   column-gap: 6px;
   padding: 3px 0 3px 26px;
@@ -154,6 +154,11 @@
 .pm-w .pth {
   grid-column: 1 / -1;
   padding-left: 18px;
+}
+.pm-w.off .brn {
+  color: var(--text-3);
+  text-decoration: line-through;
+  text-decoration-color: var(--border-strong);
 }
 .pm-f {
   display: flex;
@@ -224,7 +229,15 @@
   background: var(--surface-2);
 }
 .found .pm-w {
+  grid-template-columns: auto minmax(0, 1fr) auto;
   padding-left: 6px;
+}
+.found .pm-w .pth {
+  grid-column: 2 / -1;
+}
+.found input {
+  margin: 0;
+  accent-color: var(--accent);
 }
 
 .s-field {

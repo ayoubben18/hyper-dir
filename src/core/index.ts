@@ -45,8 +45,10 @@ export {
 export {
   type ExpandedProject,
   type GitPanel,
+  type Hideable,
   type OpenTarget,
   type Place,
+  type ShownProject,
   type Split,
   type SplitMode,
   type Tab,

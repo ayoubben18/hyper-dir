@@ -7,9 +7,9 @@
 - `lastUsed` focuses the last focused Window, or reopens every stored view; never in `open`. Outside callers (`hd`, Finder, `always_on`) use `reach`.
 - Launch: `window_view::setup(app, Launch)` opens one **Window** per stored view, or one `everything` Window when none is; `Launch::Quiet` (a login launch) opens none.
 - A view's visibility is `{ projects, worktrees }`, each `all { hidden }` or `only { shown }`. `everything` → both `all`; `project` / `group` → projects `only`, worktrees `all`; `worktree` / `folder` / `file` → both `only`. Newcomers show under `all`, stay hidden under `only`.
-- The payload carries the resolved `shown` Projects and Worktrees; the UI never recomputes them.
+- `window_view_hide` / `window_view_show(target)`; `window_view_adopt(project, hiddenWorktrees)` after `registry_add`. The UI never recomputes the payload's resolved `shown`.
 - Search state (query, toggles, **Search scope**, collapsed groups): `window_view_set_search(state)`; the Search seam reacts to `WindowViewChanged`.
-- Git panel `{ open, worktree }` (`window_view_git`): follows focus to another Tab; cleared when its Worktree leaves.
+- Git panel `{ open, worktree }` (`window_view_git`): the picked Worktree while shown, else the focused Tab's.
 - `WindowsChanged` (app-wide) lists open Windows `{ label, title }`; `window_focus(label)` fronts one.
 
 Invariants:

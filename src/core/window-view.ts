@@ -12,7 +12,7 @@ export type ExpandedProject = ExpandedProject_Serialize;
 export type Split = Split_Serialize;
 export type GitPanel = GitPanel_Serialize;
 export type OpenTarget = OpenTarget_Deserialize;
-export type { Place, SplitMode, Tab, TabFile } from "./bindings";
+export type { Hideable, Place, ShownProject, SplitMode, Tab, TabFile } from "./bindings";
 
 /** The calling Window's view; its event reaches only this Window. */
 export const windowView = defineResource({

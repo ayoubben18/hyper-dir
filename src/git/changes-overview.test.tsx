@@ -66,6 +66,11 @@ const view: WindowView = {
   splits: [{ tab: null, top: 1, line: null, mode: "rendered" }],
   focused: 0,
   git: { open: false, worktree: null },
+  visibility: { projects: { kind: "all", hidden: [] }, worktrees: { kind: "all", hidden: [] } },
+  shown: [
+    { path: "/code/api", worktrees: ["/code/api"] },
+    { path: "/code/app", worktrees: ["/code/app", "/code/app-feat"] },
+  ],
 };
 
 function renderOverview() {
@@ -128,6 +133,7 @@ test("the Git panel without a Worktree asks for one", async () => {
     <CoreProvider
       core={fakeCore({
         registryGet: () => registered,
+        windowViewGet: () => view,
         gitStatusGet: () => ({ revision: 1, worktrees: [] }),
       })}
     >

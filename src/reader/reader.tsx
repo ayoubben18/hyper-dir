@@ -7,7 +7,7 @@ import {
   type WindowView,
   windowView,
 } from "../core";
-import { sameFile, showHere } from "./labels";
+import { drawnTabs, sameFile, showHere } from "./labels";
 import { SplitPane } from "./split";
 import "./reader.css";
 
@@ -61,10 +61,11 @@ function useReaderKeys(view: WindowView) {
       const { view, open, closeTab, split, focus } = latest.current;
       const focused = view.splits[view.focused]?.tab ?? null;
       if (event.ctrlKey && !event.metaKey && !event.altKey && event.code === "Tab") {
-        if (view.tabs.length === 0) return;
-        const at = view.tabs.findIndex((tab) => sameFile(tab.file, focused));
+        const tabs = drawnTabs(view);
+        if (tabs.length === 0) return;
+        const at = tabs.findIndex((tab) => sameFile(tab.file, focused));
         const step = event.shiftKey ? -1 : 1;
-        const next = view.tabs[(at + step + view.tabs.length) % view.tabs.length];
+        const next = tabs[(at + step + tabs.length) % tabs.length];
         void open.run(showHere(next.file));
       } else if (event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
         const digit = /^Digit([1-3])$/.exec(event.code);

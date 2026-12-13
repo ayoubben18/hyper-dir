@@ -31,13 +31,14 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 - `external_open(url)` opens an http, https or mailto link in its default app; any other scheme fails as `unsupportedLink`.
 - `worktree_open_terminal(worktree)` opens a registered Worktree's folder in the Settings' terminal app (`open -a`).
 - `git_status_get` → `GitStatuses { revision, worktrees }`, every computed Worktree's `GitStatus { project, worktree, revision, checked, status, operation, commits }`; `git_status_refresh` recomputes every Worktree (answers arrive as events).
-- `window_view_get` → the calling Window's `WindowView` (expanded folders, Tabs, Splits, focused Split); `window_view_expand_project(project, open)`, `window_view_expand(worktree, folder, open)`, `window_view_open(target)`, `window_view_keep(file)`, `window_view_close_tab(file)`, `window_view_split`, `window_view_close_split(split)`, `window_view_focus(split)`, `window_view_scrolled(split, top)`, `window_view_set_mode(split, mode)` (`rendered` · `source`, for Markdown), `window_view_git(open?, worktree?)` (the Git panel) → `WindowView`.
+- `window_view_get` → the calling Window's `WindowView` (expanded folders, Tabs, Splits, focused Split, `visibility`, resolved `shown: [{ path, worktrees }]`); `window_view_expand_project(project, open)`, `window_view_expand(worktree, folder, open)`, `window_view_open(target)`, `window_view_keep(file)`, `window_view_close_tab(file)`, `window_view_split`, `window_view_close_split(split)`, `window_view_focus(split)`, `window_view_scrolled(split, top)`, `window_view_set_mode(split, mode)` (`rendered` · `source`, for Markdown), `window_view_git(open?, worktree?)` (the Git panel) → `WindowView`.
+- `window_view_hide(target)` / `window_view_show(target)` (`{ kind: project | worktree, path }`), `window_view_adopt(project, hiddenWorktrees)` (after `registry_add`) → `WindowView`.
 
 **Events** (emitted to every Window, except `WindowViewChanged`):
 - `SettingsChanged` after each saved update; `ThemesChanged` when the chosen light or dark Theme changes or a file in the themes folder changes; `RegistryChanged` after each saved add, remove or refresh that changed the Registry.
 - `WorktreeChanged { project, worktree, files, git, rescan }` when files under a Worktree (relative, gitignored left out unless followed) or its git state change; `rescan: true` with no files over ~1000 files or when the OS dropped events.
 - `GitStatusChanged(GitStatus)` each time one Worktree's git status is computed: at launch, for a Worktree new to the Registry, after its `WorktreeChanged`, on refresh. At most 4 Worktrees compute at once, one run each plus one queued; a Missing project has none.
-- `WindowViewChanged` after a saved change to one Window's view, to that Window only.
+- `WindowViewChanged` after a saved change to one Window's view, to that Window only; also when a Registry change alters what it shows.
 - `SettingsRequested` from the native menu's Settings… ⌘,; a stream, not state. Close Window is ⌘⇧W: ⌘W closes a Tab.
 
 **pnpm scripts:**

@@ -25,6 +25,11 @@ function renderMarkdown(text: string) {
         splits: [split],
         focused: 0,
         git: { open: false, worktree: null },
+        visibility: {
+          projects: { kind: "all", hidden: [] },
+          worktrees: { kind: "all", hidden: [] },
+        },
+        shown: [],
       };
     },
   });
