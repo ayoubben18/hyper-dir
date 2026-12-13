@@ -32,6 +32,14 @@ const PATHS = {
       <path d="M8 8.2v3M6.5 9.7h3" />
     </>
   ),
+  group: (
+    <>
+      <rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" />
+      <rect x="9" y="2.5" width="4.5" height="4.5" rx="1" />
+      <rect x="2.5" y="9" width="4.5" height="4.5" rx="1" />
+      <rect x="9" y="9" width="4.5" height="4.5" rx="1" />
+    </>
+  ),
   settings: (
     <>
       <path d="M3 5h5.5M11.5 5H13M3 11h1.5M7.5 11H13" />
@@ -85,6 +93,18 @@ const PATHS = {
     <>
       <path d="M2.5 4.6c0-.6.4-1.1 1-1.1h2.8l1.5 1.5h4.7c.6 0 1 .4 1 1v5.9c0 .6-.4 1-1 1h-9c-.6 0-1-.4-1-1z" />
       <path d="M8 11V7.6M6.4 9.1 8 7.5l1.6 1.6" />
+    </>
+  ),
+  eye: (
+    <>
+      <path d="M2 8s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4z" />
+      <circle cx="8" cy="8" r="1.7" />
+    </>
+  ),
+  eyeoff: (
+    <>
+      <path d="M2 8s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4z" />
+      <path d="M3 13 13 3" />
     </>
   ),
   lock: (

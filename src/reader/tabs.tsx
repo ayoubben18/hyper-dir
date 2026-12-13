@@ -8,9 +8,9 @@ import {
   windowView,
 } from "../core";
 import { Icon } from "../shell/icons";
-import { identityStyle, labelOf, sameFile, showHere, tabKey } from "./labels";
+import { drawnTabs, identityStyle, labelOf, sameFile, showHere, tabKey } from "./labels";
 
-/** The Window view's Tabs, in the titlebar. */
+/** The Window view's drawn Tabs, in the titlebar. */
 export function Tabs() {
   const view = useResource(windowView);
   const projects = useResource(registry);
@@ -34,7 +34,7 @@ function TabStrip({ view, registry }: { view: WindowView; registry: Registry }) 
 
   return (
     <div ref={strip} className="tabs" role="tablist" data-tauri-drag-region>
-      {view.tabs.map((tab) => {
+      {drawnTabs(view).map((tab) => {
         const label = labelOf(registry, tab);
         const focus = sameFile(tab.file, focusedFile);
         const shown = view.splits.some((split) => sameFile(tab.file, split.tab));

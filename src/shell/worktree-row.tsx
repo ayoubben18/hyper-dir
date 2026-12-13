@@ -1,11 +1,21 @@
+import type { ReactNode } from "react";
 import type { Head, Worktree } from "../core";
 import { Icon } from "./icons";
 
-export function WorktreeRow({ worktree }: { worktree: Worktree }) {
+type WorktreeRowProps = {
+  worktree: Worktree;
+  /** Not shown in this Window: struck through. */
+  off?: boolean;
+  /** An action at the row's end. */
+  children?: ReactNode;
+};
+
+export function WorktreeRow({ worktree, off, children }: WorktreeRowProps) {
   return (
-    <div className="pm-w">
+    <div className={off ? "pm-w off" : "pm-w"}>
       <BranchName head={worktree.head} />
       {worktree.locked && <LockedBadge />}
+      {children}
       <span className="pth">{worktree.path}</span>
     </div>
   );

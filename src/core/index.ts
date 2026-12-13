@@ -45,8 +45,10 @@ export {
 export {
   type ExpandedProject,
   type GitPanel,
+  type Hideable,
   type OpenTarget,
   type Place,
+  type ShownProject,
   type Split,
   type SplitMode,
   type Tab,
@@ -54,6 +56,7 @@ export {
   type WindowView,
   windowView,
 } from "./window-view";
+export { type Opening, type OpenWindow, type Windows, windows } from "./windows";
 export {
   type Entry,
   type EntryKind,

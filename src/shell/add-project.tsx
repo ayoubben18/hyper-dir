@@ -2,16 +2,22 @@ import { useState } from "react";
 import { type Candidate, type ResolvedFrom, useCommand } from "../core";
 import { Icon } from "./icons";
 import { plural } from "./plural";
-import { WorktreeRow } from "./worktree-row";
+import { BranchName, LockedBadge } from "./worktree-row";
 
-/** The add card: choose a folder, see the Worktrees git found, then confirm. */
+/**
+ * The add card: choose a folder, see the Worktrees git found, untick the ones to add hidden,
+ * then confirm. The Project is shown in this Window.
+ */
 export function AddProject({ onClose }: { onClose: () => void }) {
   const [folder, setFolder] = useState("");
   const [candidate, setCandidate] = useState<Candidate | null>(null);
+  /** Worktree paths unticked: added hidden in this Window. */
+  const [unticked, setUnticked] = useState<Set<string>>(new Set());
   const [refusal, setRefusal] = useState<string>();
   const pick = useCommand((c) => c.registryPickFolder);
   const inspect = useCommand((c) => c.registryInspect);
   const add = useCommand((c) => c.registryAdd);
+  const adopt = useCommand((c) => c.windowViewAdopt);
 
   const find = async (path: string) => {
     setRefusal(undefined);
@@ -20,6 +26,7 @@ export function AddProject({ onClose }: { onClose: () => void }) {
     if (result.data.alreadyRegistered) {
       return setRefusal(`${result.data.name} is already registered.`);
     }
+    setUnticked(new Set());
     setCandidate(result.data);
   };
   const choose = async () => {
@@ -32,8 +39,16 @@ export function AddProject({ onClose }: { onClose: () => void }) {
   const confirm = async (path: string) => {
     setRefusal(undefined);
     const result = await add.run(path);
-    if (result.status === "ok") onClose();
-    else setRefusal(result.error.message);
+    if (result.status === "error") return setRefusal(result.error.message);
+    // Registered either way; a failure here only leaves it as this Window's view decides.
+    await adopt.run(path, [...unticked]);
+    onClose();
+  };
+  const tick = (worktree: string, ticked: boolean) => {
+    const next = new Set(unticked);
+    if (ticked) next.delete(worktree);
+    else next.add(worktree);
+    setUnticked(next);
   };
 
   if (candidate) {
@@ -45,12 +60,21 @@ export function AddProject({ onClose }: { onClose: () => void }) {
         </h3>
         {candidate.resolvedFrom && <p>{resolveNote(candidate.resolvedFrom, candidate.name)}</p>}
         <p>
-          Git knows these worktrees of <b>{candidate.name}</b>. New worktrees show up when you press
-          Refresh.
+          Git knows these worktrees of <b>{candidate.name}</b>. Untick one to add it hidden. New
+          worktrees show up when you press Refresh.
         </p>
         <div className="found">
           {candidate.worktrees.map((worktree) => (
-            <WorktreeRow key={worktree.path} worktree={worktree} />
+            <label key={worktree.path} className="pm-w">
+              <input
+                type="checkbox"
+                checked={!unticked.has(worktree.path)}
+                onChange={(event) => tick(worktree.path, event.target.checked)}
+              />
+              <BranchName head={worktree.head} />
+              {worktree.locked && <LockedBadge />}
+              <span className="pth">{worktree.path}</span>
+            </label>
           ))}
         </div>
         {refusal && (
@@ -62,7 +86,7 @@ export function AddProject({ onClose }: { onClose: () => void }) {
           <button
             type="button"
             className="btn primary"
-            disabled={add.pending}
+            disabled={add.pending || adopt.pending}
             onClick={() => void confirm(candidate.path)}
           >
             <Icon name="plus" />

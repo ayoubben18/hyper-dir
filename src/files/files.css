@@ -4,13 +4,20 @@
   padding: 0 6px 6px;
 }
 
-.root-t {
+.root-h {
   display: flex;
   align-items: center;
-  gap: 7px;
-  width: 100%;
-  min-height: 30px;
+  gap: 2px;
   margin-top: 4px;
+  padding-right: 2px;
+}
+.root-t {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 30px;
   padding: 4px 6px 4px 4px;
   border-radius: var(--radius-m);
 }
@@ -74,8 +81,58 @@
   background: var(--surface);
 }
 
+/* Hidden in this Window: a Worktree row under its Project, and the Hidden projects section. */
+.hid-wt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 2px 38px;
+  color: var(--text-3);
+  font-size: var(--ui-size-s);
+}
+.hid-wt span {
+  flex: 1;
+  min-width: 0;
+}
+.hid-wt svg.i {
+  --icon: 12px;
+}
+.hid-h {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 30px;
+  margin-top: 10px;
+  padding: 4px 8px 4px 4px;
+  border-top: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  color: var(--text-2);
+  font-weight: 500;
+}
+.hid-r {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 4px 3px 23px;
+}
+.hid-r .t {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  line-height: 1.3;
+}
+.hid-r .t b {
+  font-weight: 500;
+  color: var(--text-2);
+}
+.hid-r .pth {
+  display: block;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .root-t:not(.off):hover,
+  .hid-h:hover,
   .wt:hover,
   .tr:not(.note):hover {
     background: var(--surface-3);
@@ -90,13 +147,15 @@
   --icon: 14px;
   color: var(--text-3);
 }
-.root-t > svg.i:first-child {
+.root-t > svg.i:first-child,
+.hid-h > svg.i:first-child {
   --icon: 12px;
 }
 .wt > svg.i:first-child {
   --icon: 10px;
 }
 .root-t > svg.i:first-child,
+.hid-h > svg.i:first-child,
 .wt > svg.i:first-child,
 .tr.dir > svg.i:first-child {
   color: var(--text-3);
@@ -109,6 +168,7 @@
   visibility: hidden;
 }
 .root-t[aria-expanded="true"] > svg.i:first-child,
+.hid-h[aria-expanded="true"] > svg.i:first-child,
 .wt[aria-expanded="true"] > svg.i:first-child,
 .tr.dir[aria-expanded="true"] > svg.i:first-child {
   transform: rotate(90deg);

@@ -93,16 +93,40 @@ export const commands = {
 	 * of a registered Project, else `notRegistered`). An absent argument keeps its value.
 	 */
 	windowViewGit: (open: boolean | null, worktree: string | null, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_git", { open, worktree }, options)),
+	/**
+	 * Hides a Project or a Worktree in the calling Window (a registered one, else
+	 * `notRegistered`). Its Tabs stay, undrawn, and the Splits showing them close; hiding the
+	 * last shown Worktree of a Project hides the Project.
+	 */
+	windowViewHide: (target: Hideable, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_hide", { target }, options)),
+	/**
+	 * Shows a Project or a Worktree in the calling Window again (a registered one, else
+	 * `notRegistered`), with its kept Tabs. Showing a Worktree shows its Project.
+	 */
+	windowViewShow: (target: Hideable, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_show", { target }, options)),
+	/**
+	 * Call after `registry_add` from the Window that added `project`: shows it there, but for
+	 * `hidden_worktrees` (Worktrees of that Project, else `notRegistered`).
+	 */
+	windowViewAdopt: (project: string, hiddenWorktrees: string[], options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_adopt", { project, hiddenWorktrees }, options)),
+	/** Opens a new Window showing `opening` (see `Opening`) and returns its label. */
+	windowOpen: (opening: Opening, options?: InvokeOptions) => typedError<string, CoreError>(__TAURI_INVOKE("window_open", { opening }, options)),
+	/** Fronts the Window `label`. */
+	windowFocus: (label: string, options?: InvokeOptions) => typedError<null, CoreError>(__TAURI_INVOKE("window_focus", { label }, options)),
+	/** The open Windows with their titles. */
+	windowsGet: (options?: InvokeOptions) => typedError<Windows, CoreError>(__TAURI_INVOKE("windows_get", undefined, options)),
 };
 
 /** Events */
 export const events = {
 	gitStatusChanged: makeEvent<GitStatusChanged_Serialize, GitStatusChanged_Deserialize>("git-status-changed"),
+	newWindowRequested: makeEvent<NewWindowRequested, NewWindowRequested>("new-window-requested"),
 	registryChanged: makeEvent<RegistryChanged_Serialize, RegistryChanged_Deserialize>("registry-changed"),
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
 	settingsRequested: makeEvent<SettingsRequested, SettingsRequested>("settings-requested"),
 	themesChanged: makeEvent<ThemesChanged_Serialize, ThemesChanged_Deserialize>("themes-changed"),
 	windowViewChanged: makeEvent<WindowViewChanged_Serialize, WindowViewChanged_Deserialize>("window-view-changed"),
+	windowsChanged: makeEvent<WindowsChanged, WindowsChanged>("windows-changed"),
 	worktreeChanged: makeEvent<WorktreeChanged, WorktreeChanged>("worktree-changed"),
 };
 
@@ -330,7 +354,8 @@ export type GitPanel_Deserialize = {
 	open?: boolean,
 	/**
 	 *  The Worktree it shows: the last one picked, or the focused Split's once focus moves
-	 *  to another Tab. Unset until then, and once the Worktree leaves the Registry.
+	 *  to another Tab. When that one is hidden or left the Registry, the focused Split's;
+	 *  unset when it shows nothing.
 	 */
 	worktree?: string | null,
 };
@@ -340,7 +365,8 @@ export type GitPanel_Serialize = {
 	open: boolean,
 	/**
 	 *  The Worktree it shows: the last one picked, or the focused Split's once focus moves
-	 *  to another Tab. Unset until then, and once the Worktree leaves the Registry.
+	 *  to another Tab. When that one is hidden or left the Registry, the focused Split's;
+	 *  unset when it shows nothing.
 	 */
 	worktree: string | null,
 };
@@ -428,6 +454,9 @@ export type Head =
 /**  The short name, `main` rather than `refs/heads/main`. */
 { kind: "branch"; name: string } | { kind: "detached"; sha: string };
 
+/**  What `window_view_hide` and `window_view_show` act on, by path. */
+export type Hideable = { kind: "project"; path: string } | { kind: "worktree"; path: string };
+
 /**  A type change shows as `M`, a copy as `A`. */
 export type Letter = "M" | "A" | "D" | "R" | "?" | "U";
 
@@ -435,6 +464,12 @@ export type Lines = {
 	added: number,
 	removed: number,
 };
+
+/**
+ *  The user chose New Window (⌘N); sent to the focused Window only, which opens its New
+ *  window popover.
+ */
+export type NewWindowRequested = null;
 
 /**  Where `window_view_open` shows a file. */
 export type OpenTarget = OpenTarget_Serialize | OpenTarget_Deserialize;
@@ -460,6 +495,27 @@ export type OpenTarget_Serialize = {
 	/**  Keep the Tab; otherwise a new Tab is the Preview tab, replacing the old one. */
 	keep: boolean,
 };
+
+export type OpenWindow = {
+	label: string,
+	/**  The native title: what the Window shows. */
+	title: string,
+};
+
+/**  What a new Window shows. */
+export type Opening = 
+/**  Every Project; newcomers show. */
+{ kind: "everything" } | 
+/**  One Project with all its Worktrees. */
+{ kind: "project"; path: string } | 
+/**  One Worktree of a Project. */
+{ kind: "worktree"; path: string } | 
+/**  One Worktree, with `folder` (relative) expanded in its tree. */
+{ kind: "folder"; worktree: string; folder: string } | 
+/**  One Worktree, with the file (relative) as a kept Tab. */
+{ kind: "file"; worktree: string; path: string } | 
+/**  Several Projects, each with all its Worktrees. */
+{ kind: "group"; paths: string[] };
 
 /**  An Operation in progress: git stopped part-way and waits for the user. */
 export type Operation = { kind: "merging" } | 
@@ -580,6 +636,14 @@ export type Settings_Serialize = {
 	terminalApp: string,
 	/**  Increments on every save; the UI drops any payload older than the one it holds. */
 	revision: number,
+};
+
+export type Showing = { kind: "all"; hidden: string[] } | { kind: "only"; shown: string[] };
+
+/**  A Project the Window shows, with the Worktrees it shows of it, in Registry order. */
+export type ShownProject = {
+	path: string,
+	worktrees: string[],
 };
 
 /**
@@ -765,6 +829,33 @@ export type Upstream = {
 	behind: number,
 };
 
+/**
+ *  Which Projects and Worktrees a Window view shows. Each side lists either what it hides
+ *  (`all`: a Project registered or a Worktree detected later shows) or what it shows
+ *  (`only`: a newcomer stays hidden).
+ */
+export type Visibility = Visibility_Serialize | Visibility_Deserialize;
+
+/**
+ *  Which Projects and Worktrees a Window view shows. Each side lists either what it hides
+ *  (`all`: a Project registered or a Worktree detected later shows) or what it shows
+ *  (`only`: a newcomer stays hidden).
+ */
+export type Visibility_Deserialize = {
+	projects?: Showing,
+	worktrees?: Showing,
+};
+
+/**
+ *  Which Projects and Worktrees a Window view shows. Each side lists either what it hides
+ *  (`all`: a Project registered or a Worktree detected later shows) or what it shows
+ *  (`only`: a newcomer stays hidden).
+ */
+export type Visibility_Serialize = {
+	projects: Showing,
+	worktrees: Showing,
+};
+
 /**  What one Window shows. */
 export type WindowView = WindowView_Serialize | WindowView_Deserialize;
 
@@ -793,6 +884,12 @@ export type WindowView_Deserialize = {
 	/**  Index into `splits`. */
 	focused?: number,
 	git?: GitPanel_Deserialize,
+	visibility?: Visibility_Deserialize,
+	/**
+	 *  `visibility` resolved against the Registry; Tabs of Worktrees not listed here stay
+	 *  kept but are not drawn.
+	 */
+	shown?: ShownProject[],
 };
 
 /**  What one Window shows. */
@@ -811,7 +908,22 @@ export type WindowView_Serialize = {
 	/**  Index into `splits`. */
 	focused: number,
 	git: GitPanel_Serialize,
+	visibility: Visibility_Serialize,
+	/**
+	 *  `visibility` resolved against the Registry; Tabs of Worktrees not listed here stay
+	 *  kept but are not drawn.
+	 */
+	shown: ShownProject[],
 };
+
+/**  The open Windows, by label. */
+export type Windows = {
+	revision: number,
+	windows: OpenWindow[],
+};
+
+/**  Emitted to every Window when a Window opens, closes or changes its title. */
+export type WindowsChanged = Windows;
 
 export type Worktree = {
 	path: string,

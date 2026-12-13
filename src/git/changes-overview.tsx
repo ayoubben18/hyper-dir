@@ -2,18 +2,17 @@ import {
   type GitStatus,
   gitStatus,
   type Project,
-  registry,
   type TabFile,
   useCommand,
   useResource,
   type Worktree,
-  windowView,
 } from "../core";
 import { sameFile } from "../reader/labels";
 import { MOST_SPLITS } from "../reader/split";
 import { ProjectAvatar } from "../shell/avatar";
 import { Icon } from "../shell/icons";
 import { plural } from "../shell/plural";
+import { useShown } from "../shell/shown";
 import { BranchName, headName } from "../shell/worktree-row";
 import { ChangeRow } from "./change-row";
 import { byWorktree, changedCount, changedFiles, lastChecked, unlisted } from "./changes";
@@ -21,19 +20,22 @@ import { AheadBehind, ChangedPill, CheckedLine } from "./marks";
 
 type Entry = { worktree: Worktree; status: GitStatus };
 
-/** Every Worktree with Changes, grouped by Project in Registry order; clean ones at the end. */
+/**
+ * Every shown Worktree with Changes, grouped by Project in Registry order; clean ones at the
+ * end.
+ */
 export function ChangesOverview() {
-  const projects = useResource(registry);
+  const shownState = useShown();
   const statuses = useResource(gitStatus);
-  const view = useResource(windowView);
-  const failed = [projects, statuses].find((state) => state.status === "error");
+  const failed = [shownState, statuses].find((state) => state.status === "error");
   if (failed?.status === "error") {
     return <p className="hint">Changes are unavailable: {failed.error.message}</p>;
   }
-  if (projects.status !== "ready" || statuses.status !== "ready") return null;
+  if (shownState.status !== "ready" || statuses.status !== "ready") return null;
 
+  const { projects, view } = shownState.data;
   const byPath = byWorktree(statuses.data);
-  const present = projects.data.projects.filter((project) => !project.missing);
+  const present = projects.filter((project) => !project.missing);
   const entries = (project: Project): Entry[] =>
     project.worktrees.flatMap((worktree) => {
       const status = byPath.get(worktree.path);
@@ -52,7 +54,7 @@ export function ChangesOverview() {
   );
   const changed = groups.flatMap((group) => group.changed);
   const files = changed.reduce((sum, { status }) => sum + changedCount(status), 0);
-  const shown = view.status === "ready" ? view.data.splits[view.data.focused]?.tab : null;
+  const shown = view.splits[view.focused]?.tab;
 
   return (
     <div className="side-scroll changes">

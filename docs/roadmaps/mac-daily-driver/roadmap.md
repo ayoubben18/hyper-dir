@@ -19,15 +19,15 @@ hyper-dir is the app kept open all day on the user's Mac: every part of the Rail
 - [x] **file-reader** — the tree (Projects → Worktrees → files, virtualized), read-only file viewing: highlighted code (likely adopt Shiki), rendered Markdown with links between files (likely adopt), tabs and up to three Splits, held in a Window view from the start (one Window until `window-views`)
       depends-on: [project-registry, worktree-watching]
       plan: ✅ planned      status: done
-- [ ] **git-status** — per Worktree: branch, ahead/behind upstream, staged / not staged / untracked Changes, per-file status letters, recent commits; the Changes overview and the Git panel; refreshes on watcher events
+- [x] **git-status** — per Worktree: branch, ahead/behind upstream, staged / not staged / untracked Changes, per-file status letters, recent commits; the Changes overview and the Git panel; refreshes on watcher events
       depends-on: [project-registry, worktree-watching, file-reader]
-      plan: ✅ planned      status: in-dev
+      plan: ✅ planned      status: done
 - [ ] **diff-viewer** — read a changed file's diff in a Split, unified or side by side (likely adopt a diff renderer)
       depends-on: [file-reader, git-status]
       plan: ✅ planned      status: pending
 - [ ] **window-views** — multiple Windows, each with its own Window view (visible Projects and Worktrees, hide and show; tabs and Splits already live there), all restored on relaunch
       depends-on: [file-reader]
-      plan: ✅ planned      status: pending
+      plan: ✅ planned      status: in-dev
 - [ ] **cross-project-search** — live scan of file names and contents across the Window's visible Projects (ripgrep's libraries, streamed results), Search scope to one Project or one Worktree, identical files across Worktrees grouped, open a result at its line
       depends-on: [window-views]
       plan: ✅ planned        status: pending

@@ -1,7 +1,14 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { type Candidate, CoreProvider, type FakeCore, fakeCore, type Registry } from "../core";
+import {
+  type Candidate,
+  CoreProvider,
+  type FakeCore,
+  fakeCore,
+  type Registry,
+  type WindowView,
+} from "../core";
 import { ProjectsPanel } from "./projects-panel";
 
 afterEach(cleanup);
@@ -36,6 +43,21 @@ const saved: Registry = {
   revision: 3,
 };
 
+/** A Window view showing every Project and Worktree of `registry`. */
+const showing = (registry: Registry): WindowView => ({
+  revision: 1,
+  projects: {},
+  tabs: [],
+  splits: [{ tab: null, top: 1, line: null, mode: "rendered" }],
+  focused: 0,
+  git: { open: false, worktree: null },
+  visibility: { projects: { kind: "all", hidden: [] }, worktrees: { kind: "all", hidden: [] } },
+  shown: registry.projects.map((p) => ({
+    path: p.path,
+    worktrees: p.worktrees.map((w) => w.path),
+  })),
+});
+
 function renderPanel(core: FakeCore, adding = false) {
   render(
     <CoreProvider core={core}>
@@ -52,7 +74,7 @@ function findWorktrees() {
 }
 
 test("the panel lists each Project with its Worktrees and marks a missing folder", async () => {
-  renderPanel(fakeCore({ registryGet: () => saved }));
+  renderPanel(fakeCore({ registryGet: () => saved, windowViewGet: () => showing(saved) }));
 
   await screen.findByText("2 projects registered.", { exact: false });
   expect(screen.getByText("app")).toBeTruthy();
@@ -63,9 +85,42 @@ test("the panel lists each Project with its Worktrees and marks a missing folder
   expect(screen.getAllByText("Folder missing")).toHaveLength(1);
 });
 
+test("the panel counts the Projects this Window hides and its Hide and Show act on this Window", async () => {
+  const apiHidden: WindowView = {
+    ...showing(saved),
+    visibility: {
+      projects: { kind: "all", hidden: ["/code/api"] },
+      worktrees: { kind: "all", hidden: [] },
+    },
+    shown: [{ path: "/code/app", worktrees: ["/code/app", "/code/app-hotfix"] }],
+  };
+  const windowViewHide = vi.fn(() => apiHidden);
+  const windowViewShow = vi.fn(() => apiHidden);
+  renderPanel(
+    fakeCore({
+      registryGet: () => saved,
+      windowViewGet: () => apiHidden,
+      windowViewHide,
+      windowViewShow,
+    }),
+  );
+
+  await screen.findByText("2 projects registered, 1 hidden.", { exact: false });
+  fireEvent.click(screen.getByRole("button", { name: "Hide worktree detached at 9f8e7d6" }));
+  await waitFor(() =>
+    expect(windowViewHide).toHaveBeenCalledWith({ kind: "worktree", path: "/code/app-hotfix" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Show" }));
+  await waitFor(() =>
+    expect(windowViewShow).toHaveBeenCalledWith({ kind: "project", path: "/code/api" }),
+  );
+});
+
 test("removing a Project asks first and only the confirm removes it", async () => {
   const registryRemove = vi.fn(() => ({ ...saved, projects: saved.projects.slice(1) }));
-  renderPanel(fakeCore({ registryGet: () => saved, registryRemove }));
+  renderPanel(
+    fakeCore({ registryGet: () => saved, windowViewGet: () => showing(saved), registryRemove }),
+  );
 
   const [removeApp] = await screen.findAllByRole("button", { name: "Remove from list" });
   fireEvent.click(removeApp);
@@ -87,8 +142,16 @@ test("the add card shows the Worktrees found and adds the Project it resolved to
   };
   const registryInspect = vi.fn(() => found);
   const registryAdd = vi.fn(() => saved);
+  const windowViewAdopt = vi.fn(() => showing(saved));
+  const empty = { projects: [], revision: 0 };
   renderPanel(
-    fakeCore({ registryGet: () => ({ projects: [], revision: 0 }), registryInspect, registryAdd }),
+    fakeCore({
+      registryGet: () => empty,
+      windowViewGet: () => showing(empty),
+      registryInspect,
+      registryAdd,
+      windowViewAdopt,
+    }),
     true,
   );
 
@@ -100,13 +163,18 @@ test("the add card shows the Worktrees found and adds the Project it resolved to
   expect(screen.getByText("app-feat is a worktree of app; adding app.")).toBeTruthy();
   expect(screen.getByText("detached at 9f8e7d6")).toBeTruthy();
 
+  fireEvent.click(screen.getByRole("checkbox", { name: /detached at 9f8e7d6/ }));
   fireEvent.click(screen.getByRole("button", { name: "Add app" }));
   await waitFor(() => expect(registryAdd).toHaveBeenCalledWith("/code/app"));
+  await waitFor(() =>
+    expect(windowViewAdopt).toHaveBeenCalledWith("/code/app", ["/code/app-hotfix"]),
+  );
 });
 
 test("the add card shows why a folder is refused", async () => {
   const core = fakeCore({
     registryGet: () => saved,
+    windowViewGet: () => showing(saved),
     registryInspect: () => ({
       path: "/code/app",
       name: "app",

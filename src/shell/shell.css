@@ -89,6 +89,7 @@ svg.i {
 }
 
 .window-body {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -197,6 +198,10 @@ svg.i {
   text-align: center;
   color: color-mix(in srgb, var(--warn) 70%, var(--text));
   background: color-mix(in srgb, var(--warn) 20%, var(--surface));
+}
+.rb .badge.n {
+  color: var(--text-2);
+  background: var(--surface-3);
 }
 .rb kbd {
   font-size: var(--ui-size-3xs);

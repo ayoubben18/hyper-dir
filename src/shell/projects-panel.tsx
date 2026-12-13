@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { type Project, registry, useCommand, useResource } from "../core";
+import { type Hideable, type Project, useCommand } from "../core";
 import type { Reveal } from "../files/files-panel";
 import { AddProject } from "./add-project";
 import { ProjectAvatar } from "./avatar";
 import { Icon } from "./icons";
 import { plural } from "./plural";
-import { WorktreeRow } from "./worktree-row";
+import { useShown } from "./shown";
+import { headName, WorktreeRow } from "./worktree-row";
 
 type ProjectsPanelProps = {
   adding: boolean;
@@ -14,14 +15,23 @@ type ProjectsPanelProps = {
 };
 
 export function ProjectsPanel({ adding, onAdding, reveal }: ProjectsPanelProps) {
-  const state = useResource(registry);
+  const state = useShown();
   const refresh = useCommand((c) => c.registryRefresh);
+  const hide = useCommand((c) => c.windowViewHide);
+  const show = useCommand((c) => c.windowViewShow);
 
   if (state.status === "loading") return null;
   if (state.status === "error") {
     return <p className="hint">Projects are unavailable: {state.error.message}</p>;
   }
-  const { projects } = state.data;
+  const { projects } = state.data.registry;
+  const hidden = state.data.hiddenProjects.length;
+  const shownWorktrees = new Map(state.data.projects.map((p) => [p.path, p.worktrees]));
+  const visibility = {
+    hide: (target: Hideable) => void hide.run(target),
+    show: (target: Hideable) => void show.run(target),
+  };
+  const failure = hide.error ?? show.error;
   return (
     <div className="side-scroll pms">
       <div className="pm-top">
@@ -43,20 +53,41 @@ export function ProjectsPanel({ adding, onAdding, reveal }: ProjectsPanelProps) 
           </button>
         </div>
         <small>
-          {plural(projects.length, "project")} registered. Removing one takes it off this list; its
-          files stay on disk.
+          {plural(projects.length, "project")} registered{hidden > 0 && `, ${hidden} hidden`}.
+          Hiding keeps a project registered; removing takes it off this list. Files stay on disk
+          either way.
         </small>
         {refresh.error && <p className="error">Not refreshed: {refresh.error.message}</p>}
+        {failure && (
+          <p className="error">
+            {failure === hide.error ? "Not hidden" : "Not shown"}: {failure.message}
+          </p>
+        )}
       </div>
       {adding && <AddProject onClose={() => onAdding(false)} />}
       {projects.map((project) => (
-        <ProjectCard key={project.path} project={project} reveal={reveal} />
+        <ProjectCard
+          key={project.path}
+          project={project}
+          shown={shownWorktrees.get(project.path) ?? null}
+          visibility={visibility}
+          reveal={reveal}
+        />
       ))}
     </div>
   );
 }
 
-function ProjectCard({ project, reveal }: { project: Project; reveal: Reveal | null }) {
+type ProjectCardProps = {
+  /** As registered. */
+  project: Project;
+  /** Its Worktrees this Window shows; null when it hides the Project. */
+  shown: Project["worktrees"] | null;
+  visibility: { hide: (target: Hideable) => void; show: (target: Hideable) => void };
+  reveal: Reveal | null;
+};
+
+function ProjectCard({ project, shown, visibility, reveal }: ProjectCardProps) {
   const card = useRef<HTMLDivElement>(null);
   const [confirming, setConfirming] = useState(false);
   const remove = useCommand((c) => c.registryRemove);
@@ -74,10 +105,45 @@ function ProjectCard({ project, reveal }: { project: Project; reveal: Reveal | n
           <span className="pth">{project.path}</span>
         </span>
         {project.missing && <span className="bdg miss">Folder missing</span>}
+        {shown ? (
+          <button
+            type="button"
+            className="btn ghost sm"
+            onClick={() => visibility.hide({ kind: "project", path: project.path })}
+          >
+            <Icon name="eyeoff" />
+            Hide
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => visibility.show({ kind: "project", path: project.path })}
+          >
+            <Icon name="eye" />
+            Show
+          </button>
+        )}
       </div>
-      {project.worktrees.map((worktree) => (
-        <WorktreeRow key={worktree.path} worktree={worktree} />
-      ))}
+      {project.worktrees.map((worktree) => {
+        const off = !shown?.some((w) => w.path === worktree.path);
+        const target: Hideable = { kind: "worktree", path: worktree.path };
+        return (
+          <WorktreeRow key={worktree.path} worktree={worktree} off={off}>
+            {shown && project.worktrees.length > 1 && (
+              <button
+                type="button"
+                className="btn ghost sm"
+                aria-label={`${off ? "Show" : "Hide"} worktree ${headName(worktree.head)}`}
+                onClick={() => (off ? visibility.show(target) : visibility.hide(target))}
+              >
+                <Icon name={off ? "eye" : "eyeoff"} />
+                {off ? "Show" : "Hide"}
+              </button>
+            )}
+          </WorktreeRow>
+        );
+      })}
       {confirming ? (
         <div className="confirm" role="alert">
           <p>

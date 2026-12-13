@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import type { OpenTarget, Registry, Tab, TabFile } from "../core";
+import type { OpenTarget, Registry, Tab, TabFile, WindowView } from "../core";
 import { headName } from "../shell/worktree-row";
 
 /** How a Tab or a Split names its file: `project › worktree › folder/ name`. */
@@ -25,6 +25,12 @@ export function labelOf(registry: Registry, { file, project: projectPath }: Tab)
     name: file.path.slice(slash + 1),
     colour: project?.colour ?? null,
   };
+}
+
+/** The Tabs the Window draws: those of Worktrees its view shows. */
+export function drawnTabs(view: WindowView): Tab[] {
+  const shown = new Set(view.shown.flatMap((project) => project.worktrees));
+  return view.tabs.filter((tab) => shown.has(tab.file.worktree));
 }
 
 /** Sets `--pc` to the Project's identity colour, for a dot or bar. */

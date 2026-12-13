@@ -1,7 +1,7 @@
 import type { IconName } from "./icons";
 
 /** What the sidebar shows; one rail button each. */
-export type Mode = "files" | "search" | "changes" | "projects" | "window" | "settings";
+export type Mode = "files" | "search" | "changes" | "projects" | "settings";
 
 export const MODES: Record<Mode, { label: string; icon: IconName; keys?: string; empty?: string }> =
   {
@@ -14,11 +14,5 @@ export const MODES: Record<Mode, { label: string; icon: IconName; keys?: string;
     },
     changes: { label: "Changes", icon: "diff" },
     projects: { label: "Projects", icon: "projects" },
-    window: {
-      label: "Window",
-      icon: "window",
-      keys: "⌘N",
-      empty: "More Windows arrive with window views.",
-    },
     settings: { label: "Settings", icon: "settings", keys: "⌘," },
   };

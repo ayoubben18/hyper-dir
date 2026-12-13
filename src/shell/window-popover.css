@@ -1,0 +1,111 @@
+/* The New window popover (docs/prototypes/rail-git.html `.pop`), beside the rail's foot. */
+.pop {
+  position: absolute;
+  z-index: 40;
+  left: calc(var(--rail-w) + 6px);
+  bottom: 8px;
+  width: min(280px, calc(100vw - var(--rail-w) - 16px));
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+  display: grid;
+  gap: 2px;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  box-shadow: 0 8px 24px var(--shadow-raise);
+  transform-origin: left bottom;
+  animation: pop-in 160ms var(--ease-out);
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateX(-4px);
+  }
+}
+.pop-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 6px 6px;
+}
+.pop-o,
+.win-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: var(--radius-m);
+}
+.win-row {
+  gap: 8px;
+  padding: 4px 8px;
+  font-size: var(--ui-size-s);
+  --icon: 14px;
+}
+.pop-o span {
+  display: grid;
+  line-height: 1.3;
+  min-width: 0;
+}
+.pop-o b {
+  font-weight: 500;
+}
+.pop-o small,
+.win-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pop-o small {
+  color: var(--text-2);
+  font-size: var(--ui-size-xs);
+}
+.pop-o svg.i,
+.win-row svg.i {
+  color: var(--text-3);
+}
+.pop-o:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.pop-o.static {
+  cursor: default;
+  padding-bottom: 2px;
+}
+.pop-o:not(.static, :disabled):hover,
+.win-row:hover {
+  background: var(--surface-3);
+}
+.grp {
+  display: grid;
+  gap: 2px;
+  padding: 0 8px 4px 34px;
+}
+.ck {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 24px;
+  font-size: var(--ui-size-s);
+  cursor: pointer;
+}
+.ck input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+.grp .btn {
+  justify-self: start;
+  margin-top: 4px;
+}
+.pop .error {
+  margin: 4px 8px;
+}
+.pop-sub {
+  font-size: var(--ui-size-xs);
+  color: var(--text-3);
+  padding: 8px 8px 2px;
+  border-top: 1px solid var(--border);
+  margin-top: 6px;
+}

@@ -1,22 +1,29 @@
-import { gitStatus, type Project, registry, useResource } from "../core";
+import { gitStatus, type Project, useResource, windows } from "../core";
 import { byWorktree, changedInProjects } from "../git/changes";
 import { ProjectAvatar } from "./avatar";
 import { Icon } from "./icons";
 import { MODES, type Mode } from "./modes";
 import { plural } from "./plural";
+import { useShown } from "./shown";
+import { WINDOW_BUTTON } from "./window-popover";
 
 type RailProps = {
   mode: Mode | null;
   onMode: (mode: Mode) => void;
   gitOpen: boolean;
   onGit: () => void;
+  /** Whether the New window popover is open. */
+  popover: boolean;
+  onPopover: () => void;
   onProject: (path: string) => void;
 };
 
-export function Rail({ mode, onMode, gitOpen, onGit, onProject }: RailProps) {
-  const state = useResource(registry);
-  const projects = state.status === "ready" ? state.data.projects : [];
+export function Rail({ mode, onMode, gitOpen, onGit, popover, onPopover, onProject }: RailProps) {
+  const shown = useShown();
+  const projects = shown.status === "ready" ? shown.data.projects : [];
   const statuses = useResource(gitStatus);
+  const open = useResource(windows);
+  const windowCount = open.status === "ready" ? open.data.windows.length : 0;
   const changed = changedInProjects(
     projects,
     byWorktree(statuses.status === "ready" ? statuses.data : null),
@@ -27,7 +34,7 @@ export function Rail({ mode, onMode, gitOpen, onGit, onProject }: RailProps) {
       {...MODES[m]}
       pressed={mode === m}
       onClick={() => onMode(m)}
-      badge={m === "changes" && changed > 0 ? changed : undefined}
+      badge={m === "changes" && changed > 0 ? { count: changed, says: "changed" } : undefined}
     />
   );
   return (
@@ -43,7 +50,15 @@ export function Rail({ mode, onMode, gitOpen, onGit, onProject }: RailProps) {
       ))}
       <div className="rail-grow" />
       <RailButton label="Git" icon="git" keys="⌘⇧G" pressed={gitOpen} onClick={onGit} />
-      {button("window")}
+      <RailButton
+        label="Window"
+        icon="window"
+        keys="⌘N"
+        pressed={popover}
+        onClick={onPopover}
+        badge={windowCount > 1 ? { count: windowCount, says: "open", neutral: true } : undefined}
+        {...{ [WINDOW_BUTTON]: "" }}
+      />
       {button("settings")}
     </nav>
   );
@@ -56,19 +71,26 @@ function RailButton({
   pressed,
   onClick,
   badge,
-}: (typeof MODES)[Mode] & { pressed: boolean; onClick: () => void; badge?: number }) {
+  ...data
+}: (typeof MODES)[Mode] & {
+  pressed: boolean;
+  onClick: () => void;
+  /** A count on the button; `neutral` for one that is not a warning. */
+  badge?: { count: number; says: string; neutral?: boolean };
+}) {
   return (
     <button
       type="button"
       className="rb"
       aria-pressed={pressed}
-      aria-label={badge ? `${label}, ${badge} changed` : undefined}
+      aria-label={badge ? `${label}, ${badge.count} ${badge.says}` : undefined}
       onClick={onClick}
+      {...data}
     >
       <Icon name={icon} />
       <span className="lbl">{label}</span>
       {keys && <kbd>{keys}</kbd>}
-      {badge && <span className="badge">{badge}</span>}
+      {badge && <span className={badge.neutral ? "badge n" : "badge"}>{badge.count}</span>}
     </button>
   );
 }

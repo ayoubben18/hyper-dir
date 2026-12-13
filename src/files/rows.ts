@@ -7,11 +7,18 @@ import type {
   WindowView,
   Worktree,
 } from "../core";
+import type { Shown } from "../shell/shown";
 
-/** One line of the flattened tree: Projects → Worktrees → folders and files. */
+/**
+ * One line of the flattened tree: shown Projects → Worktrees → folders and files, then the
+ * Hidden projects section.
+ */
 export type Row =
   | { kind: "project"; key: string; project: Project; open: boolean }
   | { kind: "worktree"; key: string; worktree: Worktree; open: boolean }
+  | { kind: "hiddenWorktree"; key: string; worktree: Worktree }
+  | { kind: "hiddenHeader"; key: string; count: number; open: boolean }
+  | { kind: "hiddenProject"; key: string; project: Project }
   | {
       kind: "entry";
       key: string;
@@ -27,7 +34,7 @@ export type Row =
 export type Listing = (args: FolderArgs) => ResourceState<Folder> | undefined;
 
 /** Every folder whose entries show: expanded, with each ancestor up to its Worktree's row expanded, under an expanded Project. */
-export function shownFolders(projects: Project[], view: WindowView): FolderArgs[] {
+export function shownFolders({ projects, view }: Shown): FolderArgs[] {
   return projects.flatMap((project) =>
     projectOpen(project, view)
       ? project.worktrees.flatMap((worktree) => {
@@ -40,7 +47,9 @@ export function shownFolders(projects: Project[], view: WindowView): FolderArgs[
   );
 }
 
-export function treeRows(projects: Project[], view: WindowView, listing: Listing): Row[] {
+/** `hiddenOpen`: the Hidden projects section is expanded. */
+export function treeRows(shown: Shown, listing: Listing, hiddenOpen: boolean): Row[] {
+  const { projects, view } = shown;
   const rows: Row[] = [];
   const addFolder = (worktree: string, folder: string, depth: number, expanded: Set<string>) => {
     const state = listing({ worktree, folder });
@@ -65,6 +74,10 @@ export function treeRows(projects: Project[], view: WindowView, listing: Listing
     }
   };
 
+  if (projects.length === 0) {
+    const text = "No projects are shown. Add one, or show a hidden project below.";
+    rows.push({ kind: "note", key: "n:none", depth: 0, text });
+  }
   for (const project of projects) {
     const open = projectOpen(project, view);
     rows.push({ kind: "project", key: `p:${project.path}`, project, open });
@@ -75,6 +88,18 @@ export function treeRows(projects: Project[], view: WindowView, listing: Listing
       rows.push({ kind: "worktree", key: `w:${worktree.path}`, worktree, open: worktreeOpen });
       if (worktreeOpen) addFolder(worktree.path, "", 2, expanded);
     }
+    for (const worktree of shown.hiddenWorktrees.get(project.path) ?? []) {
+      rows.push({ kind: "hiddenWorktree", key: `hw:${worktree.path}`, worktree });
+    }
+  }
+  const hidden = shown.hiddenProjects;
+  if (hidden.length === 0) return rows;
+  rows.push({ kind: "hiddenHeader", key: "h", count: hidden.length, open: hiddenOpen });
+  if (!hiddenOpen) return rows;
+  const text = "Left out of the tree, tabs and search. Git still tracks them.";
+  rows.push({ kind: "note", key: "n:hidden", depth: 1, text });
+  for (const project of hidden) {
+    rows.push({ kind: "hiddenProject", key: `hp:${project.path}`, project });
   }
   return rows;
 }

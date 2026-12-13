@@ -11,6 +11,7 @@
 - **Files**: src-tauri/src/window_view/view.rs (`WindowViews::change`, `GitPanel.worktree`), src/shell/shell.tsx (`git?.worktree ?? shown?.worktree`)
 - **Why it matters**: `GitPanel.worktree` is set only when focus moves to another Tab, so a restored view or a panel opened before any focus change holds `None`, and the Shell falls back to the focused Split's Worktree. The rule is split across the Window view seam; the next reader of the panel state (window-views, always-on) has to copy the Shell's fallback or show nothing.
 - **Suggested change**: resolve the panel's Worktree inside `window_view` (picked Worktree, else the focused Tab's) when the payload is built, like `shown`; the Shell passes `git.worktree` through. Changes the Window view interface and its seam doc.
+- **Resolved** in window-views Mission 1: `WindowView::resolve` sets it; the Shell fallback is gone.
 
 ## Clean lenses
 - slop-defender: no further findings. Checked: full diff of src-tauri/src and src/, both new test files.
