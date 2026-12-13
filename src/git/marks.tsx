@@ -2,12 +2,22 @@ import { useEffect, useState } from "react";
 import { type GitStatus, type Letter, type Lines, useCommand, type Worktree } from "../core";
 import { Icon } from "../shell/icons";
 import { plural } from "../shell/plural";
-import { changedCount, letterClass, letterWord, operationLabel } from "./changes";
+import { LockedBadge } from "../shell/worktree-row";
+import { changedCount, letterClass, operationLabel } from "./changes";
 import { checkedAgo } from "./relative-time";
 import "./git.css";
 
+const LETTER_WORDS: Record<Letter, string> = {
+  M: "Modified",
+  A: "Added",
+  D: "Deleted",
+  R: "Renamed",
+  "?": "Untracked",
+  U: "Conflict",
+};
+
 export function StatusLetter({ letter, side }: { letter: Letter; side?: string }) {
-  const word = letterWord(letter);
+  const word = LETTER_WORDS[letter];
   return (
     <span className={`gs ${letterClass(letter)}`} title={side ? `${word}, ${side}` : word}>
       {letter}
@@ -71,12 +81,7 @@ export function WorktreeBadges({
           Main
         </span>
       )}
-      {worktree.locked && (
-        <span className="bdg" title="Locked with git worktree lock, so prune leaves it alone">
-          <Icon name="lock" />
-          Locked
-        </span>
-      )}
+      {worktree.locked && <LockedBadge />}
       {worktree.head.kind === "detached" && (
         <span className="bdg det" title="HEAD is not on a branch">
           Detached

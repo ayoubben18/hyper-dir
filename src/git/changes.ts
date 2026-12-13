@@ -1,4 +1,4 @@
-import type { Change, GitStatus, GitStatuses, Letter, Operation, Project, Worktree } from "../core";
+import type { Change, GitStatus, GitStatuses, Letter, Operation, Project } from "../core";
 
 /** Statuses by Worktree path. */
 export function byWorktree(statuses: GitStatuses | null): Map<string, GitStatus> {
@@ -53,19 +53,6 @@ export function treeMarks(status: GitStatus): TreeMarks {
   return { letters, folders };
 }
 
-const LETTER_WORDS: Record<Letter, string> = {
-  M: "Modified",
-  A: "Added",
-  D: "Deleted",
-  R: "Renamed",
-  "?": "Untracked",
-  U: "Conflict",
-};
-
-export function letterWord(letter: Letter): string {
-  return LETTER_WORDS[letter];
-}
-
 /** A class name for a letter: `?` is not one. */
 export function letterClass(letter: Letter): string {
   return letter === "?" ? "Q" : letter;
@@ -89,9 +76,4 @@ export function changeName(change: Change): { name: string; folder: string } {
   if (change.from) return { name: `${change.from} → ${change.path}`, folder: "" };
   const slash = change.path.lastIndexOf("/");
   return { name: change.path.slice(slash + 1), folder: change.path.slice(0, Math.max(slash, 0)) };
-}
-
-/** The Worktrees of `project` other than `worktree`. */
-export function otherWorktrees(project: Project, worktree: string): Worktree[] {
-  return project.worktrees.filter((w) => w.path !== worktree);
 }

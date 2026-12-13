@@ -9,10 +9,11 @@ import {
   type Worktree,
   windowView,
 } from "../core";
+import { sameFile } from "../reader/labels";
 import { ProjectAvatar } from "../shell/avatar";
 import { Icon } from "../shell/icons";
 import { plural } from "../shell/plural";
-import { headName } from "../shell/worktree-row";
+import { BranchName, headName } from "../shell/worktree-row";
 import { ChangeRow } from "./change-row";
 import { byWorktree, changedCount, changedFiles, lastChecked, unlisted } from "./changes";
 import { AheadBehind, ChangedPill, CheckedLine } from "./marks";
@@ -95,10 +96,7 @@ function ChangedWorktree({ worktree, status, shown }: Entry & { shown: TabFile |
   return (
     <div className="cw">
       <div className="cw-h">
-        <span className="brn">
-          <Icon name="branch" />
-          <span>{headName(worktree.head)}</span>
-        </span>
+        <BranchName head={worktree.head} />
         <AheadBehind status={status} />
         <ChangedPill statuses={[status]} />
       </div>
@@ -112,7 +110,7 @@ function ChangedWorktree({ worktree, status, shown }: Entry & { shown: TabFile |
           change={change}
           letter={change.letter}
           lines={change.lines}
-          on={shown?.worktree === worktree.path && shown.path === change.path}
+          on={sameFile(shown, { worktree: worktree.path, path: change.path })}
         />
       ))}
       {more > 0 && <p className="hint">and {more} more</p>}

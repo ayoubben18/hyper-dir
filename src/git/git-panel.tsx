@@ -9,11 +9,12 @@ import {
   useResource,
   type Worktree,
 } from "../core";
+import { sameFile } from "../reader/labels";
 import { ProjectAvatar } from "../shell/avatar";
 import { Icon } from "../shell/icons";
-import { headName } from "../shell/worktree-row";
+import { BranchName } from "../shell/worktree-row";
 import { ChangeRow } from "./change-row";
-import { byWorktree, otherWorktrees, unlisted } from "./changes";
+import { byWorktree, unlisted } from "./changes";
 import { AheadBehind, ChangedPill, CheckedLine, useNow, WorktreeBadges } from "./marks";
 import { relativeTime } from "./relative-time";
 
@@ -79,10 +80,7 @@ function Header({
         {project.name}
       </div>
       <div className="gh-b">
-        <span className="brn">
-          <Icon name="branch" />
-          <span>{headName(worktree.head)}</span>
-        </span>
+        <BranchName head={worktree.head} />
         <WorktreeBadges worktree={worktree} status={status} />
       </div>
       <span className="pth" title={worktree.path}>
@@ -229,7 +227,7 @@ function ChangeSections({
                 letter={letter}
                 lines={lines}
                 side={side}
-                on={shown?.worktree === worktree && shown.path === change.path}
+                on={sameFile(shown, { worktree, path: change.path })}
               />
             ))}
           </div>
@@ -269,7 +267,7 @@ function OtherWorktrees({
   statuses: Map<string, GitStatus>;
 }) {
   const pick = useCommand((c) => c.windowViewGit);
-  const others = otherWorktrees(project, worktree);
+  const others = project.worktrees.filter((other) => other.path !== worktree);
   if (others.length === 0) return null;
   return (
     <div className="gsec ow">
@@ -284,10 +282,7 @@ function OtherWorktrees({
             title={other.path}
             onClick={() => void pick.run(null, other.path)}
           >
-            <span className="brn">
-              <Icon name="branch" />
-              <span>{headName(other.head)}</span>
-            </span>
+            <BranchName head={other.head} />
             <span className="gst">
               <ChangedPill statuses={[status]} />
               <AheadBehind status={status} />

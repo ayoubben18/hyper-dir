@@ -18,7 +18,7 @@ import { openFromList } from "../reader/labels";
 import { VirtualRows, type VirtualRowsHandle } from "../reader/virtual-rows";
 import { ProjectAvatar } from "../shell/avatar";
 import { Icon } from "../shell/icons";
-import { headName } from "../shell/worktree-row";
+import { BranchName } from "../shell/worktree-row";
 import { type Row, shownFolders, treeRows } from "./rows";
 import "./files.css";
 
@@ -180,10 +180,7 @@ function TreeRow({ row, statuses, marks, selected, onClick, onDoubleClick }: Tre
           onClick={onClick}
         >
           <Icon name="chev" />
-          <span className="brn">
-            <Icon name="branch" />
-            <span>{headName(row.worktree.head)}</span>
-          </span>
+          <BranchName head={row.worktree.head} />
           <span className="gst">
             <ChangedPill statuses={[status]} />
             <AheadBehind status={status} />
