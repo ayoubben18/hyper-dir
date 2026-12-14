@@ -1,9 +1,28 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { CoreProvider, fakeCore, type OpenTarget, type Split } from "../../core";
+import {
+  CoreProvider,
+  fakeCore,
+  type OpenTarget,
+  type Settings,
+  type Split,
+  type Theme,
+  type ThemeColors,
+} from "../../core";
 import type { Find } from "../find";
 import { MarkdownView } from ".";
+
+const mermaid = vi.hoisted(() => ({
+  initialize: vi.fn(),
+  render: vi.fn(async (_id: string, text: string) => {
+    if (text.includes("oops")) throw new Error("Parse error on line 2");
+    return { svg: "<svg><text>drawn</text></svg>" };
+  }),
+}));
+vi.mock("mermaid", () => ({ default: mermaid }));
+// Fences stay uncoloured here: the Highlighter runs in a Worker, which happy-dom lacks.
+vi.mock("../use-highlighting", () => ({ useHighlighting: () => null }));
 
 afterEach(() => {
   cleanup();
@@ -24,6 +43,8 @@ const split: Split = {
 function renderMarkdown(text: string, find: Find | null = null) {
   const opened: OpenTarget[] = [];
   const core = fakeCore({
+    themesGet: () => ({ revision: 1, entries: [], light: theme("light"), dark: theme("dark") }),
+    settingsGet: () => ({ ...SETTINGS, appearance: "dark" }),
     // Plain, case-sensitive matching is enough here: the core's matcher has its own tests.
     searchInLines: (lines, query) => ({
       kind: "found",
@@ -79,6 +100,51 @@ function renderMarkdown(text: string, find: Find | null = null) {
   );
   return { opened, article: view.container.querySelector("article") as HTMLElement };
 }
+
+const SETTINGS: Settings = {
+  appearance: "dark",
+  density: "roomy",
+  textSize: "small",
+  lightTheme: "builtin/light",
+  darkTheme: "builtin/dark",
+  terminalApp: "",
+  diffStyle: "unified",
+  searchHotkey: "Ctrl+Alt+Space",
+  launchAtLogin: false,
+  revision: 1,
+};
+
+/** A Theme whose every colour names its kind, so a diagram shows which Theme coloured it. */
+function theme(kind: Theme["kind"]): Theme {
+  const colors = new Proxy({} as ThemeColors, { get: (_, key) => `${kind}-${String(key)}` });
+  return { id: `builtin/${kind}`, name: kind, kind, colors, fonts: { ui: "UI", code: "Code" } };
+}
+
+test("a mermaid fence is drawn as a diagram in the shown Theme, and a broken one stays code", async () => {
+  const { article } = renderMarkdown(
+    [
+      "```mermaid",
+      "graph LR",
+      "  A --> B",
+      "```",
+      "",
+      "```mermaid",
+      "graph LR",
+      "  oops",
+      "```",
+    ].join("\n"),
+  );
+
+  await waitFor(() => expect(article.querySelector(".mermaid svg")?.textContent).toBe("drawn"));
+  expect(mermaid.initialize).toHaveBeenCalledWith(
+    expect.objectContaining({
+      securityLevel: "strict",
+      themeVariables: expect.objectContaining({ primaryTextColor: "dark-text" }),
+    }),
+  );
+  expect(await screen.findByText("Diagram not drawn: Parse error on line 2")).toBeTruthy();
+  expect(article.querySelector("pre")?.textContent).toContain("oops");
+});
 
 test("raw HTML that could run or restyle the app is removed and details stay", () => {
   const { article } = renderMarkdown(
