@@ -21,13 +21,13 @@ pub enum MenuAction {
     Settings,
     /// New Window (⌘N): open the New window popover.
     NewWindow,
-    /// Search All Projects (⌘⇧F): the Search panel, scope all.
+    /// Search All Projects (⌘⇧F): the Spotlight, scope all.
     SearchAll,
     /// Search This Project (⌘⌥F): toggle the scope to the current Project.
     SearchProject,
-    /// Go to File (⌘P): the Search panel, names only.
+    /// Go to File (⌘P): the Spotlight, names only.
     GoToFile,
-    /// The Search hotkey or the menu bar's Search All Projects: the Search panel, its field
+    /// The Search hotkey or the menu bar's Search All Projects: the Spotlight, its field
     /// focused and the query selected; when `was_active` (hyper-dir was the active app) and
     /// the field already has focus, hide the app instead.
     #[serde(rename_all = "camelCase")]

@@ -124,7 +124,7 @@ export const commands = {
 	 */
 	windowViewAdopt: (project: string, hiddenWorktrees: string[], options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_adopt", { project, hiddenWorktrees }, options)),
 	/**
-	 * Changes what the calling Window's Search panel searches (see `Search`); a scope must name
+	 * Changes what the calling Window's Spotlight searches (see `Search`); a scope must name
 	 * a registered Project or Worktree, else `notRegistered`.
 	 */
 	windowViewSetSearch: (changes: SearchChanges_Deserialize, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_set_search", { changes }, options)),
@@ -717,14 +717,14 @@ export type MenuAction =
 "settings" | 
 /**  New Window (⌘N): open the New window popover. */
 "newWindow" | 
-/**  Search All Projects (⌘⇧F): the Search panel, scope all. */
+/**  Search All Projects (⌘⇧F): the Spotlight, scope all. */
 "searchAll" | 
 /**  Search This Project (⌘⌥F): toggle the scope to the current Project. */
 "searchProject" | 
-/**  Go to File (⌘P): the Search panel, names only. */
+/**  Go to File (⌘P): the Spotlight, names only. */
 "goToFile" | 
 /**
- *  The Search hotkey or the menu bar's Search All Projects: the Search panel, its field
+ *  The Search hotkey or the menu bar's Search All Projects: the Spotlight, its field
  *  focused and the query selected; when `was_active` (hyper-dir was the active app) and
  *  the field already has focus, hide the app instead.
  */
@@ -839,7 +839,7 @@ export type Project = {
 	missing: boolean,
 };
 
-/**  What to match, as Find and the Search panel type it. */
+/**  What to match, as Find and the Spotlight type it. */
 export type Query = {
 	text: string,
 	/**  Off: `text` is literal. */
@@ -883,7 +883,7 @@ export type Registry_Serialize = {
 /**  Set when the chosen folder is not the Main worktree it resolved to. */
 export type ResolvedFrom = { kind: "linkedWorktree"; folder: string } | { kind: "subfolder"; folder: string };
 
-/**  What the Window's Search panel searches; `search` runs it. Its results are never stored. */
+/**  What the Window's Spotlight searches; `search` runs it. Its results are never stored. */
 export type Search = Search_Serialize | Search_Deserialize;
 
 /**  The fields of `Search` to change; an absent field keeps its value. */
@@ -898,7 +898,6 @@ export type SearchChanges_Deserialize = {
 	matchCase?: boolean | null,
 	wholeWord?: boolean | null,
 	scope?: SearchScope | null,
-	collapsed?: string[] | null,
 };
 
 /**  The fields of `Search` to change; an absent field keeps its value. */
@@ -910,7 +909,6 @@ export type SearchChanges_Serialize = {
 	matchCase?: boolean | null,
 	wholeWord?: boolean | null,
 	scope?: SearchScope | null,
-	collapsed?: string[] | null,
 };
 
 /**
@@ -955,10 +953,8 @@ export type SearchResults = {
 /**  The Search scope: every shown Project, one Project, or one Worktree of one. */
 export type SearchScope = { kind: "all" } | { kind: "project"; path: string } | { kind: "worktree"; path: string };
 
-/**  What the Window's Search panel searches; `search` runs it. Its results are never stored. */
+/**  What the Window's Spotlight searches; `search` runs it. Its results are never stored. */
 export type Search_Deserialize = {
-	/**  The Search panel is open: only then does a search run, at launch too. */
-	open?: boolean,
 	query?: string,
 	namesOnly?: boolean,
 	regex?: boolean,
@@ -966,13 +962,14 @@ export type Search_Deserialize = {
 	wholeWord?: boolean,
 	/**  Falls back to `all` once what it names is hidden or leaves the Registry. */
 	scope?: SearchScope,
-	/**  Projects whose result group is collapsed. */
-	collapsed?: string[],
 };
 
-/**  What the Window's Search panel searches; `search` runs it. Its results are never stored. */
+/**  What the Window's Spotlight searches; `search` runs it. Its results are never stored. */
 export type Search_Serialize = {
-	/**  The Search panel is open: only then does a search run, at launch too. */
+	/**
+	 *  The Spotlight is open: only then does a search run. Never read back from disk, so a
+	 *  relaunch starts with it closed and no scan.
+	 */
 	open: boolean,
 	query: string,
 	namesOnly: boolean,
@@ -981,8 +978,6 @@ export type Search_Serialize = {
 	wholeWord: boolean,
 	/**  Falls back to `all` once what it names is hidden or leaves the Registry. */
 	scope: SearchScope,
-	/**  Projects whose result group is collapsed. */
-	collapsed: string[],
 };
 
 export type Settings = Settings_Serialize | Settings_Deserialize;
@@ -1164,7 +1159,7 @@ export type Split_Serialize = {
 };
 
 export type Status = 
-/**  Nothing to search: an empty query, or the Search panel closed. */
+/**  Nothing to search: an empty query, or the Spotlight closed. */
 { kind: "idle" } | 
 /**  `files` searched so far. */
 { kind: "running"; files: number } | 

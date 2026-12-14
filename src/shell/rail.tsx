@@ -10,6 +10,9 @@ import { WINDOW_BUTTON } from "./window-popover";
 type RailProps = {
   mode: Mode | null;
   onMode: (mode: Mode) => void;
+  /** Whether the Spotlight is open. */
+  searchOpen: boolean;
+  onSearch: () => void;
   gitOpen: boolean;
   onGit: () => void;
   /** Whether the New window popover is open. */
@@ -18,7 +21,17 @@ type RailProps = {
   onProject: (path: string) => void;
 };
 
-export function Rail({ mode, onMode, gitOpen, onGit, popover, onPopover, onProject }: RailProps) {
+export function Rail({
+  mode,
+  onMode,
+  searchOpen,
+  onSearch,
+  gitOpen,
+  onGit,
+  popover,
+  onPopover,
+  onProject,
+}: RailProps) {
   const shown = useShown();
   const projects = shown.status === "ready" ? shown.data.projects : [];
   const statuses = useResource(gitStatus);
@@ -39,7 +52,9 @@ export function Rail({ mode, onMode, gitOpen, onGit, popover, onPopover, onProje
   );
   return (
     <nav className="rail" aria-label="Projects and panels">
-      {(["files", "search", "changes", "projects"] as const).map(button)}
+      {button("files")}
+      <RailButton label="Search" icon="search" keys="⌘⇧F" pressed={searchOpen} onClick={onSearch} />
+      {(["changes", "projects"] as const).map(button)}
       <div className="rail-sep" />
       {projects.map((project) => (
         <ProjectButton

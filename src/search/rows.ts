@@ -1,31 +1,24 @@
-import type { Hit, Project, Search, SearchEntry, SearchResults, Worktree } from "../core";
+import type { Hit, Project, Search, SearchEntry, SearchResults, Span, Worktree } from "../core";
 
 export type NameEntry = SearchEntry & { kind: "name" };
 export type ContentEntry = SearchEntry & { kind: "content" };
 type UnlistedEntry = SearchEntry & { kind: "unlisted" };
 
-/** One Project's results in the Search scope, in display order. */
-export type Group = {
-  project: Project;
-  unlisted: UnlistedEntry[];
-  /** By score. */
-  names: NameEntry[];
-  /** By path; a path's differing copies in Worktree order. */
-  contents: ContentEntry[];
-  /** Name results plus matching lines. */
-  count: number;
-};
+/** Name results the Spotlight lists: the best of them, more when names are all it matches. */
+const NAMES_ONLY_SHOWN = 50;
+const NAMES_SHOWN = 8;
+/** Characters a hit snippet keeps before its first match, so the match stays in view. */
+const SNIPPET_LEAD = 24;
 
 /**
- * One line of the result list. `pick` numbers the rows a click or Enter opens, in order, for
- * the keyboard selection.
+ * One line of the result list. `pick` numbers the rows ↑, ↓ and Enter move through, in order:
+ * every name and every matching line.
  */
 export type Row =
-  | { kind: "group"; key: string; group: Group; open: boolean }
-  | { kind: "sub"; key: string; text: string }
   | { kind: "unlisted"; key: string; entry: UnlistedEntry }
+  | { kind: "section"; key: string; text: string }
   | { kind: "name"; key: string; entry: NameEntry; pick: number }
-  | { kind: "file"; key: string; entry: ContentEntry; pick: number }
+  | { kind: "file"; key: string; entry: ContentEntry }
   | { kind: "hit"; key: string; entry: ContentEntry; hit: Hit; pick: number };
 
 /** What the Search scope narrows to: a Project path, and within it a Worktree path. */
@@ -39,74 +32,75 @@ export function scopedIn(search: Search, projects: Project[]): Scoped {
   return { project: owner?.path ?? null, worktree: scope.path };
 }
 
-/** The results by shown Project, in rail order; empty groups left out. */
-export function groupsOf(results: SearchResults, projects: Project[], scoped: Scoped): Group[] {
-  const byProject = new Map<string, SearchEntry[]>();
-  for (const entry of results.entries.values()) {
-    if (scoped.worktree && !inWorktree(entry, scoped.worktree)) continue;
-    const list = byProject.get(entry.project) ?? [];
-    list.push(entry);
-    byProject.set(entry.project, list);
-  }
-  return projects
-    .filter((project) => !scoped.project || project.path === scoped.project)
-    .map((project) => groupOf(project, byProject.get(project.path) ?? []))
-    .filter((group) => group.count > 0 || group.unlisted.length > 0);
-}
+/** The results in the Search scope, as the Spotlight lists them. */
+export type Listed = {
+  rows: Row[];
+  /** Rows with a `pick`, in order. */
+  picks: (Row & { pick: number })[];
+  /** Name results plus matching lines, before the names are cut to the best. */
+  total: number;
+};
 
-function groupOf(project: Project, entries: SearchEntry[]): Group {
+/**
+ * The rows: `unlisted` Worktrees, then the best names ranked by score across every Project
+ * (ties in rail order, then by path), then the files whose contents match, in rail order and
+ * by path, each followed by its lines.
+ */
+export function listed(results: SearchResults, projects: Project[], scoped: Scoped): Listed {
+  const order = new Map(projects.map((project, at) => [project.path, at]));
   const unlisted: UnlistedEntry[] = [];
   const names: NameEntry[] = [];
   const contents: ContentEntry[] = [];
-  for (const entry of entries) {
+  for (const entry of results.entries.values()) {
+    if (!order.has(entry.project)) continue;
+    if (scoped.project && entry.project !== scoped.project) continue;
+    if (scoped.worktree && !inWorktree(entry, scoped.worktree)) continue;
     if (entry.kind === "unlisted") unlisted.push(entry);
     else if (entry.kind === "name") names.push(entry);
     else contents.push(entry);
   }
-  names.sort((a, b) => b.score - a.score || compare(a.path, b.path));
+  const rail = (a: SearchEntry, b: SearchEntry) =>
+    (order.get(a.project) ?? 0) - (order.get(b.project) ?? 0);
+  names.sort((a, b) => b.score - a.score || rail(a, b) || compare(a.path, b.path));
   // Keys end in the copy's number, so equal paths keep Worktree order.
-  contents.sort((a, b) => compare(a.path, b.path) || compare(a.key, b.key));
-  const count = names.length + contents.reduce((sum, entry) => sum + entry.hits.length, 0);
-  return { project, unlisted, names, contents, count };
+  contents.sort((a, b) => rail(a, b) || compare(a.path, b.path) || compare(a.key, b.key));
+
+  const rows: Row[] = unlisted.map((entry) => ({ kind: "unlisted", key: entry.key, entry }));
+  let pick = 0;
+  const shown = names.slice(0, contents.length > 0 ? NAMES_SHOWN : NAMES_ONLY_SHOWN);
+  const sections = shown.length > 0 && contents.length > 0;
+  if (sections) rows.push({ kind: "section", key: "s\nnames", text: "File names" });
+  for (const entry of shown) rows.push({ kind: "name", key: entry.key, entry, pick: pick++ });
+  if (sections) rows.push({ kind: "section", key: "s\ncontents", text: "Contents" });
+  for (const entry of contents) {
+    rows.push({ kind: "file", key: entry.key, entry });
+    for (const hit of entry.hits) {
+      rows.push({ kind: "hit", key: `${entry.key}\n${hit.line}`, entry, hit, pick: pick++ });
+    }
+  }
+  const lines = contents.reduce((sum, entry) => sum + entry.hits.length, 0);
+  return {
+    rows,
+    picks: rows.filter((row): row is Row & { pick: number } => "pick" in row),
+    total: names.length + lines,
+  };
 }
 
-/** Name results plus matching lines, per Worktree: an entry counts for every copy it stands for. */
-export function worktreeCounts(results: SearchResults): Map<string, number> {
-  const counts = new Map<string, number>();
+/** Name results plus matching lines, per Project path and per Worktree path (each copy). */
+export type Counts = { projects: Map<string, number>; worktrees: Map<string, number> };
+
+export function counts(results: SearchResults): Counts {
+  const projects = new Map<string, number>();
+  const worktrees = new Map<string, number>();
+  const add = (map: Map<string, number>, path: string, count: number) =>
+    map.set(path, (map.get(path) ?? 0) + count);
   for (const entry of results.entries.values()) {
     if (entry.kind === "unlisted") continue;
     const count = entry.kind === "name" ? 1 : entry.hits.length;
-    for (const worktree of entry.worktrees)
-      counts.set(worktree, (counts.get(worktree) ?? 0) + count);
+    add(projects, entry.project, count);
+    for (const worktree of entry.worktrees) add(worktrees, worktree, count);
   }
-  return counts;
-}
-
-export function rowsOf(groups: Group[], collapsed: readonly string[]): Row[] {
-  const rows: Row[] = [];
-  let pick = 0;
-  for (const group of groups) {
-    const { project } = group;
-    const open = !collapsed.includes(project.path);
-    rows.push({ kind: "group", key: `g\n${project.path}`, group, open });
-    if (!open) continue;
-    for (const entry of group.unlisted) rows.push({ kind: "unlisted", key: entry.key, entry });
-    if (group.names.length > 0) {
-      rows.push({ kind: "sub", key: `s\n${project.path}\nnames`, text: "File names" });
-      for (const entry of group.names)
-        rows.push({ kind: "name", key: entry.key, entry, pick: pick++ });
-    }
-    if (group.contents.length > 0) {
-      rows.push({ kind: "sub", key: `s\n${project.path}\ncontents`, text: "Contents" });
-      for (const entry of group.contents) {
-        rows.push({ kind: "file", key: entry.key, entry, pick: pick++ });
-        for (const hit of entry.hits) {
-          rows.push({ kind: "hit", key: `${entry.key}\n${hit.line}`, entry, hit, pick: pick++ });
-        }
-      }
-    }
-  }
-  return rows;
+  return { projects, worktrees };
 }
 
 /**
@@ -121,6 +115,34 @@ export function chipOrder(
   const copies = project.worktrees.filter((w) => entry.worktrees.includes(w.path));
   const first = copies.find((w) => w.path === focused) ?? copies.find((w) => w.main) ?? copies[0];
   return first ? [first, ...copies.filter((w) => w !== first)] : [];
+}
+
+/** A name's matched characters (UTF-16 offsets) as spans, each run of neighbours one span. */
+export function runsOf(positions: number[]): Span[] {
+  const spans: Span[] = [];
+  for (const at of positions) {
+    const last = spans[spans.length - 1];
+    if (last && last.end === at) last.end = at + 1;
+    else spans.push({ start: at, end: at + 1 });
+  }
+  return spans;
+}
+
+/**
+ * The hit's text cut to start at most `SNIPPET_LEAD` characters before its first match, with
+ * `…` where it was cut, so the match shows however narrow the list is.
+ */
+export function snippetOf(hit: Hit): { text: string; ranges: Span[] } {
+  const first = hit.ranges[0]?.start ?? 0;
+  if (first <= SNIPPET_LEAD + 1) return { text: hit.text, ranges: hit.ranges };
+  let cut = first - SNIPPET_LEAD;
+  // Never split a surrogate pair.
+  if (/[\uDC00-\uDFFF]/.test(hit.text[cut] ?? "")) cut += 1;
+  const shift = cut - 1;
+  return {
+    text: `…${hit.text.slice(cut)}`,
+    ranges: hit.ranges.map(({ start, end }) => ({ start: start - shift, end: end - shift })),
+  };
 }
 
 function inWorktree(entry: SearchEntry, worktree: string): boolean {

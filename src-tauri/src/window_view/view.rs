@@ -101,11 +101,13 @@ impl Default for WindowView {
     }
 }
 
-/// What the Window's Search panel searches; `search` runs it. Its results are never stored.
+/// What the Window's Spotlight searches; `search` runs it. Its results are never stored.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Search {
-    /// The Search panel is open: only then does a search run, at launch too.
+    /// The Spotlight is open: only then does a search run. Never read back from disk, so a
+    /// relaunch starts with it closed and no scan.
+    #[serde(skip_deserializing)]
     pub open: bool,
     pub query: String,
     pub names_only: bool,
@@ -114,8 +116,6 @@ pub struct Search {
     pub whole_word: bool,
     /// Falls back to `all` once what it names is hidden or leaves the Registry.
     pub scope: SearchScope,
-    /// Projects whose result group is collapsed.
-    pub collapsed: BTreeSet<PathBuf>,
 }
 
 /// The Search scope: every shown Project, one Project, or one Worktree of one.
@@ -157,8 +157,6 @@ pub struct SearchChanges {
     pub whole_word: Option<bool>,
     #[specta(optional)]
     pub scope: Option<SearchScope>,
-    #[specta(optional)]
-    pub collapsed: Option<BTreeSet<PathBuf>>,
 }
 
 impl Search {
@@ -171,7 +169,6 @@ impl Search {
             match_case,
             whole_word,
             scope,
-            collapsed,
         } = changes;
         self.open = open.unwrap_or(self.open);
         self.names_only = names_only.unwrap_or(self.names_only);
@@ -183,9 +180,6 @@ impl Search {
         }
         if let Some(scope) = scope {
             self.scope = scope;
-        }
-        if let Some(collapsed) = collapsed {
-            self.collapsed = collapsed;
         }
     }
 }
@@ -1223,5 +1217,22 @@ mod tests {
         assert_eq!(relaunched.add_request, None);
         assert_eq!(relaunched.menu_request, None);
         assert!(relaunched.projects[Path::new(PROJECT)].open);
+    }
+
+    #[test]
+    fn a_restored_view_has_the_spotlight_closed_and_keeps_its_query() {
+        let mut view = WindowView::default();
+        view.search.apply(SearchChanges {
+            open: Some(true),
+            query: Some("needle".into()),
+            ..SearchChanges::default()
+        });
+
+        let sent = serde_json::to_value(&view).unwrap();
+        assert_eq!(sent["search"]["open"], true);
+
+        let relaunched: WindowView = serde_json::from_value(sent).unwrap();
+        assert!(!relaunched.search.open);
+        assert_eq!(relaunched.search.query, "needle");
     }
 }

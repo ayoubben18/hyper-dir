@@ -2,7 +2,6 @@ import type { AddRequest, TabFile } from "../core";
 import { FilesPanel, type Reveal } from "../files/files-panel";
 import { ChangesOverview } from "../git/changes-overview";
 import { GitStatusPanel } from "../git/git-panel";
-import { SearchPanel } from "../search/search-panel";
 import { Icon } from "./icons";
 import { MODES, type Mode } from "./modes";
 import { ProjectsPanel } from "./projects-panel";
@@ -18,19 +17,9 @@ type SidebarProps = {
   addRequest: AddRequest | null;
   /** Which Project the Files tree expands and scrolls to. */
   reveal: Reveal | null;
-  /** Bumped when a key or menu item asks for the Search field. */
-  searchAsked: number;
 };
 
-export function Sidebar({
-  mode,
-  onHide,
-  adding,
-  onAdding,
-  addRequest,
-  reveal,
-  searchAsked,
-}: SidebarProps) {
+export function Sidebar({ mode, onHide, adding, onAdding, addRequest, reveal }: SidebarProps) {
   const { label, keys } = MODES[mode];
   return (
     <aside className="side" aria-label={label}>
@@ -39,7 +28,6 @@ export function Sidebar({
       {mode === "projects" && (
         <ProjectsPanel adding={adding} onAdding={onAdding} addRequest={addRequest} reveal={null} />
       )}
-      {mode === "search" && <SearchPanel asked={searchAsked} />}
       {mode === "changes" && <ChangesOverview />}
       {mode === "files" && <FilesPanel reveal={reveal} />}
       {mode === "files" && (

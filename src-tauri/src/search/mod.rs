@@ -23,7 +23,7 @@ use crate::error::CoreResult;
 use runs::results;
 pub use runs::setup;
 
-/// What to match, as Find and the Search panel type it.
+/// What to match, as Find and the Spotlight type it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Query {
@@ -97,7 +97,7 @@ pub struct Span {
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Status {
-    /// Nothing to search: an empty query, or the Search panel closed.
+    /// Nothing to search: an empty query, or the Spotlight closed.
     Idle,
     /// `files` searched so far.
     Running {

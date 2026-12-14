@@ -1,0 +1,401 @@
+/* The Spotlight: the Window's search, centred in its top third. Tokens, chips and `.seg` follow
+   docs/prototypes/rail-git.html. Rows are virtualized, so a section label scrolls with them. */
+.spot-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 14vh 16px 16px;
+  background: color-mix(in srgb, var(--bg) 45%, transparent);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  animation: spot-fade 120ms var(--ease-out);
+}
+.spot {
+  display: flex;
+  flex-direction: column;
+  width: min(680px, 100%);
+  max-height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-l);
+  box-shadow:
+    0 24px 60px color-mix(in srgb, var(--text) 18%, transparent),
+    0 2px 6px var(--shadow-raise);
+  transform-origin: top center;
+  animation: spot-in 160ms var(--ease-out);
+}
+@keyframes spot-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes spot-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spot-backdrop,
+  .spot {
+    animation: none;
+  }
+}
+.spot-in {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.spot-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--border);
+  --icon: 18px;
+}
+.spot-field > svg.i {
+  flex: none;
+  color: var(--text-3);
+}
+.spot-q {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: 400 17px var(--font-ui);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.spot-q::placeholder {
+  color: var(--text-3);
+}
+.spot-q::-webkit-search-cancel-button {
+  display: none;
+}
+.spot-field .clear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-s);
+  color: var(--text-3);
+}
+
+/* One line that never wraps: the scope chips scroll sideways when they do not fit. */
+.spot-opts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.spot-opts .seg,
+.spot-opts .toggles {
+  flex: none;
+}
+.spot-scope {
+  display: flex;
+  flex: 1;
+  gap: 5px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
+}
+.spot-scope::-webkit-scrollbar {
+  display: none;
+}
+@media (max-width: 560px) {
+  .spot-opts {
+    flex-wrap: wrap;
+  }
+  .spot-scope {
+    flex-basis: 100%;
+  }
+}
+
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--ui-size-s);
+  white-space: nowrap;
+}
+.chip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.chip:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+.chip > .t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chip .pdot {
+  border-radius: 2px;
+}
+.chip svg.i {
+  width: 12px;
+  height: 12px;
+  color: var(--text-3);
+}
+.chip .c {
+  color: var(--text-3);
+  font-size: var(--ui-size-2xs);
+  font-variant-numeric: tabular-nums;
+}
+.chip:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 500;
+}
+.chip:has(input:checked) .c {
+  color: var(--text-2);
+}
+.chip.zero,
+.chip:has(input:disabled) {
+  opacity: 0.55;
+}
+
+.spot-invalid,
+.spot .error {
+  margin: 8px 16px 0;
+  color: var(--danger);
+  font-size: var(--ui-size-xs);
+}
+.spot-note {
+  margin: 0;
+  padding: 18px 16px;
+  color: var(--text-3);
+  font-size: var(--ui-size-s);
+}
+.spot > .hint {
+  margin: 16px;
+}
+
+.spot-res {
+  max-height: 60vh;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+}
+.spot-sec {
+  padding: 8px 10px 3px;
+  color: var(--text-3);
+  font-size: var(--ui-size-2xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.spot-err {
+  margin: 2px 0;
+  padding: 4px 10px;
+  color: var(--danger);
+  font-size: var(--ui-size-xs);
+}
+
+.wtl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px 4px 32px;
+  color: var(--text-3);
+  font-size: var(--ui-size-2xs);
+}
+.wtc {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--ui-size-2xs);
+}
+.wtc span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wtc svg.i {
+  width: 11px;
+  height: 11px;
+  color: var(--text-3);
+}
+.wtc.first {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.spot-name .r,
+.spot-file .r {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 3px 10px;
+  border-radius: var(--radius-m);
+  white-space: nowrap;
+  text-align: left;
+}
+.spot-name .r svg.i,
+.spot-file .r svg.i {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--text-3);
+}
+.spot-name .nm,
+.spot-file .nm {
+  flex: none;
+  max-width: 55%;
+  overflow: hidden;
+  font-size: var(--ui-size);
+  text-overflow: ellipsis;
+}
+.spot-file .nm {
+  font-weight: 500;
+}
+.spot-name .dir,
+.spot-file .dir {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: var(--ui-size-xs);
+  text-overflow: ellipsis;
+}
+.spot-file .k {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--ui-size-2xs);
+  font-variant-numeric: tabular-nums;
+}
+.pchip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  max-width: 140px;
+  height: 20px;
+  padding: 0 8px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--pc) 12%, var(--surface-2));
+  color: var(--text-2);
+  font-size: var(--ui-size-2xs);
+  text-overflow: ellipsis;
+}
+.pchip .pdot {
+  border-radius: 2px;
+}
+.spot-file {
+  margin-top: 4px;
+}
+
+.spot-hit {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 2px 10px 2px 32px;
+  border-radius: var(--radius-s);
+  color: var(--text-2);
+  font: var(--code-size) / 1.6 var(--font-code);
+  text-align: left;
+}
+.spot-hit .ln {
+  flex: none;
+  min-width: 3ch;
+  color: var(--text-3);
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.spot-hit .tx {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: pre;
+  tab-size: 2;
+}
+
+/* No padding: neighbouring marked letters read as one run, without gaps. */
+.spot mark {
+  border-radius: 2px;
+  background: var(--found-bg);
+  color: inherit;
+}
+.spot-name .r[aria-current],
+.spot-file .r[aria-current],
+.spot-hit[aria-current] {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .spot-name .r:hover:not([aria-current]),
+  .spot-file .r:hover:not([aria-current]),
+  .spot-hit:hover:not([aria-current]) {
+    background: var(--surface-3);
+  }
+  .chip:hover:not(:has(input:disabled)),
+  .wtc:hover {
+    border-color: var(--border-strong);
+  }
+}
+
+.spot-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 7px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-size: var(--ui-size-2xs);
+}
+.spot-foot kbd {
+  margin: 0 2px 0 6px;
+}
+.spot-foot kbd:first-child {
+  margin-left: 0;
+}
+.spot-foot .state {
+  color: var(--text-2);
+}

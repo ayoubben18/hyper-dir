@@ -33,7 +33,7 @@ An app window with its own **Window view**.
 _Avoid_: Workspace, session
 
 **Window view**:
-What one **Window** shows: which **Projects** and **Worktrees** are visible, its **Tabs**, its **Splits**, its **Git panel** and its **Search panel**. Restored on relaunch.
+What one **Window** shows: which **Projects** and **Worktrees** are visible, its **Tabs**, its **Splits**, its **Git panel** and what its **Spotlight** searches. Restored on relaunch.
 _Avoid_: Layout, state
 
 **Hidden project**:
@@ -80,9 +80,9 @@ _Avoid_: Diff mode, diff layout
 The panel showing one **Worktree**'s git status: the focused **Split**'s, or the one last picked in the tree, until focus moves to another **Tab**. Its open state and **Worktree** are kept in the **Window view**.
 _Avoid_: Git sidebar, status panel
 
-**Search panel**:
-The panel that matches file names and contents across the **Window**'s shown **Projects**, within a **Search scope**. Its query, toggles, scope and open state are kept in the **Window view**.
-_Avoid_: Global search, search sidebar
+**Spotlight**:
+The search box centred over a **Window** that matches file names (ranked by score across **Projects**) and contents across its shown **Projects**, within a **Search scope**. Its query, toggles and scope are kept in the **Window view**; a relaunch never reopens it.
+_Avoid_: Search panel, global search, quick open
 
 **Upstream**:
 The remote branch a **Worktree**'s branch tracks, as git last fetched it. Ahead and behind count commits against it; hyper-dir never fetches.
@@ -109,7 +109,7 @@ The user's app-wide preferences (**Appearance**, the light and dark **Theme**, d
 _Avoid_: Preferences, config, prefs, Customize
 
 **Search hotkey**:
-The key combination that opens search in the last used **Window** from any app; pressed again from that search, it hides hyper-dir.
+The key combination that opens the **Spotlight** in the **Last used Window** from any app; pressed again from it, it hides hyper-dir.
 _Avoid_: Global shortcut, quick search
 
 **Last used Window**:

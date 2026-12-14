@@ -68,7 +68,6 @@ const view: WindowView = {
     matchCase: false,
     wholeWord: false,
     scope: { kind: "all" },
-    collapsed: [],
   },
   visibility: {
     projects: { kind: "all", hidden: ["/code/web"] },

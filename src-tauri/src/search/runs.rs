@@ -44,7 +44,7 @@ impl SearchState {
     }
 }
 
-/// Call after `window_view::setup`. Runs the search of every Window whose Search panel was
+/// Call after `window_view::setup`. Runs the search of every Window whose Spotlight was
 /// left open.
 pub fn setup(app: &AppHandle) {
     let (live, changes) = mpsc::channel();

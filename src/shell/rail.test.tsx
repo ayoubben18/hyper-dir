@@ -49,7 +49,6 @@ const view: WindowView = {
     matchCase: false,
     wholeWord: false,
     scope: { kind: "all" },
-    collapsed: [],
   },
   visibility: {
     projects: { kind: "all", hidden: ["/code/api"] },
@@ -76,6 +75,8 @@ test("the rail shows an avatar per shown Project and counts the open Windows", a
       <Rail
         mode={null}
         onMode={() => {}}
+        searchOpen={false}
+        onSearch={() => {}}
         gitOpen={false}
         onGit={() => {}}
         popover={false}
