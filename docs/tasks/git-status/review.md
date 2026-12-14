@@ -54,3 +54,6 @@ Fixed ✅ (873ef00, `fix(git-status)`):
 - **Why it matters**: the override lists only the parent repository's drivers; a filter defined in a submodule's config (`.git/modules/<name>/config`) can still run.
 - **Suggested change**: pass `--ignore-submodules=dirty` to `status` and the numstat diffs (a submodule then shows M only for a new commit, not for edits inside it), or list drivers per submodule.
 - **Resolved** in 35b301f: `status` and every diff pass `--ignore-submodules=dirty`; test `status_and_diff_never_run_a_filter_driver_from_a_submodules_config` (red before, green after).
+
+## PR review (#23, docs/close-open-findings)
+Seams 0 · Rules 2 · Security 0. Applied (refactor(review): PR review fixes): open-from-cli's lost-events entry names the code commit ac598ec, not the docs sync; app-foundation's PR #1 header says the rules finding is resolved [rules]. No open findings.

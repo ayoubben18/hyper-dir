@@ -45,7 +45,7 @@
 No open findings. Applied in place: new `docs/architecture/tech-stack.md`; core-bridge and theme-tokens seams moved to `settled` (both Checks empty); `ThemeRoot` added to theme-tokens; module setup and cross-module events added to core-bridge's Rust side.
 
 ## PR review
-PR #1, 2026-12-13. Seams: 2 applied ✅. Rules: 1 open ⬜. Security: clean.
+PR #1, 2026-12-13. Seams: 2 applied ✅. Rules: 1 resolved ✅. Security: clean.
 
 - ✅ seams — `docs/seams/theme-tokens.md` described user Theme files and a folder watcher that don't exist yet; now describes the built-in catalog only.
 - ✅ seams — the theme-tokens Check missed the `font:` shorthand; it now flags a literal size or quoted family in `font:` too.
