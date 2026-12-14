@@ -9,7 +9,7 @@ import type { Mode } from "./modes";
  */
 export type Navigation =
   | { mode: "files"; reveal: Reveal | null }
-  | { mode: "projects"; adding: AddCard | null; reveal: string | null }
+  | { mode: "projects"; adding: AddCard | null; reveal: string | null; renaming: number | null }
   | { mode: "changes" }
   | { mode: "settings" };
 
@@ -29,11 +29,13 @@ export type Navigate = {
   revealInFiles: (reveal: Reveal) => void;
   /** The Projects panel, scrolled to the card of the Project at `path`. */
   revealProject: (path: string) => void;
+  /** The Projects panel, renaming the Group `id`. */
+  renameGroup: (id: number) => void;
 };
 
 function opened(mode: Mode): Navigation {
   if (mode === "files") return { mode, reveal: null };
-  if (mode === "projects") return { mode, adding: null, reveal: null };
+  if (mode === "projects") return { mode, adding: null, reveal: null, renaming: null };
   return { mode };
 }
 
@@ -46,11 +48,19 @@ export function useNavigation(): [Navigation | null, Navigate] {
       show: (mode) => setNavigation(opened(mode)),
       hide: () => setNavigation(null),
       addProject: (request) =>
-        setNavigation({ mode: "projects", adding: { request: request ?? null }, reveal: null }),
+        setNavigation({
+          mode: "projects",
+          adding: { request: request ?? null },
+          reveal: null,
+          renaming: null,
+        }),
       closeAddCard: () =>
         setNavigation((now) => (now?.mode === "projects" ? { ...now, adding: null } : now)),
       revealInFiles: (reveal) => setNavigation({ mode: "files", reveal }),
-      revealProject: (path) => setNavigation({ mode: "projects", adding: null, reveal: path }),
+      revealProject: (path) =>
+        setNavigation({ mode: "projects", adding: null, reveal: path, renaming: null }),
+      renameGroup: (id) =>
+        setNavigation({ mode: "projects", adding: null, reveal: null, renaming: id }),
     }),
     [],
   );

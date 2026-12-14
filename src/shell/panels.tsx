@@ -26,6 +26,7 @@ export function Sidebar({ navigation, navigate, places }: SidebarProps) {
         <ProjectsPanel
           adding={navigation.adding}
           reveal={navigation.reveal}
+          renaming={navigation.renaming}
           onAddProject={() => navigate.addProject()}
           onCloseAddCard={navigate.closeAddCard}
           onAdded={navigate.revealProject}

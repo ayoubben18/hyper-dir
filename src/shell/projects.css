@@ -263,3 +263,60 @@
   user-select: text;
   -webkit-user-select: text;
 }
+
+/* A Group in the Projects panel: its heading, then its Projects' cards. */
+.pm-group {
+  margin: 0 0 8px;
+  padding: 4px 4px 0;
+  border-radius: var(--radius-l);
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface-3));
+}
+.pm-gh {
+  display: grid;
+  gap: 2px;
+  padding: 4px 4px 8px;
+  scroll-margin: 8px;
+}
+.pm-gh-t {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.pm-gh-t svg.i {
+  color: var(--text-2);
+}
+.pm-gh h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--ui-size);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pm-name {
+  flex: 1;
+  min-width: 0;
+}
+.pm-count {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--ui-size-xs);
+}
+.pm-gh .pm-f {
+  padding-left: 22px;
+}
+.pm-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--ui-size-s);
+  color: var(--text-2);
+  --icon: 14px;
+}
+.pm-pick .picker {
+  height: 24px;
+  max-width: 140px;
+}

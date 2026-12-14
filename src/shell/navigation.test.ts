@@ -35,22 +35,27 @@ test("leaving a panel drops where it pointed: its reveal and its add card", () =
 
   const request = { folder: "/code/notes", at: 3 };
   go((n) => n.addProject(request));
-  expect(now()).toEqual({ mode: "projects", adding: { request }, reveal: null });
+  expect(now()).toEqual({ mode: "projects", adding: { request }, reveal: null, renaming: null });
   go((n) => n.toggle("files"));
   go((n) => n.toggle("projects"));
-  expect(now()).toEqual({ mode: "projects", adding: null, reveal: null });
+  expect(now()).toEqual({ mode: "projects", adding: null, reveal: null, renaming: null });
 });
 
 test("adding a Project closes the add card and points the Projects panel at its card", () => {
   const { now, go } = navigation();
   go((n) => n.addProject());
-  expect(now()).toEqual({ mode: "projects", adding: { request: null }, reveal: null });
+  expect(now()).toEqual({
+    mode: "projects",
+    adding: { request: null },
+    reveal: null,
+    renaming: null,
+  });
   go((n) => n.revealProject("/code/app"));
-  expect(now()).toEqual({ mode: "projects", adding: null, reveal: "/code/app" });
+  expect(now()).toEqual({ mode: "projects", adding: null, reveal: "/code/app", renaming: null });
 
   go((n) => n.addProject());
   go((n) => n.closeAddCard());
-  expect(now()).toEqual({ mode: "projects", adding: null, reveal: null });
+  expect(now()).toEqual({ mode: "projects", adding: null, reveal: null, renaming: null });
   go((n) => n.toggle("settings"));
   go((n) => n.closeAddCard());
   expect(now()).toEqual({ mode: "settings" });

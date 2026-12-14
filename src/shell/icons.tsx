@@ -114,6 +114,7 @@ const PATHS = {
       <path d="M8 8.6v4.9" />
     </>
   ),
+  edit: <path d="M10.2 3.3 12.7 5.8 6 12.5H3.5V10zM8.8 4.7l2.5 2.5" />,
   swap: <path d="m5 6 3-3 3 3M5 10l3 3 3-3" />,
   jump: (
     <>

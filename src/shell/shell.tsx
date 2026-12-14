@@ -108,6 +108,7 @@ export function Shell() {
             places.go({ kind: "project", path });
             navigate.show("files");
           }}
+          onGroupMade={navigate.renameGroup}
         />
         {navigation && <Sidebar navigation={navigation} navigate={navigate} places={places} />}
         <Reader />
