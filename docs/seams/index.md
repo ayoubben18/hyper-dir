@@ -11,3 +11,4 @@
 - [Search](search.md) — files are matched only in `search`, through Worktree files; results reach a Window as one patched resource · settled
 - [Always on](always-on.md) — the Search hotkey, menu bar icon and Launch at login live only in `always_on`, driven by Settings · settled
 - [File icons](file-icons.md) — a file's or folder's type icon comes only from `<FileIcon>` in `src/file-icons/` (Material Icon Theme SVGs) · settled
+- [Read-only caret](read-only-caret.md) — a view shows a text caret only through `useCaret` in `src/reader/caret.ts`, which cancels every edit · settled

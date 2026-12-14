@@ -9,7 +9,7 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import { caretProps, useReadOnly } from "./caret";
+import { useCaret } from "./caret";
 import { useTopInset } from "./top-inset";
 import "./virtual-rows.css";
 
@@ -101,7 +101,7 @@ export function VirtualRows({
     [virtualizer, inset],
   );
   useTopInset(scroller, inset);
-  useReadOnly(scroller, caret);
+  const caretProps = useCaret(scroller, caret);
   // A row far from the view is drawn only after the scroll lands.
   useLayoutEffect(() => focusDrawn(scroller.current, focusing));
   const onScroll =
@@ -115,7 +115,7 @@ export function VirtualRows({
     <div
       ref={scroller}
       className={className}
-      {...(caret && caretProps)}
+      {...caretProps}
       tabIndex={caret ? 0 : onRowKeyDown ? -1 : undefined}
       onScroll={onScroll}
       onClick={

@@ -5,7 +5,7 @@ import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import { filesExist, type Split, type TabFile, useResources } from "../../core";
-import { caretProps, useReadOnly } from "../caret";
+import { useCaret } from "../caret";
 import { type Find, type SetFind, useFindRendered } from "../find";
 import { languageOf } from "../highlight";
 import { useTopInset } from "../top-inset";
@@ -84,7 +84,7 @@ export function MarkdownView({ text, file, split, index, find, setFind }: Markdo
     reveal(scroller.current, range, inset),
   );
   useTopInset(scroller, inset);
-  useReadOnly(scroller);
+  const caretProps = useCaret(scroller);
 
   return (
     <>

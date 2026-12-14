@@ -1,11 +1,6 @@
 import { type RefObject, useEffect } from "react";
 
-/**
- * A text view with a caret: click to place it, arrow keys move it, Shift extends the
- * selection. WebKit draws a caret only in editable text, so the view is editable and every
- * edit is cancelled before it lands. Spread on the scrolling element, with `useReadOnly`.
- */
-export const caretProps = {
+const caretProps = {
   contentEditable: true,
   suppressContentEditableWarning: true,
   spellCheck: false,
@@ -15,14 +10,23 @@ export const caretProps = {
   "data-caret": "",
 } as const;
 
-/** Cancels every edit inside `ref`: typing, deleting, pasting, cutting, dropping, undo. */
-export function useReadOnly(ref: RefObject<HTMLElement | null>, on = true) {
+/**
+ * Makes `ref` a text view with a caret: click to place it, arrow keys move it, Shift extends
+ * the selection. WebKit draws a caret only in editable text, so the view is editable and every
+ * edit is cancelled before it lands: typing, deleting, pasting, cutting, dropping, undo.
+ * Spread the returned props on the same element as `ref`; off, they are empty.
+ */
+export function useCaret(ref: RefObject<HTMLElement | null>, on = true) {
   useEffect(() => {
     const at = ref.current;
     if (!at || !on) return;
     const cancel = (event: Event) => event.preventDefault();
     // An IME's composition text cannot be cancelled in WebKit: take it back once it lands.
-    const undo = () => document.execCommand("undo");
+    // The undo's own `input` is skipped, so it never undoes twice.
+    const undo = (event: Event) => {
+      if ((event as InputEvent).inputType?.startsWith("history")) return;
+      document.execCommand("undo");
+    };
     at.addEventListener("beforeinput", cancel);
     at.addEventListener("input", undo);
     return () => {
@@ -30,4 +34,5 @@ export function useReadOnly(ref: RefObject<HTMLElement | null>, on = true) {
       at.removeEventListener("input", undo);
     };
   }, [ref, on]);
+  return on ? caretProps : undefined;
 }
