@@ -955,8 +955,6 @@ export type SearchScope = { kind: "all" } | { kind: "project"; path: string } | 
 
 /**  What the Window's Spotlight searches; `search` runs it. Its results are never stored. */
 export type Search_Deserialize = {
-	/**  The Spotlight is open: only then does a search run. */
-	open?: boolean,
 	query?: string,
 	namesOnly?: boolean,
 	regex?: boolean,
@@ -968,7 +966,10 @@ export type Search_Deserialize = {
 
 /**  What the Window's Spotlight searches; `search` runs it. Its results are never stored. */
 export type Search_Serialize = {
-	/**  The Spotlight is open: only then does a search run. */
+	/**
+	 *  The Spotlight is open: only then does a search run. Never read back from disk, so a
+	 *  relaunch starts with it closed and no scan.
+	 */
 	open: boolean,
 	query: string,
 	namesOnly: boolean,

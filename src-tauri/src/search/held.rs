@@ -111,20 +111,33 @@ impl Held {
 
     /// `ops` with each upsert cut to what the caps leave: hits past `TOTAL_HITS` and names
     /// past `NAMES` are left out, and a `done` status turns `capped` when any was. A name not
-    /// `near_best` the best held or new one is left out too, as a scan leaves it out.
+    /// `near_best` the best one left after `ops` is dropped too, new or held, as a scan
+    /// leaves it out.
     fn within_caps(&self, ops: Vec<Op>) -> Vec<Op> {
         let score = |entry: &SearchEntry| match entry {
             SearchEntry::Name { score, .. } => *score,
             _ => 0,
         };
+        let touched: HashSet<&str> = (ops.iter())
+            .filter_map(|op| match op {
+                Op::Upsert { entry } => Some(entry.key()),
+                Op::Remove { key } => Some(key.as_str()),
+                Op::Status { .. } => None,
+            })
+            .collect();
+        let untouched = || (self.entries.values()).filter(|entry| !touched.contains(entry.key()));
         let fresh = ops.iter().filter_map(|op| match op {
             Op::Upsert { entry } => Some(entry),
             _ => None,
         });
-        let best = (self.entries.values().chain(fresh))
-            .map(score)
-            .max()
-            .unwrap_or(0);
+        let best = (untouched().chain(fresh)).map(score).max().unwrap_or(0);
+        let outranked: Vec<Op> = untouched()
+            .filter(|entry| matches!(entry, SearchEntry::Name { score, .. } if !near_best(*score, best)))
+            .map(|entry| Op::Remove {
+                key: entry.key().to_owned(),
+            })
+            .collect();
+        let ops = outranked.into_iter().chain(ops);
         let hits = |entry: Option<&SearchEntry>| match entry {
             Some(SearchEntry::Content { hits, .. }) => hits.len(),
             _ => 0,
@@ -270,6 +283,16 @@ mod tests {
             .collect()
     }
 
+    /// The held names' paths, in key order.
+    fn name_paths(held: &Held) -> Vec<&str> {
+        (held.entries.values())
+            .filter_map(|entry| match entry {
+                SearchEntry::Name { path, .. } => path.to_str(),
+                _ => None,
+            })
+            .collect()
+    }
+
     fn content(path: &str, n: usize) -> String {
         content_key(APP.as_ref(), path.as_ref(), n)
     }
@@ -349,13 +372,41 @@ mod tests {
             &["src/app"],
         );
 
-        let paths: Vec<&str> = (held.entries.values())
-            .filter_map(|entry| match entry {
-                SearchEntry::Name { path, .. } => path.to_str(),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(paths, ["src/apiRoutes.ts", "src/app/api/routes.ts"]);
+        assert_eq!(
+            name_paths(&held),
+            ["src/apiRoutes.ts", "src/app/api/routes.ts"]
+        );
+    }
+
+    #[test]
+    fn a_held_name_far_below_a_better_live_name_is_removed() {
+        let names = Plan {
+            query: Query {
+                text: "apiroutes".into(),
+                ..plan(&[]).query
+            },
+            names_only: true,
+            ..plan(&[APP])
+        };
+        let mut files = vec![
+            ("src/app/api/routes.ts", ""),
+            ("src/app/(marketing)/pricing/routes-and-utils/index.tsx", ""),
+        ];
+        let mut held = scanned(&MemSource::default().with(APP, &files), &names);
+        assert_eq!(name_paths(&held).len(), 2);
+
+        files.push(("src/apiRoutes.ts", ""));
+        changed(
+            &mut held,
+            &MemSource::default().with(APP, &files),
+            &names,
+            &["src/apiRoutes.ts"],
+        );
+
+        assert_eq!(
+            name_paths(&held),
+            ["src/apiRoutes.ts", "src/app/api/routes.ts"]
+        );
     }
 
     #[test]

@@ -172,7 +172,7 @@ function useEachNew<T extends { at: number }>(stamped: T | undefined, on: (stamp
 
 /**
  * Keeps the view's `search.open` equal to whether the Spotlight shows, so a search runs only
- * while it does. A relaunch never reopens it: a view stored open is closed at the first read.
+ * while it does.
  */
 function useSearchOpen(view: WindowView | null, showing: boolean) {
   const setSearch = useCommand((c) => c.windowViewSetSearch);
