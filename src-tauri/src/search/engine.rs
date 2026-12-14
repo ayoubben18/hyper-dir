@@ -3,7 +3,7 @@
 
 use grep_regex::RegexMatcher;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     io::Read,
     path::{Path, PathBuf},
     sync::{
@@ -34,6 +34,20 @@ pub struct Plan {
     pub projects: Vec<Scoped>,
 }
 
+impl Plan {
+    /// Whether this plan searches the same query as `wider` over some of its Worktrees only.
+    pub fn narrows(&self, wider: &Plan) -> bool {
+        self.query == wider.query
+            && self.names_only == wider.names_only
+            && (self.projects.iter()).all(|scoped| {
+                (wider.projects.iter()).any(|wide| {
+                    wide.project == scoped.project
+                        && (scoped.worktrees.iter()).all(|w| wide.worktrees.contains(w))
+                })
+            })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Scoped {
     pub project: PathBuf,
@@ -41,7 +55,7 @@ pub struct Scoped {
 }
 
 /// One relative path of one Project, with its copy in each Worktree that lists it, in the
-/// plan's Worktree order: the unit a scan searches and Mission 3's re-scan of one path.
+/// plan's Worktree order: the unit a scan and a re-scan search.
 pub struct Unit<F> {
     pub project: PathBuf,
     pub path: PathBuf,
@@ -149,23 +163,7 @@ fn list<S: Source>(source: &S, plan: &Plan) -> (Vec<Unit<S::File>>, Vec<Op>) {
 fn names<F>(query: &str, units: &[Unit<F>], ops: &mut Vec<Op>) -> bool {
     let mut names = Names::new(query);
     let mut found: Vec<(u32, SearchEntry)> = (units.iter())
-        .filter_map(|unit| {
-            let path = unit.path.to_string_lossy();
-            let found = names.find(&path)?;
-            let entry = SearchEntry::Name {
-                key: name_key(&unit.project, &unit.path),
-                project: unit.project.clone(),
-                path: unit.path.clone(),
-                worktrees: unit
-                    .copies
-                    .iter()
-                    .map(|copy| copy.worktree.clone())
-                    .collect(),
-                positions: found.positions,
-                score: found.score,
-            };
-            Some((found.score, entry))
-        })
+        .filter_map(|unit| name_entry(&mut names, unit))
         .collect();
     // Stable: equal scores keep rail and path order.
     found.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
@@ -173,6 +171,22 @@ fn names<F>(query: &str, units: &[Unit<F>], ops: &mut Vec<Op>) -> bool {
     found.truncate(NAMES);
     ops.extend(found.into_iter().map(|(_, entry)| Op::Upsert { entry }));
     capped
+}
+
+/// The unit's name entry and its score, when its path matches.
+fn name_entry<F>(names: &mut Names, unit: &Unit<F>) -> Option<(u32, SearchEntry)> {
+    let found = names.find(&unit.path.to_string_lossy())?;
+    let entry = SearchEntry::Name {
+        key: name_key(&unit.project, &unit.path),
+        project: unit.project.clone(),
+        path: unit.path.clone(),
+        worktrees: (unit.copies.iter())
+            .map(|copy| copy.worktree.clone())
+            .collect(),
+        positions: found.positions,
+        score: found.score,
+    };
+    Some((found.score, entry))
 }
 
 struct Searched {
@@ -304,6 +318,115 @@ fn within_cap(
         hits.truncate(left);
     }
     (!hits.is_empty()).then_some(entry)
+}
+
+/// A Worktree's files by relative path, or why they could not be listed.
+pub type Listing<F> = Result<BTreeMap<PathBuf, F>, String>;
+
+pub fn listing<S: Source>(source: &S, worktree: &Path) -> Listing<S::File> {
+    let files = source.list(worktree)?;
+    Ok((files.into_iter())
+        .map(|listed| (listed.path, listed.file))
+        .collect())
+}
+
+/// What a re-scan of some paths of one Project found: the entries that replace those it
+/// `covers`.
+pub struct Rescanned {
+    pub project: PathBuf,
+    /// Relative paths, each a file or a folder.
+    pub changed: Vec<PathBuf>,
+    /// The Worktrees listed again.
+    pub listed: Vec<PathBuf>,
+    pub entries: Vec<SearchEntry>,
+}
+
+impl Rescanned {
+    /// Whether `entry` is one this re-scan stands for: of its Project, under a changed path,
+    /// or the `unlisted` entry of a Worktree listed again.
+    pub fn covers(&self, entry: &SearchEntry) -> bool {
+        match entry {
+            SearchEntry::Name { project, path, .. }
+            | SearchEntry::Content { project, path, .. } => {
+                project == &self.project && self.changed.iter().any(|c| path.starts_with(c))
+            }
+            SearchEntry::Unlisted { worktree, .. } => self.listed.contains(worktree),
+        }
+    }
+}
+
+/// Searches `changed` (relative paths in `scoped`'s Worktrees) again as `plan` would: each
+/// changed file, and every listed file under a changed folder, gets its name and content
+/// entries, grouped across the Worktrees whose copies `listings` holds (by Worktree; one it
+/// lacks has none). `listed` names the Worktrees listed again: each that failed gets its
+/// `unlisted` entry. Caps are the caller's. A bad pattern is an error.
+pub fn rescan<S: Source>(
+    source: &S,
+    plan: &Plan,
+    scoped: &Scoped,
+    listings: &BTreeMap<PathBuf, Listing<S::File>>,
+    listed: Vec<PathBuf>,
+    changed: Vec<PathBuf>,
+) -> Result<Rescanned, String>
+where
+    S::File: Clone,
+{
+    let contents = match plan.names_only {
+        true => None,
+        false => Some(matcher::content(&plan.query)?),
+    };
+    let present = || {
+        (scoped.worktrees.iter())
+            .filter_map(|worktree| Some((worktree, listings.get(worktree)?.as_ref().ok()?)))
+    };
+    let mut paths = BTreeSet::new();
+    for path in &changed {
+        paths.insert(path.clone());
+        for (_, files) in present() {
+            let under = (files.range(path.clone()..)).take_while(|(p, _)| p.starts_with(path));
+            paths.extend(under.map(|(p, _)| p.clone()));
+        }
+    }
+    let mut names = Names::new(&plan.query.text);
+    let mut entries = Vec::new();
+    for path in paths {
+        let copies: Vec<Copy<S::File>> = present()
+            .filter_map(|(worktree, files)| {
+                Some(Copy {
+                    worktree: worktree.clone(),
+                    file: files.get(&path)?.clone(),
+                })
+            })
+            .collect();
+        if copies.is_empty() {
+            continue;
+        }
+        let unit = Unit {
+            project: scoped.project.clone(),
+            path,
+            copies,
+        };
+        entries.extend(name_entry(&mut names, &unit).map(|(_, entry)| entry));
+        if let Some(matcher) = &contents {
+            entries.extend(search_unit(source, &unit, matcher));
+        }
+    }
+    for worktree in &listed {
+        if let Some(Err(message)) = listings.get(worktree) {
+            entries.push(SearchEntry::Unlisted {
+                key: unlisted_key(worktree),
+                project: scoped.project.clone(),
+                worktree: worktree.clone(),
+                message: message.clone(),
+            });
+        }
+    }
+    Ok(Rescanned {
+        project: scoped.project.clone(),
+        changed,
+        listed,
+        entries,
+    })
 }
 
 /// Entry keys: one name entry per Project and path; content entries numbered per path, in

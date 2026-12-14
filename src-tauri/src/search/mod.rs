@@ -6,6 +6,8 @@
 //! matcher, the same one contents use.
 
 mod engine;
+mod held;
+mod live;
 mod matcher;
 mod runs;
 mod source;
@@ -35,7 +37,7 @@ pub struct Query {
 
 /// One search result. Paths are relative to each Worktree; `worktrees` lists the copies it
 /// stands for in the Window's Worktree order (Main worktree first).
-#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum SearchEntry {
     /// The path matches the query fuzzily, in every Worktree listed. `positions`: the UTF-16
@@ -78,7 +80,7 @@ impl SearchEntry {
 
 /// A matching line: `line` from 1; `text` the snippet shown (indentation dropped, a long line
 /// cut around the first match with `…`); `ranges` the matches in it.
-#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 pub struct Hit {
     pub line: u32,
     pub text: String,
@@ -86,7 +88,7 @@ pub struct Hit {
 }
 
 /// UTF-16 offsets, end exclusive.
-#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 pub struct Span {
     pub start: u32,
     pub end: u32,

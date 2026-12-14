@@ -1,12 +1,14 @@
 //! One run per Window: its plan comes from the Window view, a different plan cancels the
 //! running scan and starts another, and every batch is folded into the Window's held
-//! results before it is sent, so a snapshot read and the patches after it line up.
+//! results before it is sent, so a snapshot read and the patches after it line up. A plan
+//! that only searches fewer Worktrees, once its run is done, drops their results in place.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::HashMap,
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, MutexGuard,
         atomic::{AtomicBool, Ordering::Relaxed},
+        mpsc::{self, Sender},
     },
     thread,
 };
@@ -14,70 +16,56 @@ use tauri::{AppHandle, Manager};
 use tauri_specta::Event;
 
 use super::engine::{self, Plan, Scoped};
+use super::held::Held;
+use super::live;
 use super::source::WorktreeFiles;
-use super::{Op, Query, SearchEntry, SearchPatch, SearchResults, Status};
-use crate::registry::{Registry, RegistryState};
+use super::{Op, Query, SearchPatch, SearchResults, Status};
+use crate::registry::{Registry, RegistryChanged, RegistryState};
 use crate::revision;
 use crate::window_view::{self, SearchScope, WindowView, WindowViewChanged};
 
-pub struct SearchState(Mutex<HashMap<String, WindowRun>>);
+pub struct SearchState {
+    /// By Window label.
+    runs: Mutex<HashMap<String, WindowRun>>,
+    live: Sender<live::Message>,
+}
 
 #[derive(Default)]
-struct WindowRun {
-    plan: Option<Plan>,
+pub(super) struct WindowRun {
+    pub plan: Option<Plan>,
     cancel: Arc<AtomicBool>,
-    held: Arc<Mutex<Held>>,
+    pub held: Arc<Mutex<Held>>,
 }
 
-/// One Window's results as its UI holds them after the last patch.
-struct Held {
-    run: u32,
-    seq: u32,
-    entries: BTreeMap<String, SearchEntry>,
-    status: Status,
-}
-
-impl Default for Held {
-    fn default() -> Self {
-        Self {
-            run: 0,
-            seq: 0,
-            entries: BTreeMap::new(),
-            status: Status::Idle,
-        }
-    }
-}
-
-impl Held {
-    fn apply(&mut self, ops: &[Op]) {
-        for op in ops {
-            match op {
-                Op::Upsert { entry } => {
-                    self.entries.insert(entry.key().to_owned(), entry.clone());
-                }
-                Op::Remove { key } => {
-                    self.entries.remove(key);
-                }
-                Op::Status { status } => self.status = status.clone(),
-            }
-        }
+impl SearchState {
+    /// Every Window's run, under one lock: hold it only to read or restart runs.
+    pub(super) fn runs(&self) -> MutexGuard<'_, HashMap<String, WindowRun>> {
+        self.runs.lock().unwrap()
     }
 }
 
 /// Call after `window_view::setup`. Runs the search of every Window whose Search panel was
 /// left open.
 pub fn setup(app: &AppHandle) {
-    app.manage(SearchState(Mutex::new(HashMap::new())));
+    let (live, changes) = mpsc::channel();
+    app.manage(SearchState {
+        runs: Mutex::new(HashMap::new()),
+        live: live.clone(),
+    });
+    live::setup(app, live, changes);
     let handle = app.clone();
     // The payload does not name its Window, so every Window's plan is checked; one that did
     // not change keeps its run.
     WindowViewChanged::listen_any(app, move |_| follow_views(&handle));
+    // A Project gone Missing changes no view, only the plan.
+    let handle = app.clone();
+    RegistryChanged::listen_any(app, move |_| follow_views(&handle));
     follow_views(app);
 }
 
 pub fn results(app: &AppHandle, label: &str) -> SearchResults {
     let state = app.state::<SearchState>();
-    let runs = state.0.lock().unwrap();
+    let runs = state.runs();
     let held = runs.get(label).map(|run| run.held.lock().unwrap());
     let (run, seq, entries, status) = match held.as_deref() {
         Some(held) => (
@@ -101,7 +89,7 @@ fn follow_views(app: &AppHandle) {
     let registry = app.state::<RegistryState>().current();
     let views = window_view::views(app);
     let state = app.state::<SearchState>();
-    let mut runs = state.0.lock().unwrap();
+    let mut runs = state.runs();
     runs.retain(|label, run| {
         let open = views.iter().any(|(open, _)| open == label);
         if !open {
@@ -112,10 +100,28 @@ fn follow_views(app: &AppHandle) {
     for (label, view) in views {
         let plan = plan(&view, &registry);
         let run = runs.entry(label.clone()).or_default();
-        if run.plan != plan {
-            restart(app, label, run, plan);
+        if run.plan == plan {
+            continue;
+        }
+        match (&run.plan, plan) {
+            (Some(wider), Some(plan)) if plan.narrows(wider) && !running(run) => {
+                narrow(app, &label, run, plan)
+            }
+            (_, plan) => restart(app, label, run, plan),
         }
     }
+}
+
+fn running(run: &WindowRun) -> bool {
+    matches!(run.held.lock().unwrap().status, Status::Running { .. })
+}
+
+/// Keeps the Window's finished results, minus what `plan` no longer searches.
+fn narrow(app: &AppHandle, label: &str, run: &mut WindowRun, plan: Plan) {
+    let mut held = run.held.lock().unwrap();
+    let ops = held.retain(&plan);
+    run.plan = Some(plan);
+    patch(app, label, &mut held, ops);
 }
 
 /// What the view asks to search: nothing while the panel is closed or the query blank.
@@ -151,7 +157,7 @@ fn plan(view: &WindowView, registry: &Registry) -> Option<Plan> {
 }
 
 /// Cancels the Window's scan, sends the reset that clears its results, and starts `plan`.
-fn restart(app: &AppHandle, label: String, run: &mut WindowRun, plan: Option<Plan>) {
+pub(super) fn restart(app: &AppHandle, label: String, run: &mut WindowRun, plan: Option<Plan>) {
     run.cancel.store(true, Relaxed);
     let cancel = Arc::new(AtomicBool::new(false));
     run.cancel = cancel.clone();
@@ -174,6 +180,7 @@ fn restart(app: &AppHandle, label: String, run: &mut WindowRun, plan: Option<Pla
         return;
     };
     let held = run.held.clone();
+    let live = app.state::<SearchState>().live.clone();
     let app = app.clone();
     thread::spawn(move || {
         let source = WorktreeFiles(app.clone());
@@ -182,11 +189,21 @@ fn restart(app: &AppHandle, label: String, run: &mut WindowRun, plan: Option<Pla
             if cancel.load(Relaxed) || held.run != number {
                 return;
             }
-            held.seq += 1;
-            held.apply(&ops);
-            send(&app, &label, &held, false, ops);
+            patch(&app, &label, &mut held, ops);
         });
+        // Changes that arrived while it scanned apply now.
+        let _ = live.send(live::Message::Settled);
     });
+}
+
+/// Folds `ops` into the Window's held results and sends them, unless there are none.
+pub(super) fn patch(app: &AppHandle, label: &str, held: &mut Held, ops: Vec<Op>) {
+    if ops.is_empty() {
+        return;
+    }
+    held.seq += 1;
+    held.apply(&ops);
+    send(app, label, held, false, ops);
 }
 
 // Sent under the Window's lock, so patches leave in `seq` order.
