@@ -84,7 +84,7 @@ export function MarkdownView({ text, file, split, index, find, setFind }: Markdo
     reveal(scroller.current, range, inset),
   );
   useTopInset(scroller, inset);
-  const caretProps = useCaret(scroller);
+  const caret = useCaret(scroller);
 
   return (
     <>
@@ -93,11 +93,11 @@ export function MarkdownView({ text, file, split, index, find, setFind }: Markdo
         ref={scroller}
         className="md-scroll"
         style={{ paddingTop: inset }}
-        {...caretProps}
+        {...caret.props}
         onScroll={() => scrolled(() => topLineOf(scroller.current))}
       >
         <MarkdownContext value={context}>
-          <article ref={article} className="md">
+          <article key={caret.drawn} ref={article} className="md">
             {tree}
           </article>
         </MarkdownContext>

@@ -101,7 +101,7 @@ export function VirtualRows({
     [virtualizer, inset],
   );
   useTopInset(scroller, inset);
-  const caretProps = useCaret(scroller, caret);
+  const caretView = useCaret(scroller, caret);
   // A row far from the view is drawn only after the scroll lands.
   useLayoutEffect(() => focusDrawn(scroller.current, focusing));
   const onScroll =
@@ -115,7 +115,7 @@ export function VirtualRows({
     <div
       ref={scroller}
       className={className}
-      {...caretProps}
+      {...caretView.props}
       tabIndex={caret ? 0 : onRowKeyDown ? -1 : undefined}
       onScroll={onScroll}
       onClick={
@@ -145,7 +145,7 @@ export function VirtualRows({
         })
       }
     >
-      <div className="vrows" style={{ height: virtualizer.getTotalSize() }}>
+      <div key={caretView.drawn} className="vrows" style={{ height: virtualizer.getTotalSize() }}>
         {virtualizer.getVirtualItems().map((item) => (
           <div
             key={item.key}

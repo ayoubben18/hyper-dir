@@ -530,10 +530,19 @@ mark.found.current {
   background-color: var(--found-current-bg);
 }
 
-/* A caret view (`caret.ts`) is editable only so WebKit draws a caret: no ring around it, and
-   line numbers, diff marks and buttons stay out of the caret's way. */
+/* A caret view (`caret.ts`) is editable only so WebKit draws a caret: an I-beam over its text, no
+   ring around it, and line numbers, diff marks and buttons stay out of the caret's way. */
+[data-caret] {
+  cursor: text;
+}
 [data-caret]:focus-visible {
   outline: none;
+}
+[data-caret] :is(.n, .m) {
+  cursor: default;
+}
+[data-caret] a[href] {
+  cursor: pointer;
 }
 [data-caret] :is(.n, .m, button, svg, img) {
   -webkit-user-modify: read-only;
