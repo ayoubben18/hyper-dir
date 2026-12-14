@@ -1,4 +1,5 @@
 import { type Against, type Change, type Letter, type Lines, useCommand } from "../core";
+import { FileIcon } from "../file-icons";
 import { changeName, letterClass } from "./changes";
 import { LineCounts, StatusLetter } from "./marks";
 
@@ -39,6 +40,7 @@ export function ChangeRow({ worktree, change, letter, lines, side, against, on }
       onDoubleClick={() => pick(true)}
     >
       <StatusLetter letter={letter} side={side} />
+      <FileIcon name={name} />
       <span className="nm">{name}</span>
       {folder && (
         <span className="dir-t">

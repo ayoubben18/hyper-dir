@@ -15,8 +15,9 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 - **Word diff:** `diff` 9.0.0 (`diffWordsWithSpace`), only in `src/reader/diff/words.ts`; line diffs come from git.
 - **Markdown:** `react-markdown` 10.1.0, `remark-gfm` 4.0.1, `rehype-raw` 7.0.0, `rehype-sanitize` 6.0.0 (+ `@types/hast` 3.0.5, dev), only in `src/reader/markdown/` (GitHub schema, `style` stripped; heading slugs built there).
 - **UI:** `@tanstack/react-virtual` 3.14.34 (only in `src/reader/virtual-rows.tsx`); React 19.3.1, TypeScript 7.0.2 (typecheck only), Vite 8.4.2 + `@vitejs/plugin-react` 6.3.1, build target `safari16`.
-- **Fonts:** `@fontsource/geist-sans` and `@fontsource/geist-mono` 5.3.1, bundled; family names `Geist Sans`, `Geist Mono`.
-- **Lint/format:** Biome 2.6.10 (UI), `rustfmt` + `clippy` (core).
+- **File icons:** `material-icon-theme` 5.41.0 (MIT), its SVGs only, in `src/file-icons/`.
+- **Fonts:** `@fontsource/geist-sans`, `@fontsource/geist-mono` 5.3.1 (`Geist Sans`, `Geist Mono`).
+- **Lint/format:** Biome 2.6.10, `rustfmt`, `clippy`.
 - **Tooling:** pnpm, Node 24 (Vitest requires `^24`).
 
 ## Entry Points
@@ -57,7 +58,7 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 **Bundled resources** (`src-tauri/resources/` → `Contents/Resources/`): `hd` and the Quick Action `Open in hyper-dir.workflow`.
 
 **pnpm scripts:**
-- `pnpm tauri dev` — run the app (Vite, port 1420).
+- `pnpm tauri dev` — run the app (port 1420).
 - `pnpm app:install` — build the unsigned `.app` and copy it to `/Applications/hyper-dir.app`.
 - `pnpm bindings` — regenerate `src/core/bindings.ts` (debug launches too).
 - `pnpm format` — Biome + `cargo fmt`.

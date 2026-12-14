@@ -23,6 +23,7 @@
     "@tanstack/react-virtual": "3.14.34",
     "@tauri-apps/api": "2.13.0",
     "diff": "9.0.0",
+    "material-icon-theme": "5.41.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",

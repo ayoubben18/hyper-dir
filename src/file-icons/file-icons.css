@@ -1,0 +1,8 @@
+/* The file-type icon beside a file's or folder's name, in every list. */
+.fi {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  user-select: none;
+}

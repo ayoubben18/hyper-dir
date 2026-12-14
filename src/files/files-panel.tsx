@@ -16,6 +16,7 @@ import {
   useResource,
   useResources,
 } from "../core";
+import { FileIcon } from "../file-icons";
 import { byWorktree, letterClass, type TreeMarks, treeMarks } from "../git/changes";
 import { AheadBehind, ChangedPill, StatusLetter } from "../git/marks";
 import { openFromList } from "../reader/labels";
@@ -291,7 +292,8 @@ function TreeRow(props: TreeRowProps) {
           onClick={onClick}
           onDoubleClick={onDoubleClick}
         >
-          <Icon name={isFolder ? "chev" : "files"} />
+          {isFolder && <Icon name="chev" />}
+          <FileIcon name={row.entry.name} kind={row.entry.kind} open={row.open} />
           <span className="nm">{row.entry.name}</span>
           {letter && <StatusLetter letter={letter} />}
           {holdsChanges && <span className="dd" title="Has changes" />}
