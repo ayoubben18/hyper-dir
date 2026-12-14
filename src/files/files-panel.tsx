@@ -1,4 +1,11 @@
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   type FolderArgs,
   folder,
@@ -17,7 +24,7 @@ import { ProjectAvatar } from "../shell/avatar";
 import { Icon } from "../shell/icons";
 import { type Shown, useShown } from "../shell/shown";
 import { BranchName, headName } from "../shell/worktree-row";
-import { type Row, shownFolders, treeRows } from "./rows";
+import { type Row, shownFolders, treeRows, treeStep } from "./rows";
 import "./files.css";
 
 /**
@@ -87,6 +94,16 @@ function Tree({ shown, reveal }: { shown: Shown; reveal: Reveal | null }) {
     void open.run(openFromList({ worktree: row.worktree, path: row.path }, keep));
   };
 
+  const onArrow = (event: KeyboardEvent, from: number) => {
+    if (!event.key.startsWith("Arrow")) return;
+    event.preventDefault();
+    const step = treeStep(rows, from, event.key);
+    if (step?.kind === "toggle") onRow(rows[from]);
+    if (step?.kind !== "move") return;
+    setSelected(rows[step.index].key);
+    list.current?.focus(step.index);
+  };
+
   const onRow = (row: Row) => {
     switch (row.kind) {
       case "project":
@@ -125,6 +142,7 @@ function Tree({ shown, reveal }: { shown: Shown; reveal: Reveal | null }) {
         count={rows.length}
         estimate={26}
         rowKey={(index) => rows[index].key}
+        onRowKeyDown={onArrow}
         row={(index) => (
           <TreeRow
             row={rows[index]}

@@ -117,3 +117,61 @@ function shown(folder: string, expanded: Set<string>): boolean {
   const parts = folder.split("/");
   return parts.every((_, i) => expanded.has(parts.slice(0, i + 1).join("/")));
 }
+
+/** What an arrow key does on the tree's row at `from`. */
+export type TreeStep = { kind: "move"; index: number } | { kind: "toggle" };
+
+/**
+ * ↑ ↓ move to the previous or next row that acts; → expands a closed row, else moves to its
+ * first child; ← collapses an open row, else moves to its parent. `null`: nothing to do.
+ */
+export function treeStep(rows: Row[], from: number, key: string): TreeStep | null {
+  const row = rows[from];
+  const move = (index: number): TreeStep | null => (index < 0 ? null : { kind: "move", index });
+  switch (key) {
+    case "ArrowDown":
+      return move(rows.findIndex((other, i) => i > from && acts(other)));
+    case "ArrowUp":
+      return move(lastBefore(rows, from, acts));
+    case "ArrowRight":
+      if (!expandable(row)) return null;
+      if (!row.open) return { kind: "toggle" };
+      return rows[from + 1] && depth(rows[from + 1]) > depth(row) ? move(from + 1) : null;
+    case "ArrowLeft":
+      if (expandable(row) && row.open) return { kind: "toggle" };
+      return move(lastBefore(rows, from, (other) => acts(other) && depth(other) < depth(row)));
+    default:
+      return null;
+  }
+}
+
+function lastBefore(rows: Row[], from: number, test: (row: Row) => boolean): number {
+  for (let i = from - 1; i >= 0; i--) if (test(rows[i])) return i;
+  return -1;
+}
+
+type Expandable = Extract<Row, { open: boolean }>;
+
+function expandable(row: Row): row is Expandable {
+  if (row.kind === "project") return !row.project.missing;
+  if (row.kind === "entry") return row.entry.kind === "folder";
+  return row.kind === "worktree" || row.kind === "hiddenHeader";
+}
+
+/** A row the tree's click acts on; the others only hold buttons of their own. */
+function acts(row: Row): boolean {
+  return row.kind !== "note" && row.kind !== "hiddenWorktree" && row.kind !== "hiddenProject";
+}
+
+function depth(row: Row): number {
+  switch (row.kind) {
+    case "project":
+    case "hiddenHeader":
+      return 0;
+    case "entry":
+    case "note":
+      return row.depth;
+    default:
+      return 1;
+  }
+}
