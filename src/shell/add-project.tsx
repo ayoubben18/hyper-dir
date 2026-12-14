@@ -68,7 +68,7 @@ export function AddProject({ folder: asked, onClose }: { folder?: string; onClos
           Git knows these worktrees of <b>{candidate.name}</b>. Untick one to add it hidden. New
           worktrees show up when you press Refresh.
         </p>
-        <div className="found">
+        <div className="addc-found">
           {candidate.worktrees.map((worktree) => (
             <label key={worktree.path} className="pm-w">
               <input

@@ -220,7 +220,7 @@
 .addc .error {
   color: var(--danger);
 }
-.found {
+.addc-found {
   display: grid;
   gap: 1px;
   border: 1px solid var(--border);
@@ -228,14 +228,14 @@
   padding: 3px;
   background: var(--surface-2);
 }
-.found .pm-w {
+.addc-found .pm-w {
   grid-template-columns: auto minmax(0, 1fr) auto;
   padding-left: 6px;
 }
-.found .pm-w .pth {
+.addc-found .pm-w .pth {
   grid-column: 2 / -1;
 }
-.found input {
+.addc-found input {
   margin: 0;
   accent-color: var(--accent);
 }
