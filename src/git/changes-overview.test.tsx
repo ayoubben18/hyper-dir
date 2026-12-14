@@ -157,7 +157,7 @@ test("the Git panel without a Worktree asks for one", async () => {
   ).toBeTruthy();
 });
 
-test("Changes reads the oldest check of the Worktrees it lists, as each one's Git panel would", async () => {
+test("Changes says it is watching, with the oldest check of the Worktrees it lists on hover", async () => {
   const now = Date.now() / 1000;
   const checkedAt = (status: GitStatus, ago: number): GitStatus => ({
     ...status,
@@ -184,5 +184,9 @@ test("Changes reads the oldest check of the Worktrees it lists, as each one's Gi
     </CoreProvider>,
   );
 
-  expect(await screen.findByText("Checked 7 min ago")).toBeTruthy();
+  // Status is recomputed on every change on disk, so a check long ago means nothing changed.
+  const line = await screen.findByText("Watching for changes");
+  expect(line.closest(".watch")?.getAttribute("title")).toBe(
+    "Watching every worktree for changes on disk. Last checked 7 min ago.",
+  );
 });

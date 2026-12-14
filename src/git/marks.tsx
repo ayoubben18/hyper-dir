@@ -96,7 +96,11 @@ export function WorktreeBadges({
   );
 }
 
-/** When git status was last checked (Unix seconds), and Refresh: every Worktree and the Registry. */
+/**
+ * That git status is live, and Refresh: every Worktree and the Registry. Status is computed
+ * again on every change on disk, so an old check (Unix seconds) only means nothing changed:
+ * the line names it for its first minute, then says it is watching (the check on hover).
+ */
 export function CheckedLine({ checked }: { checked: number | null }) {
   const now = useNow();
   const refreshStatus = useCommand((c) => c.gitStatusRefresh);
@@ -107,15 +111,21 @@ export function CheckedLine({ checked }: { checked: number | null }) {
     void refreshRegistry.run();
     void refreshStatus.run();
   };
+  const ago = checked === null ? null : checkedAgo(checked, now);
   return (
-    <div className="watch" title="Watching every worktree for changes on disk">
+    <div
+      className="watch"
+      title={`Watching every worktree for changes on disk.${ago ? ` Last ${ago.toLowerCase()}.` : ""}`}
+    >
       <span className={refreshing ? "live busy" : "live"} />
       <span className="ago">
         {refreshing
           ? "Checking the disk…"
           : checked === null
             ? "Not checked yet"
-            : checkedAgo(checked, now)}
+            : now - checked < 60
+              ? ago
+              : "Watching for changes"}
       </span>
       <button type="button" className="btn ghost sm" disabled={refreshing} onClick={onRefresh}>
         <Icon name="refresh" />
