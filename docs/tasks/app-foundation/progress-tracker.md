@@ -54,6 +54,9 @@ Checked 2026-12-12.
 | Bundler | adopt | vite 8.4.2 + @vitejs/plugin-react 6.3.1 | released 2026-12-08 / 12-02; plugin peer vite ^8 ✓; engines node >=22.12 ✓ (Node 24.9) |
 | Language | adopt (ADR-0001) | typescript 7.0.2 | stable since 2026-07-08; Vite and Vitest transpile without tsc, so TS 7 is only the typechecker; specta-typescript emits plain TS |
 | UI tests | adopt | vitest 5.1.2 | released 2026-12-10; peer vite ^8 ✓, engines node ^24 ✓ |
+| Component tests | adopt (vetted 2026-12-14, after the fact) | @testing-library/react 16.3.3 + @testing-library/dom 10.4.2 | released 2026-08-27 / 09-13, both latest; MIT; peers react ^19, @types/react ^19, dom ^10 ✓; engines node >=18 ✓. Renders through the public UI, as the tests need |
+| DOM for tests | adopt (vetted 2026-12-14, after the fact) | happy-dom 21.0.4 | released 2026-10-20, latest; MIT; Vitest 5 peer `happy-dom: *` ✓; engines node >=20 ✓; computes custom properties from stylesheets (the tokens test reads them) |
+| ↳ | lost (fit) | jsdom 31.3.0 | healthy (released 2026-12-13) but engines node ^24.15 and the project runs Node 24.9 |
 | Settings storage | build | serde_json (via Tauri) | typed struct, one file, ~40 lines |
 | ↳ | lost | tauri-plugin-store 2.5.1 | healthy; untyped key-value aimed at the UI, would need a wrapper |
 | Lint/format | adopt | @biomejs/biome 2.6.10 | one tool, ~31.8M weekly; independent of TS 7 compiler |

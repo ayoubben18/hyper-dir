@@ -6,10 +6,11 @@
 - [reusability-inspector, cleaner-architecture] `blocking::detach` beside `off_main` replaces five hand-written fire-and-forget `spawn_blocking` copies (hotkey, tray New Window / Reopen, `RunEvent::Reopen`, `open_paths::spawn`) — src-tauri/src/blocking.rs and its callers
 
 ## Open — need your judgment ⬜
-### [cleaner-architecture] A refused hotkey can't be retried in the same session
+### ✅ [cleaner-architecture] A refused hotkey can't be retried in the same session
 - **Files**: src-tauri/src/always_on/mod.rs (`follow_settings`, `Applied`)
 - **Why it matters**: re-recording the same combination saves the same `searchHotkey`, so `hotkey_changed` is false and nothing re-registers; the row stays "In use by another app" until the user picks another key and switches back, or relaunches. The sync logic (diff against last applied, unregister old, skip emit when unchanged) needs an `AppHandle`, so `## Protected` can't reach it.
 - **Suggested change**: move the diffing into `Applied::follow(settings, os: &mut impl AlwaysOnOs)` with a plugin adapter and a recording test adapter; retry registration when the status is `refused`. Decide the retry rule first (retry on every Settings save, or only on a hotkey write).
+- **Resolved** in be720a6: `Applied::follow(settings, os: &mut impl AlwaysOnOs)`; a `refused` hotkey is retried on every Settings save (the event carries no changed fields); tested with a recording adapter.
 
 ## Clean lenses
 - slop-defender: no findings. Checked: the full diff of always_on/, window_view/, menu.rs, settings/, lib.rs, bridge.rs, src/core/always-on.ts, src/shell/{shell,settings-panel,hotkey}, src/search/search-panel.tsx and tests; every test maps to a `## Protected` UC.
@@ -36,7 +37,7 @@ Resolves earlier open items: open-from-cli's "always-on seam vs lost events" (re
 Open ⬜:
 - **window-view seam Interface** misses `on_run_event` (Dock click / relaunch with no Window → `lastUsed`) and `focused(app)`; the doc is at 400/400, so adding them means cutting (proposed: the Followed paths sentence, the `window_view_set_search` line, part of **Files**) → `/update-architecture`.
 - **tech-stack Run events**: `ExitRequested` (last close prevented) and `Reopen` → `reach(lastUsed)` are not listed; at 1499/1500, needs cuts elsewhere (proposed: Stack › Core parenthetical, Geist family names, `GitStatusChanged` parenthetical) → `/update-architecture`.
-- **Domain term for the login launch**: "Launch at login" vs "quiet launch" vs "login item" (code: `Launch::Quiet`, `--login`, `loginItem`) → `/domain-model`.
+- ✅ **Domain term for the login launch**: **Launch at login** in CONTEXT.md, UI copy, `LaunchAtLoginStatus`, `AlwaysOn.launchAtLogin`, `Launch::AtLogin` and the seam docs — be720a6.
 
 ## PR review
 PR review: clean (PR #12) · seams 0 · rules 0 · security 0. Seam Checks for always-on, window-view and core-bridge print nothing; security ledger clean for every changed file (plugin IPC commands not granted in `capabilities/default.json`; `menuRequest` is `skip_deserializing`; `prevent_exit` only on `code: None`).
