@@ -19,6 +19,7 @@ import {
   useResource,
 } from "../core";
 import { DIFF_STYLES, SIDE_BY_SIDE_MIN } from "../reader/diff/style";
+import { useShownTheme } from "../theme";
 import { acceleratorOf, glyphsOf } from "./hotkey";
 
 export function SettingsPanel() {
@@ -55,7 +56,7 @@ export function SettingsPanel() {
         value={current.darkTheme}
         onChange={(darkTheme) => change({ darkTheme })}
       />
-      <ThemeFiles appearance={current.appearance} />
+      <ThemeFiles />
       <Segmented<Density>
         label="Density"
         value={current.density}
@@ -177,7 +178,8 @@ function ThemePicker({
 }
 
 /** Theme files are edited outside the app; these start one and show where they live. */
-function ThemeFiles({ appearance }: { appearance: Appearance }) {
+function ThemeFiles() {
+  const shown = useShownTheme();
   const create = useCommand((c) => c.themeCreateFromCurrent);
   const openFolder = useCommand((c) => c.themesOpenFolder);
   const error = create.error ?? openFolder.error;
@@ -187,8 +189,8 @@ function ThemeFiles({ appearance }: { appearance: Appearance }) {
         <button
           type="button"
           className="btn sm"
-          disabled={create.pending}
-          onClick={() => void create.run(shownKind(appearance))}
+          disabled={create.pending || !shown}
+          onClick={() => shown && void create.run(shown.kind)}
         >
           New Theme from current
         </button>
@@ -400,10 +402,4 @@ function IntegrationRow({
 
 function installError(error: CoreError): string {
   return error.kind === "promptCancelled" ? "Cancelled." : error.message;
-}
-
-/** The kind of Theme on screen now: under System, the one macOS is showing. */
-function shownKind(appearance: Appearance): ThemeKind {
-  if (appearance !== "system") return appearance;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }

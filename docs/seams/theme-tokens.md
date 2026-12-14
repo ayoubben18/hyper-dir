@@ -24,5 +24,5 @@ Invariants:
 **Exceptions:** the masks' `#000` (alpha, not a colour) in `spotlight.css` and `reader.css`, and `spotlight.css`'s relative `0.9em`, match the Check.
 
 **Callers never:** work out the shown Theme themselves; write a literal colour, font family or font size in a component's styles; set `data-theme` / `data-density` / `data-size` or a Theme property themselves; read a Theme file outside `src-tauri/src/themes/`.
-**Check:** `grep -rnE "#[0-9a-fA-F]{3,8}\b|font-family|font-size: *[0-9]|font:[^;]*([0-9](px|r?em|pt)|['\"])|setProperty\('--" src --include='*.css' --include='*.ts' --include='*.tsx' | grep -v '^src/theme/'`
+**Check:** `grep -rnE "#[0-9a-fA-F]{3,8}\b|font-family|font-size: *[0-9]|font:[^;]*([0-9](px|r?em|pt)|['\"])|setProperty\('--|prefers-color-scheme" src --include='*.css' --include='*.ts' --include='*.tsx' | grep -v '^src/theme/'`
 **Status:** settled

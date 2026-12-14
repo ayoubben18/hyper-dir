@@ -17,7 +17,7 @@ const mermaid = vi.hoisted(() => ({
   initialize: vi.fn(),
   render: vi.fn(async (_id: string, text: string) => {
     if (text.includes("oops")) throw new Error("Parse error on line 2");
-    return { svg: "<svg><text>drawn</text></svg>" };
+    return { svg: '<svg><a href="https://example.com/x"><text>drawn</text></a></svg>' };
   }),
 }));
 vi.mock("mermaid", () => ({ default: mermaid }));
@@ -42,9 +42,14 @@ const split: Split = {
 
 function renderMarkdown(text: string, find: Find | null = null) {
   const opened: OpenTarget[] = [];
+  const browsed: string[] = [];
   const core = fakeCore({
     themesGet: () => ({ revision: 1, entries: [], light: theme("light"), dark: theme("dark") }),
     settingsGet: () => ({ ...SETTINGS, appearance: "dark" }),
+    externalOpen: (url) => {
+      browsed.push(url);
+      return null;
+    },
     // Plain, case-sensitive matching is enough here: the core's matcher has its own tests.
     searchInLines: (lines, query) => ({
       kind: "found",
@@ -98,7 +103,12 @@ function renderMarkdown(text: string, find: Find | null = null) {
       />
     </CoreProvider>,
   );
-  return { opened, article: view.container.querySelector("article") as HTMLElement };
+  return {
+    opened,
+    browsed,
+    core,
+    article: view.container.querySelector("article") as HTMLElement,
+  };
 }
 
 const SETTINGS: Settings = {
@@ -144,6 +154,38 @@ test("a mermaid fence is drawn as a diagram in the shown Theme, and a broken one
   );
   expect(await screen.findByText("Diagram not drawn: Parse error on line 2")).toBeTruthy();
   expect(article.querySelector("pre")?.textContent).toContain("oops");
+});
+
+test("a diagram's link opens in the browser, not in the app's window", async () => {
+  const { article, browsed } = renderMarkdown("```mermaid\ngraph LR\n  A --> B\n```");
+
+  const label = await waitFor(() => {
+    const text = article.querySelector(".mermaid text");
+    if (!text) throw new Error("not drawn yet");
+    return text;
+  });
+  const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+  label.dispatchEvent(click);
+
+  expect(click.defaultPrevented).toBe(true);
+  await waitFor(() => expect(browsed).toEqual(["https://example.com/x"]));
+});
+
+test("every render of a diagram takes a new id, so Mermaid never removes the one on screen", async () => {
+  mermaid.render.mockClear();
+  const { core } = renderMarkdown("```mermaid\ngraph LR\n  A --> B\n```");
+  await waitFor(() => expect(mermaid.render).toHaveBeenCalled());
+
+  core.emit("themesChanged", {
+    revision: 2,
+    entries: [],
+    light: theme("light"),
+    dark: theme("dark"),
+  });
+
+  await waitFor(() => expect(mermaid.render.mock.calls.length).toBeGreaterThan(1));
+  const ids = mermaid.render.mock.calls.map(([id]) => id);
+  expect(new Set(ids).size).toBe(ids.length);
 });
 
 test("raw HTML that could run or restyle the app is removed and details stay", () => {

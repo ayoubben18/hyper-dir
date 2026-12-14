@@ -1,10 +1,13 @@
 // The only importer of mermaid, loaded on the first diagram so other files never pay for it.
 import type { Mermaid } from "mermaid";
-import { type ReactNode, useEffect, useId, useState } from "react";
-import type { Theme } from "../../core";
+import { type MouseEvent, type ReactNode, useEffect, useId, useState } from "react";
+import { type Theme, useCommand } from "../../core";
 import { useShownTheme } from "../../theme";
+import { isExternal } from "./links";
 
 let loading: Promise<Mermaid> | undefined;
+/** Mermaid removes any element holding the id it renders under, so each render takes a new one. */
+let renders = 0;
 /** Mermaid's config is global, so diagrams render one at a time, each under its own Theme. */
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -21,8 +24,9 @@ type Drawn = { svg: string } | { error: string };
  */
 export function MermaidDiagram({ text, code }: { text: string; code: ReactNode }) {
   const theme = useShownTheme();
-  const id = `mermaid-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const block = useId().replace(/[^a-zA-Z0-9]/g, "");
   const [drawn, setDrawn] = useState<Drawn | null>(null);
+  const external = useCommand((c) => c.externalOpen);
 
   useEffect(() => {
     if (!theme) return;
@@ -32,6 +36,7 @@ export function MermaidDiagram({ text, code }: { text: string; code: ReactNode }
     };
     const run = queue.then(async () => {
       if (!live) return;
+      const id = `mermaid-${block}-${++renders}`;
       const mermaid = await load();
       mermaid.initialize(config(theme));
       try {
@@ -46,12 +51,14 @@ export function MermaidDiagram({ text, code }: { text: string; code: ReactNode }
     return () => {
       live = false;
     };
-  }, [text, theme, id]);
+  }, [text, theme, block]);
 
   if (drawn && "svg" in drawn) {
     return (
+      // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: only catches clicks on the diagram's own links.
       <div
         className="mermaid"
+        onClick={(event) => followLink(event, (href) => void external.run(href))}
         // biome-ignore lint/security/noDangerouslySetInnerHtml: Mermaid's strict level returns SVG already sanitized by DOMPurify.
         dangerouslySetInnerHTML={{ __html: drawn.svg }}
       />
@@ -63,6 +70,18 @@ export function MermaidDiagram({ text, code }: { text: string; code: ReactNode }
       {drawn && <p className="mermaid-error">Diagram not drawn: {drawn.error}</p>}
     </>
   );
+}
+
+/**
+ * A diagram's link never navigates the app's window: a web or mail link opens outside, as
+ * Markdown links do, and any other is dropped.
+ */
+function followLink(event: MouseEvent, open: (href: string) => void) {
+  const link = (event.target as Element).closest("a");
+  if (!link) return;
+  event.preventDefault();
+  const href = link.getAttribute("href") ?? link.getAttribute("xlink:href");
+  if (href && isExternal(href)) open(href);
 }
 
 function config(theme: Theme) {
