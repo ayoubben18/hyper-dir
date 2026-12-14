@@ -1,0 +1,26 @@
+# Post-Implementation Review: Cross-project search
+**Reviewed**: 2026-12-14   **Scope**: missions 1–3 + protect / commits 84608bb..6a5fcbd
+
+## Applied — safe fixes ✅ (commit 2084494)
+- [reusability-inspector] the Search panel's three hand-written `--pc` styles now call `identityStyle(project)` (parameter widened to `{ colour }`) — src/search/search-panel.tsx, src/reader/labels.ts
+- [reusability-inspector] `asked.ts` `keyOf` replaced by the existing `tabKey` — src/reader/find/asked.ts
+
+## Open — need your judgment ⬜
+### [cleaner-architecture] the patch protocol (run, `seq`, reset) lives outside `Held` and is untested
+- **Files**: src-tauri/src/search/runs.rs (`restart`, `patch`, `send`), src-tauri/src/search/held.rs (public `run`, `seq`, `entries`, `status`), src-tauri/src/search/live.rs (two "same run?" checks)
+- **Why it matters**: the seam promises "patches arrive in `seq` order, `reset` first", but callers bump `run`/`seq` and compare run numbers by hand in three places, all in Tauri-bound code the protect step could not reach; a slip there sends out-of-order or stale patches with no test failing.
+- **Suggested change**: `Held::restart(status) -> (run, SearchPatch)`, `Held::commit(ops) -> Option<SearchPatch>`, `Held::is_run(n)`; fields private; test the ordering invariant on `Held` directly.
+
+## Clean lenses
+- slop-defender: no findings. Checked: `search/*.rs`, the menu, git, worktree_files and window_view diffs, `src/core/search.ts`, `src/search/*`, `src/reader/find/*`, shell.
+
+## Checked, dropped
+- [cleaner-architecture] `Source` trait with one adapter — it has two (`WorktreeFiles`, `MemSource`)
+- [cleaner-architecture] two hit-cap implementations (`engine::within_cap`, `Held::within_caps`) — atomics across scan threads vs sequential held entries
+- [cleaner-architecture] `asked.ts` module-level ask channel — small, one webview, no better home in the open target
+- [cleaner-architecture] `useSearchOpen` mirroring the shell's `mode` into `search.open` — `mode` was local state before this task; moving it is its own reshape
+- [slop-defender] `Opened`'s three failure variants treated alike by search — the Worktree files seam documents them
+- [slop-defender] `window_view_set_search` validating the scope although `resolve` falls back — IPC trust boundary, like hide/show
+- [reusability-inspector] `search::Query` vs the Window view's search fields — embedding would change `window-views.json` and make `window_view` depend on `search`
+- [reusability-inspector] `worktree_files::open` vs `content()` / `line_count` — open without reading vs read whole file
+- [reusability-inspector] `live.rs` coalescing vs `git_status`'s scheduler — per-Window pending changes vs per-Worktree recompute
