@@ -50,7 +50,8 @@ No new open findings; the open items above were resolved in 766b737.
 ## PR review (#20, review fixes)
 Seams 0 · Rules 1 · Security 0.
 
-### ⬜ [rules, needs-judgment] `Projects` exposes its map; the worker keeps two maps in step
+### ✅ [rules] `Projects` exposes its map; the worker keeps two maps in step
 - **Where**: `worktree_watch/batches.rs` (`Projects(pub HashMap<…>)`), `worktree_watch/mod.rs` (`reconcile`, `arm`: `armed` beside `projects.0`, `watched: watch.is_some()`)
 - **Why it matters**: "armed, and which Worktrees have a live watch" lives in both `Armed.worktrees` and `TrackedWorktree.watched`; an edit that drops one map's entry and not the other leaves stale `watched` roots that `owner` still credits, losing events silently.
 - **Suggested change**: make the field private and give `Projects` `track` / `forget` / `retain_registered`, or have one function build `Armed` and `Tracked` from the same watch results.
+- **Resolved** in 8fc3296: `Projects<W>` is private and holds each Worktree's handle itself (`watched` is `watch.is_some()`); the `Armed` map is gone. Test `a_worktree_owns_its_paths_exactly_while_its_project_holds_its_handle`.
