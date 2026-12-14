@@ -22,7 +22,7 @@ import { openFromList } from "../reader/labels";
 import { VirtualRows, type VirtualRowsHandle } from "../reader/virtual-rows";
 import { ProjectAvatar } from "../shell/avatar";
 import { Icon } from "../shell/icons";
-import { type Shown, useShown } from "../shell/shown";
+import { type Shown, useShown, useVisibility } from "../shell/shown";
 import { BranchName, headName } from "../shell/worktree-row";
 import { type Row, shownFolders, treeRows, treeStep } from "./rows";
 import "./files.css";
@@ -67,8 +67,7 @@ function Tree({ shown, reveal }: { shown: Shown; reveal: Reveal | null }) {
   const expand = useCommand((c) => c.windowViewExpand);
   const open = useCommand((c) => c.windowViewOpen);
   const pickWorktree = useCommand((c) => c.windowViewGit);
-  const hide = useCommand((c) => c.windowViewHide);
-  const show = useCommand((c) => c.windowViewShow);
+  const visibility = useVisibility();
   const [selected, setSelected] = useState<string | null>(null);
   const list = useRef<VirtualRowsHandle>(null);
   const revealed = useRef<Reveal | null>(null);
@@ -125,17 +124,14 @@ function Tree({ shown, reveal }: { shown: Shown; reveal: Reveal | null }) {
       [expandProject, "Not expanded"],
       [expand, "Not expanded"],
       [open, "Not opened"],
-      [hide, "Not hidden"],
-      [show, "Not shown"],
     ] as const
   ).find(([command]) => command.error);
+  const failure = failed?.[0].error
+    ? `${failed[1]}: ${failed[0].error.message}`
+    : visibility.failure;
   return (
     <>
-      {failed?.[0].error && (
-        <p className="error">
-          {failed[1]}: {failed[0].error.message}
-        </p>
-      )}
+      {failure && <p className="error">{failure}</p>}
       <VirtualRows
         ref={list}
         className="side-scroll ftree"
@@ -150,8 +146,8 @@ function Tree({ shown, reveal }: { shown: Shown; reveal: Reveal | null }) {
             marks={marks}
             selected={rows[index].key === selected}
             onClick={() => onRow(rows[index])}
-            onHide={(target) => void hide.run(target)}
-            onShow={(target) => void show.run(target)}
+            onHide={visibility.hide}
+            onShow={visibility.show}
             onDoubleClick={() => {
               const row = rows[index];
               if (row.kind === "entry" && row.entry.kind === "file") pickFile(row, true);
