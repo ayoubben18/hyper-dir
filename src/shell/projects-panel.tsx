@@ -11,14 +11,21 @@ import { headName, WorktreeRow } from "./worktree-row";
 type ProjectsPanelProps = {
   /** The add card, while it is open. */
   adding: AddCard | null;
-  onAdding: (open: boolean) => void;
+  onAddProject: () => void;
+  onCloseAddCard: () => void;
   /** Called with the Project the add card just added, to scroll to its card. */
   onAdded: (path: string) => void;
   /** The Project whose card is scrolled into view. */
   reveal: string | null;
 };
 
-export function ProjectsPanel({ adding, onAdding, onAdded, reveal }: ProjectsPanelProps) {
+export function ProjectsPanel({
+  adding,
+  onAddProject,
+  onCloseAddCard,
+  onAdded,
+  reveal,
+}: ProjectsPanelProps) {
   const state = useShown();
   const refresh = useCommand((c) => c.registryRefresh);
   const visibility = useVisibility();
@@ -35,7 +42,7 @@ export function ProjectsPanel({ adding, onAdding, onAdded, reveal }: ProjectsPan
       <div className="pm-top">
         <div className="row">
           {!adding && (
-            <button type="button" className="btn primary" onClick={() => onAdding(true)}>
+            <button type="button" className="btn primary" onClick={onAddProject}>
               <Icon name="plus" />
               Add project
             </button>
@@ -62,7 +69,7 @@ export function ProjectsPanel({ adding, onAdding, onAdded, reveal }: ProjectsPan
         <AddProject
           key={adding.request?.at}
           folder={adding.request?.folder}
-          onClose={() => onAdding(false)}
+          onClose={onCloseAddCard}
           onAdded={onAdded}
         />
       )}

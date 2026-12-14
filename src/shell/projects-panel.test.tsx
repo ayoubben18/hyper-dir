@@ -77,7 +77,8 @@ function renderPanel(
     <CoreProvider core={core}>
       <ProjectsPanel
         adding={adding ? { request: null } : null}
-        onAdding={() => {}}
+        onAddProject={() => {}}
+        onCloseAddCard={() => {}}
         onAdded={onAdded}
         reveal={reveal}
       />

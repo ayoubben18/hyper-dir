@@ -109,9 +109,9 @@ struct Applied {
 #[derive(Debug, PartialEq)]
 struct Followed {
     /// Something the UI reads changed: emit `AlwaysOnChanged`.
-    status: bool,
+    status_changed: bool,
     /// The registered combination changed: the menu bar's Search item shows it.
-    hotkey: bool,
+    hotkey_changed: bool,
 }
 
 impl Applied {
@@ -134,7 +134,11 @@ impl Applied {
     /// was last applied. A refused hotkey is registered again on every call, so saving the
     /// same combination retries it.
     fn follow(&mut self, settings: &Settings, os: &mut impl AlwaysOnOs) -> Followed {
-        let before = (self.active_hotkey(), self.read());
+        let (was_active, was_hotkey, was_login) = (
+            self.active_hotkey(),
+            self.hotkey.clone(),
+            self.launch_at_login_status.clone(),
+        );
         let hotkey_asked = self.search_hotkey != settings.search_hotkey;
         if hotkey_asked || self.hotkey == HotkeyStatus::Refused {
             if let Some(old) = self.active_hotkey() {
@@ -151,13 +155,12 @@ impl Applied {
             self.launch_at_login_status = launch_at_login_status(on, os.set_launch_at_login(on));
             self.launch_at_login = Some(on);
         }
-        let after = self.read();
         Followed {
-            status: hotkey_asked
+            status_changed: hotkey_asked
                 || login_asked
-                || after.hotkey != before.1.hotkey
-                || after.launch_at_login != before.1.launch_at_login,
-            hotkey: self.active_hotkey() != before.0,
+                || self.hotkey != was_hotkey
+                || self.launch_at_login_status != was_login,
+            hotkey_changed: self.active_hotkey() != was_active,
         }
     }
 }
@@ -227,13 +230,13 @@ fn follow_settings(app: &AppHandle, settings: &Settings) {
     let state = app.state::<AlwaysOnState>();
     let mut applied = state.0.lock().unwrap();
     let followed = applied.follow(settings, &mut Plugins(app));
-    if !followed.status && !followed.hotkey {
+    if !followed.status_changed && !followed.hotkey_changed {
         return;
     }
     let next = applied.read();
     let hotkey = applied.active_hotkey();
     drop(applied);
-    if followed.hotkey {
+    if followed.hotkey_changed {
         tray::rebuild(app, &window_view::windows(app).windows, hotkey.as_deref());
     }
     // A Window that misses the event still reads the state on its next get.
@@ -376,8 +379,8 @@ mod tests {
         assert_eq!(
             still,
             Followed {
-                status: false,
-                hotkey: false
+                status_changed: false,
+                hotkey_changed: false
             }
         );
 
@@ -388,8 +391,8 @@ mod tests {
         assert_eq!(
             freed,
             Followed {
-                status: true,
-                hotkey: true
+                status_changed: true,
+                hotkey_changed: true
             }
         );
         assert_eq!(
@@ -414,8 +417,8 @@ mod tests {
         assert_eq!(
             same,
             Followed {
-                status: false,
-                hotkey: false
+                status_changed: false,
+                hotkey_changed: false
             }
         );
         assert!(os.calls.is_empty());
@@ -424,8 +427,8 @@ mod tests {
         assert_eq!(
             moved,
             Followed {
-                status: true,
-                hotkey: true
+                status_changed: true,
+                hotkey_changed: true
             }
         );
         assert_eq!(

@@ -18,7 +18,8 @@ export function Sidebar({ navigation, navigate }: { navigation: Navigation; navi
         <ProjectsPanel
           adding={navigation.adding}
           reveal={navigation.reveal}
-          onAdding={(open) => (open ? navigate.addProject() : navigate.closeAddCard())}
+          onAddProject={() => navigate.addProject()}
+          onCloseAddCard={navigate.closeAddCard}
           onAdded={navigate.revealProject}
         />
       )}

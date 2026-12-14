@@ -20,6 +20,8 @@ Invariants:
 - `src/theme/tokens.css` — density and text-size scales, derived `color-mix` values; no Theme colours or fonts
 - `src-tauri/src/themes/` — catalog (`catalog.rs`), one user file's validation (`file.rs`, `fonts.rs`), folder `Watch` and commands (`mod.rs`), built-in Theme files
 
+**Exceptions:** `spotlight.css`'s mask `#000` (alpha, not a colour) and its relative `0.9em` match the Check.
+
 **Callers never:** write a literal colour, font family or font size in a component's styles; set `data-theme` / `data-density` / `data-size` or a Theme property themselves; read a Theme file outside `src-tauri/src/themes/`.
 **Check:** `grep -rnE "#[0-9a-fA-F]{3,8}\b|font-family|font-size: *[0-9]|font:[^;]*([0-9](px|r?em|pt)|['\"])|setProperty\('--" src --include='*.css' --include='*.ts' --include='*.tsx' | grep -v '^src/theme/'`
 **Status:** settled

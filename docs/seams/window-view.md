@@ -7,7 +7,7 @@
 - `window_view::reach(app, Reach)` queues; one thread runs it, errors dropped.
 - `Reach`: `show(Opening)` fronts the Window showing exactly the target (never `everything`; a `file` also its Project), else opens one, then lands (`folder` as `landing`; `file` a kept Tab); `addProject(folder)` sets `addRequest` on the focused, else any open, else the last, else a new Window; `lastUsed` fronts the last focused Window, else reopens all; `ask(action)` sets its `menuRequest`.
 - `landing`, `addRequest`, `menuRequest`: once per `at`, never read from disk.
-- Launch: `window_view::setup(app, Launch)` opens a **Window** per stored view, else one `everything`; `Quiet` none.
+- Launch: `window_view::setup(app, Launch)` opens a **Window** per stored view, else one `everything`; `AtLogin` none.
 - Visibility is `{ projects, worktrees }`, each `all { hidden }` or `only { shown }`. `everything` → both `all`; `project` / `group` → projects `only`; `worktree` / `folder` / `file` → both `only`. Newcomers show under `all`, not `only`.
 - `window_view_hide` / `window_view_show(target)`; `window_view_adopt(project, hiddenWorktrees)` after `registry_add`. The UI never derives `shown`.
 - Git panel `{ open, worktree }` (`window_view_git`): the picked Worktree, else the focused Tab's.
