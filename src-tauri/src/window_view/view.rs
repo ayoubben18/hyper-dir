@@ -11,7 +11,7 @@ use crate::git::Against;
 use crate::menu::MenuAction;
 use crate::registry::Registry;
 use crate::revision;
-use crate::settings::DiffStyle;
+use crate::settings::{DiffStyle, present};
 use crate::store::Persisted;
 
 /// What one Window shows.
@@ -258,6 +258,22 @@ pub enum SplitView {
     Diff,
 }
 
+/// The fields of a Split's view to change; an absent field keeps its value, so a click
+/// rendered before the last change never restores what that change cleared.
+#[derive(Debug, Clone, Default, Deserialize, Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SplitViewChanges {
+    #[specta(optional)]
+    pub view: Option<SplitView>,
+    /// Which Diff the `diff` view reads.
+    #[specta(optional)]
+    pub against: Option<Against>,
+    /// The Diff style override; `null` follows the Settings again.
+    #[serde(deserialize_with = "present")]
+    #[specta(optional, type = Option<DiffStyle>)]
+    pub style: Option<Option<DiffStyle>>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum SplitMode {
@@ -501,16 +517,22 @@ impl WindowView {
         }
     }
 
-    pub fn set_view(
-        &mut self,
-        split: usize,
-        view: SplitView,
-        against: Against,
-        style: Option<DiffStyle>,
-    ) {
-        if let Some(split) = self.splits.get_mut(split) {
+    /// Switching the Split at `split` from its file to its Diff reads all changes, unless
+    /// `changes` names `against` too.
+    pub fn set_view(&mut self, split: usize, changes: SplitViewChanges) {
+        let Some(split) = self.splits.get_mut(split) else {
+            return;
+        };
+        if let Some(view) = changes.view {
+            if view == SplitView::Diff && split.view != SplitView::Diff {
+                split.against = Against::All;
+            }
             split.view = view;
+        }
+        if let Some(against) = changes.against {
             split.against = against;
+        }
+        if let Some(style) = changes.style {
             split.style = style;
         }
     }
@@ -841,9 +863,10 @@ mod tests {
         open(&mut view, "a.rs", Place::Here, true);
         view.set_view(
             0,
-            SplitView::File,
-            Against::All,
-            Some(DiffStyle::SideBySide),
+            SplitViewChanges {
+                style: Some(Some(DiffStyle::SideBySide)),
+                ..SplitViewChanges::default()
+            },
         );
         view.open(
             PROJECT.into(),
@@ -890,15 +913,79 @@ mod tests {
         views.change("main", &registry, |view| {
             view.set_view(
                 0,
-                SplitView::Diff,
-                Against::All,
-                Some(DiffStyle::SideBySide),
+                SplitViewChanges {
+                    view: Some(SplitView::Diff),
+                    style: Some(Some(DiffStyle::SideBySide)),
+                    ..SplitViewChanges::default()
+                },
             )
         });
 
         assert_eq!(views.clear_styles(), ["main"]);
         assert_eq!(views.view("main", &registry).splits[0].style, None);
         assert!(views.clear_styles().is_empty());
+
+        // A click rendered before the clear names only what it changes.
+        views.change("main", &registry, |view| {
+            view.set_view(
+                0,
+                SplitViewChanges {
+                    against: Some(Against::Staged),
+                    ..SplitViewChanges::default()
+                },
+            )
+        });
+        let split = &views.view("main", &registry).splits[0];
+        assert_eq!((split.against, split.style), (Against::Staged, None));
+    }
+
+    #[test]
+    fn switching_a_split_to_its_diff_reads_all_changes_and_an_absent_field_keeps_its_value() {
+        let mut view = WindowView::default();
+        open(&mut view, "a.rs", Place::Here, true);
+        let change = |view: &mut WindowView, changes| view.set_view(0, changes);
+        change(
+            &mut view,
+            SplitViewChanges {
+                view: Some(SplitView::Diff),
+                against: Some(Against::NotStaged),
+                style: Some(Some(DiffStyle::Unified)),
+            },
+        );
+        change(
+            &mut view,
+            SplitViewChanges {
+                view: Some(SplitView::File),
+                ..SplitViewChanges::default()
+            },
+        );
+        let split = &view.splits[0];
+        assert_eq!(
+            (split.view, split.against, split.style),
+            (
+                SplitView::File,
+                Against::NotStaged,
+                Some(DiffStyle::Unified)
+            )
+        );
+
+        change(
+            &mut view,
+            SplitViewChanges {
+                view: Some(SplitView::Diff),
+                ..SplitViewChanges::default()
+            },
+        );
+        assert_eq!(view.splits[0].against, Against::All);
+
+        change(
+            &mut view,
+            SplitViewChanges {
+                style: Some(None),
+                ..SplitViewChanges::default()
+            },
+        );
+        assert_eq!(view.splits[0].style, None);
     }
 
     #[test]

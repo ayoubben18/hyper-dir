@@ -201,9 +201,7 @@ function ViewSwitch({ split, index, change }: { split: Split; index: number; cha
       name={`view-${index}`}
       value={split.view}
       options={options}
-      onChange={(view) =>
-        void setView.run(index, view, view === "diff" ? "all" : split.against, split.style)
-      }
+      onChange={(view) => void setView.run(index, { view })}
     />
   );
 }

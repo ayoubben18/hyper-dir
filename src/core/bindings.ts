@@ -98,10 +98,10 @@ export const commands = {
 	/** Shows the Markdown file in the Split at `split` rendered or as source. */
 	windowViewSetMode: (split: number, mode: SplitMode, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_set_mode", { split, mode }, options)),
 	/**
-	 * Shows the Split at `split` as its Tab's file or its Diff, which Diff (`against`) and
-	 * with which Diff style (`style`: unset follows the Settings).
+	 * Changes what the Split at `split` shows of its Tab (see `SplitViewChanges`): its file
+	 * or its Diff, which Diff, and with which Diff style.
 	 */
-	windowViewSplitView: (split: number, view: SplitView, against: Against, style: DiffStyle | null, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_split_view", { split, view, against, style }, options)),
+	windowViewSplitView: (split: number, changes: SplitViewChanges_Deserialize, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_split_view", { split, changes }, options)),
 	/**
 	 * Opens or closes the calling Window's Git panel, and points it at `worktree` (a Worktree
 	 * of a registered Project, else `notRegistered`). An absent argument keeps its value.
@@ -1124,6 +1124,36 @@ export type SplitMode = "rendered" |
 export type SplitView = "file" | 
 /**  The file's Diff (labelled "Changes" on screen). */
 "diff";
+
+/**
+ *  The fields of a Split's view to change; an absent field keeps its value, so a click
+ *  rendered before the last change never restores what that change cleared.
+ */
+export type SplitViewChanges = SplitViewChanges_Serialize | SplitViewChanges_Deserialize;
+
+/**
+ *  The fields of a Split's view to change; an absent field keeps its value, so a click
+ *  rendered before the last change never restores what that change cleared.
+ */
+export type SplitViewChanges_Deserialize = {
+	view?: SplitView | null,
+	/**  Which Diff the `diff` view reads. */
+	against?: Against | null,
+	/**  The Diff style override; `null` follows the Settings again. */
+	style?: DiffStyle | null,
+};
+
+/**
+ *  The fields of a Split's view to change; an absent field keeps its value, so a click
+ *  rendered before the last change never restores what that change cleared.
+ */
+export type SplitViewChanges_Serialize = {
+	view?: SplitView | null,
+	/**  Which Diff the `diff` view reads. */
+	against?: Against | null,
+	/**  The Diff style override; `null` follows the Settings again. */
+	style?: DiffStyle | null,
+};
 
 export type Split_Deserialize = {
 	/**  Unset: an empty Split, offering the Tabs no Split shows. */

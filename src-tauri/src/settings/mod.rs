@@ -107,7 +107,7 @@ pub struct SettingsChanges {
 }
 
 /// A field that is present, `null` included, is `Some`; an absent one falls to the default.
-fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+pub fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: serde::Deserializer<'de>,
     T: Deserialize<'de>,

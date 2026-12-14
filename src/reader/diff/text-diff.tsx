@@ -1,12 +1,5 @@
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import {
-  type DiffStyle,
-  type FileDiff,
-  type Span,
-  type Split,
-  type TabFile,
-  useCommand,
-} from "../../core";
+import { type DiffStyle, type FileDiff, type Span, type TabFile, useCommand } from "../../core";
 import { plural } from "../../shell/plural";
 import { linesOf, marked } from "../code-view";
 import { type Find, type SetFind, useFindInLines } from "../find";
@@ -40,7 +33,6 @@ const MARKS: Record<DiffLine["kind"], string> = { same: "", del: "−", add: "+"
 type TextDiffProps = {
   diff: FileDiff;
   file: TabFile;
-  split: Split;
   index: number;
   focused: boolean;
   unfolded: Unfolded;
@@ -66,7 +58,6 @@ type TextDiffProps = {
 export function TextDiff({
   diff,
   file,
-  split,
   index,
   focused,
   unfolded,
@@ -200,7 +191,7 @@ export function TextDiff({
                 : `change ${change + 1} of ${starts.length}`}
             </span>
           )}
-          <StyleSwitch split={split} index={index} style={style} />
+          <StyleSwitch index={index} style={style} />
         </>,
       )}
       {notes}
@@ -238,7 +229,7 @@ export function TextDiff({
 }
 
 /** Unified / Side by side, overriding the Setting in this Split. */
-function StyleSwitch({ split, index, style }: { split: Split; index: number; style: DiffStyle }) {
+function StyleSwitch({ index, style }: { index: number; style: DiffStyle }) {
   const setView = useCommand((c) => c.windowViewSplitView);
   return (
     <Seg
@@ -246,7 +237,7 @@ function StyleSwitch({ split, index, style }: { split: Split; index: number; sty
       name={`style-${index}`}
       value={style}
       options={DIFF_STYLES}
-      onChange={(next) => void setView.run(index, split.view, split.against, next)}
+      onChange={(style) => void setView.run(index, { style })}
     />
   );
 }

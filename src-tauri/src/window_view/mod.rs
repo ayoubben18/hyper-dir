@@ -23,7 +23,7 @@ use tauri_specta::Event;
 
 use crate::blocking::{detach, off_main};
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
-use crate::git::{Against, Repository};
+use crate::git::Repository;
 use crate::menu::MenuAction;
 use crate::registry::{Project, Registry, RegistryChanged, RegistryState};
 use crate::settings::{DiffStyle, SettingsChanged, SettingsState};
@@ -36,7 +36,7 @@ pub use lifecycle::{
 pub use reach::{Opening, Reach, open, reach};
 use view::WindowViews;
 pub use view::{
-    OpenTarget, SearchChanges, SearchScope, SplitMode, SplitView, TabFile, WindowView,
+    OpenTarget, SearchChanges, SearchScope, SplitMode, SplitViewChanges, TabFile, WindowView,
     WindowViewChanged,
 };
 pub use visibility::Hideable;
@@ -265,19 +265,17 @@ pub fn window_view_set_mode(
     })
 }
 
-/// Shows the Split at `split` as its Tab's file or its Diff, which Diff (`against`) and
-/// with which Diff style (`style`: unset follows the Settings).
+/// Changes what the Split at `split` shows of its Tab (see `SplitViewChanges`): its file
+/// or its Diff, which Diff, and with which Diff style.
 #[tauri::command]
 pub fn window_view_split_view(
     app: AppHandle,
     window: WebviewWindow,
     split: u32,
-    view: SplitView,
-    against: Against,
-    style: Option<DiffStyle>,
+    changes: SplitViewChanges,
 ) -> CoreResult<WindowView> {
-    change(&app, window.label(), |window_view| {
-        window_view.set_view(split as usize, view, against, style)
+    change(&app, window.label(), |view| {
+        view.set_view(split as usize, changes)
     })
 }
 
