@@ -2,19 +2,19 @@
    The Settings' density (data-density) sets the row tokens; their text size (data-size) sets
    every text size, UI and code. */
 :root {
-  --ui-size: 13px;
-  --ui-size-s: 12px;
-  --ui-size-xs: 11.5px;
-  --ui-size-2xs: 10.5px;
-  --ui-size-3xs: 9.5px;
+  --ui-size: 14px;
+  --ui-size-s: 13px;
+  --ui-size-xs: 12.5px;
+  --ui-size-2xs: 11.5px;
+  --ui-size-3xs: 10.5px;
 
   /* A list row; a taller one (a search result); the vertical padding of a row that wraps. */
   --row-h: 26px;
   --row-h-l: 32px;
   --row-pad: 3px;
   --code-lh: 1.62;
-  --code-size: 12.5px;
-  --prose-size: 14.5px;
+  --code-size: 13.5px;
+  --prose-size: 15.5px;
 
   --radius-s: 4px;
   --radius-m: 7px;
@@ -71,20 +71,20 @@
 }
 
 :root[data-size="small"] {
-  --ui-size: 12px;
-  --ui-size-s: 11px;
-  --ui-size-xs: 10.5px;
-  --ui-size-2xs: 9.5px;
-  --ui-size-3xs: 9px;
-  --code-size: 11.5px;
-  --prose-size: 13.5px;
+  --ui-size: 13px;
+  --ui-size-s: 12px;
+  --ui-size-xs: 11.5px;
+  --ui-size-2xs: 10.5px;
+  --ui-size-3xs: 9.5px;
+  --code-size: 12.5px;
+  --prose-size: 14.5px;
 }
 :root[data-size="large"] {
-  --ui-size: 14.5px;
-  --ui-size-s: 13.5px;
-  --ui-size-xs: 13px;
-  --ui-size-2xs: 12px;
-  --ui-size-3xs: 10.5px;
-  --code-size: 14px;
-  --prose-size: 16.5px;
+  --ui-size: 15.5px;
+  --ui-size-s: 14.5px;
+  --ui-size-xs: 14px;
+  --ui-size-2xs: 13px;
+  --ui-size-3xs: 11.5px;
+  --code-size: 15px;
+  --prose-size: 17.5px;
 }
