@@ -18,6 +18,7 @@ import {
   linkCandidates,
   resolved,
 } from "./links";
+import { MermaidDiagram } from "./mermaid";
 import { textOf } from "./tree";
 
 type MarkdownContextValue = {
@@ -136,7 +137,7 @@ function FileLink({ target, children }: { target: LinkTarget; children: ReactNod
   );
 }
 
-/** A fenced block, coloured through the Highlighter; Mermaid and math stay code. */
+/** A fenced block, coloured through the Highlighter; a `mermaid` fence is drawn as a diagram, math stays code. */
 function CodeBlock({ node, children: _, ...props }: Props<"pre">) {
   const code = node?.children.find(
     (child): child is Element => child.type === "element" && child.tagName === "code",
@@ -147,7 +148,7 @@ function CodeBlock({ node, children: _, ...props }: Props<"pre">) {
     : "";
   const text = (code ? textOf(code) : "").replace(/\n$/, "");
   const highlighting = useHighlighting(text, fence ? languageOfFence(fence) : null);
-  return (
+  const block = (
     <pre {...props}>
       <code>
         {text.split("\n").map((line, row) => {
@@ -169,6 +170,7 @@ function CodeBlock({ node, children: _, ...props }: Props<"pre">) {
       </code>
     </pre>
   );
+  return fence === "mermaid" ? <MermaidDiagram text={text} code={block} /> : block;
 }
 
 /** Only the Worktree's own images load, as `data:` URLs; remote ones never do. */

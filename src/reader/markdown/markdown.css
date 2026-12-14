@@ -78,6 +78,20 @@
   overflow-wrap: anywhere;
   tab-size: 2;
 }
+.md .mermaid {
+  margin: 0 0 1em;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  overflow-x: auto;
+  text-align: center;
+}
+.md .mermaid-error {
+  margin: -0.6em 0 1em;
+  color: var(--danger);
+  font-size: var(--ui-size-s);
+}
 .md pre code {
   font: inherit;
   background: none;
