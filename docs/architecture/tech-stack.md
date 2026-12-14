@@ -41,11 +41,11 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 - `window_view_hide(target)` / `window_view_show(target)` (`{ kind: project | worktree, path }`), `window_view_adopt(project, hiddenWorktrees)` → `WindowView`.
 - `search_results` → the calling Window's `SearchResults { revision, run, seq, entries, status }`; `search_in_lines(lines, query)` → `found { matches }` · `invalidQuery { message }` (`query` is `{ text, regex, matchCase, wholeWord }`; offsets in UTF-16 units).
 - `integrations_get` → `Integrations { revision, hd, quickAction }`, each `installed` · `notInstalled` · `elsewhere { target }`; `integrations_install` / `integrations_uninstall(integration)` → `Integrations` (fails: `notOurs`, `promptCancelled`).
-- `always_on_get` → `AlwaysOn { revision, hotkey: off · active · refused, loginItem: off · on · failed { message } }`; `app_hide`.
+- `always_on_get` → `AlwaysOn { revision, hotkey: off · active · refused, launchAtLogin: off · on · failed { message } }`; `app_hide`.
 - `window_open(opening)` → the new Window's label; `opening` as in the Window view seam, checked against the Registry. `window_focus(label)` fronts a Window; `windows_get` → `Windows { revision, windows: [{ label, title }] }`.
 
 **Events** (emitted to every Window, except `WindowViewChanged`, `SearchPatch` and `MenuRequested`, each to one Window):
-- `SettingsChanged` after each saved update; `ThemesChanged` when a chosen Theme or a themes-folder file changes; `RegistryChanged` after a saved change to the Registry; `IntegrationsChanged` after each install or uninstall; `AlwaysOnChanged` on a hotkey or login item change.
+- `SettingsChanged` after each saved update; `ThemesChanged` when a chosen Theme or a themes-folder file changes; `RegistryChanged` after a saved change to the Registry; `IntegrationsChanged` after each install or uninstall; `AlwaysOnChanged` on a hotkey or Launch at login change.
 - `WorktreeChanged { project, worktree, files, git, rescan }` when files under a Worktree (relative, gitignored left out unless followed) or its git state change; `rescan: true` with no files over ~1000 files or when the OS dropped events.
 - `GitStatusChanged(GitStatus)` each time one Worktree's status is computed (launch, changes, refresh); at most 4 at once, one run each plus one queued; none for a Missing project.
 - `WindowViewChanged` to one Window after a saved change to its view, a Registry change included.
@@ -78,7 +78,7 @@ None: no network requests; the CSP allows `'self'`, `data:` images and inline st
 - Overlay titlebar: every Window (`"windows": ["*"]`) gets `core:window:allow-start-dragging` and `core:window:allow-internal-toggle-maximize` (`src-tauri/capabilities/default.json`).
 - `/usr/local/bin/hd`: a symlink to the bundled script via one admin prompt (`osascript`, paths as argv); a foreign `hd` is never touched. The Quick Action is copied into `~/Library/Services/`; only one whose `Info.plist` has `HyperDirQuickAction` is ours to replace or remove.
 - Unsigned build, `.app` bundle only: no `.dmg`, no auto-update.
-- Closing a Window drops its view; the last keeps it, the app runs on, Dock icon hidden. ⌘Q quits, keeping every view. Launch at login: a LaunchAgent in `~/Library/LaunchAgents` passing `--login`: no Window opens.
+- Closing a Window drops its view; the last keeps it, the app runs on, Dock icon hidden; ⌘Q quits, keeping views. Launch at login: a LaunchAgent in `~/Library/LaunchAgents` passing `--login`: no Window opens.
 
 ## Testing
 

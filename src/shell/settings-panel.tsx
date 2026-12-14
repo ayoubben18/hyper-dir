@@ -229,7 +229,7 @@ function TerminalApp({ value, onChange }: { value: string; onChange: (app: strin
   );
 }
 
-/** The Search hotkey and the login item; the core makes both match these Settings. */
+/** The Search hotkey and Launch at login; the core makes both match these Settings. */
 function AlwaysOn({
   hotkey,
   launchAtLogin,
@@ -250,7 +250,7 @@ function AlwaysOn({
         onChange={(searchHotkey) => onChange({ searchHotkey })}
       />
       <label className="set-row">
-        <span>Open at login</span>
+        <span>Launch at login</span>
         <input
           className="switch"
           type="checkbox"
@@ -259,7 +259,9 @@ function AlwaysOn({
           checked={launchAtLogin}
           onChange={(event) => onChange({ launchAtLogin: event.target.checked })}
         />
-        {status?.loginItem.kind === "failed" && <p className="error">{status.loginItem.message}</p>}
+        {status?.launchAtLogin.kind === "failed" && (
+          <p className="error">{status.launchAtLogin.message}</p>
+        )}
       </label>
       {state.status === "error" && <p className="error">Unavailable: {state.error.message}</p>}
     </section>

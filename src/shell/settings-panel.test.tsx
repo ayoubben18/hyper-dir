@@ -183,7 +183,7 @@ test("Command line and Finder shows each integration's status, and a cancelled i
   expect(within(row("command")).getByRole("button", { name: "Uninstall" })).toBeTruthy();
 });
 
-test("Always on shows a refused hotkey and a failed login item, and Clear and the switch save the change", async () => {
+test("Always on shows a refused hotkey and a failed Launch at login, and Clear and the switch save the change", async () => {
   const settingsUpdate = vi.fn(() => chosen);
   renderPanel(
     fakeCore({
@@ -192,7 +192,7 @@ test("Always on shows a refused hotkey and a failed login item, and Clear and th
       alwaysOnGet: () => ({
         revision: 1,
         hotkey: { kind: "refused" },
-        loginItem: { kind: "failed", message: "Operation not permitted" },
+        launchAtLogin: { kind: "failed", message: "Operation not permitted" },
       }),
       settingsUpdate,
     }),
@@ -205,6 +205,6 @@ test("Always on shows a refused hotkey and a failed login item, and Clear and th
 
   fireEvent.click(within(section).getByRole("button", { name: "Clear" }));
   await waitFor(() => expect(settingsUpdate).toHaveBeenCalledWith({ searchHotkey: null }));
-  fireEvent.click(within(section).getByRole("switch", { name: /^Open at login/ }));
+  fireEvent.click(within(section).getByRole("switch", { name: /^Launch at login/ }));
   await waitFor(() => expect(settingsUpdate).toHaveBeenCalledWith({ launchAtLogin: true }));
 });

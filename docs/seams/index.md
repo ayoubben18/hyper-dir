@@ -8,5 +8,5 @@
 - [Highlighter](highlighter.md) — code is coloured only through `src/reader/highlight/` (Shiki in a Web Worker), by syntax roles the Theme derives · settled
 - [Window view](window-view.md) — Windows are opened, restored and closed only through `window_view`, one stored view per Window · settled
 - [Search](search.md) — files are matched only in `search`, through Worktree files; results reach a Window as one patched resource · settled
-- [Always on](always-on.md) — the Search hotkey, menu bar icon and login item live only in `always_on`, driven by Settings · settled
+- [Always on](always-on.md) — the Search hotkey, menu bar icon and Launch at login live only in `always_on`, driven by Settings · settled
 - [File icons](file-icons.md) — a file's or folder's type icon comes only from `<FileIcon>` in `src/file-icons/` (Material Icon Theme SVGs) · settled

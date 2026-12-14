@@ -45,15 +45,15 @@ const CASCADE: f64 = 24.0;
 pub enum Launch {
     /// One Window per stored view, or one `everything` Window.
     Restore,
-    /// No Window and no Dock icon (a login launch); the stored views wait for the first
+    /// Launch at login: no Window and no Dock icon; the stored views wait for the first
     /// `reach(lastUsed)`.
-    Quiet,
+    AtLogin,
 }
 
 pub fn launch(app: &AppHandle, launch: Launch) -> tauri::Result<()> {
     match launch {
         Launch::Restore => restore(app),
-        Launch::Quiet => {
+        Launch::AtLogin => {
             show_dock_icon(app, false);
             Ok(())
         }
