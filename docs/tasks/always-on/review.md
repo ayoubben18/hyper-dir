@@ -1,0 +1,34 @@
+# Post-Implementation Review: Always on
+**Reviewed**: 2026-12-14   **Scope**: missions 1–2 + protect / commits a8e6bca..505c431
+
+## Applied — safe fixes ✅ (commit 923bf04)
+- [reusability-inspector] one `window_view::focused(app)` replaces four copies of the focused-Window lookup (`always_on::was_active`, `menu::on_event`, `lifecycle::frontmost`, `lifecycle::cascaded`); `always_on` no longer walks native Windows itself — src-tauri/src/window_view/lifecycle.rs, menu.rs, always_on/mod.rs
+- [reusability-inspector, cleaner-architecture] `blocking::detach` beside `off_main` replaces five hand-written fire-and-forget `spawn_blocking` copies (hotkey, tray New Window / Reopen, `RunEvent::Reopen`, `open_paths::spawn`) — src-tauri/src/blocking.rs and its callers
+
+## Open — need your judgment ⬜
+### [cleaner-architecture] A refused hotkey can't be retried in the same session
+- **Files**: src-tauri/src/always_on/mod.rs (`follow_settings`, `Applied`)
+- **Why it matters**: re-recording the same combination saves the same `searchHotkey`, so `hotkey_changed` is false and nothing re-registers; the row stays "In use by another app" until the user picks another key and switches back, or relaunches. The sync logic (diff against last applied, unregister old, skip emit when unchanged) needs an `AppHandle`, so `## Protected` can't reach it.
+- **Suggested change**: move the diffing into `Applied::follow(settings, os: &mut impl AlwaysOnOs)` with a plugin adapter and a recording test adapter; retry registration when the status is `refused`. Decide the retry rule first (retry on every Settings save, or only on a hotkey write).
+
+### [cleaner-architecture] `reach` callers still own the off-main rule
+- **Files**: src-tauri/src/always_on/{mod.rs,tray.rs}, window_view/lifecycle.rs (`on_run_event`), open_paths/mod.rs
+- **Why it matters**: `reach` / `open` must run off the main thread; each caller wraps it in `detach` itself (now one helper, still four call sites). A new tray item or run-event arm that calls `reach` directly would hang the app.
+- **Suggested change**: a window-view seam entry `reach_detached(app, Reach, then)` that owns the thread and the dropped error. A seam interface change → `/extend-task` or a follow-up.
+
+## Clean lenses
+- slop-defender: no findings. Checked: the full diff of always_on/, window_view/, menu.rs, settings/, lib.rs, bridge.rs, src/core/always-on.ts, src/shell/{shell,settings-panel,hotkey}, src/search/search-panel.tsx and tests; every test maps to a `## Protected` UC.
+- reusability-inspector: two findings, both applied. Checked: blocking.rs, menu.rs, lifecycle.rs, open_paths, integrations.ts, settings-panel.tsx, window-popover.tsx; greps for `off_main`, `spawn_blocking`, `is_focused`, `ActivationPolicy`, `Option<Option`.
+- cleaner-architecture: two findings above. Checked: the seams always-on and window-view, Placement, prior reviews, the full diff.
+
+## Checked, dropped
+- [cleaner-architecture] `MenuAction` now carries both app-menu items and requests to a Window (`window_view` imports `menu`) — Placement extends `MenuRequested`; `tray:` ids kept apart, tested
+- [cleaner-architecture] `menuRequest` stored instead of emitted — named decision: an event to a Window that just opened is lost
+- [cleaner-architecture, slop-defender] `toggle_search` one-line wrapper — names the action at two call sites
+- [cleaner-architecture] `window_view::request` pass-through to `change` — the seam's entry point
+- [cleaner-architecture] `searchFieldFocused()` exported from the Search panel — the class stays private; covered by UC6
+- [cleaner-architecture] Dock policy set in `refresh` — the only `set_activation_policy`, where Window count is known
+- [slop-defender] `GLYPHS` aliases (`CMD`, `OPTION`, …) — `searchHotkey` may be hand-edited in the plugin's syntax
+- [slop-defender] `hotkey_status`'s generic `register` closure, the `present` deserializer — the testability seam for UC1, the absent-vs-null rule for UC3
+- [reusability-inspector] inline `tauri::Error` → `CoreError` in `app_hide` — repo-wide pattern
+- [reusability-inspector] `last_or_first` beside `frontmost` — different fallbacks (last focused vs focused now)
