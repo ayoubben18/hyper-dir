@@ -1,6 +1,9 @@
 use serde::Serialize;
 use specta::Type;
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use super::Confined;
 use crate::error::{CoreError, CoreResult};
@@ -61,21 +64,25 @@ pub fn list(folder: &Confined) -> CoreResult<Folder> {
 }
 
 fn mark_ignored(folder: &Confined, entries: &mut [Entry]) {
-    if entries.is_empty() {
-        return;
-    }
     let paths: Vec<PathBuf> = entries
         .iter()
         .map(|entry| folder.relative().join(&entry.name))
         .collect();
-    let Ok(ignored) = Repository::discover(folder.project())
-        .and_then(|repository| repository.ignored(folder.worktree(), &paths))
-    else {
+    let Ok(ignored) = ignored(folder.project(), folder.worktree(), &paths) else {
         return;
     };
     for (entry, path) in entries.iter_mut().zip(&paths) {
         entry.ignored = ignored.contains(path);
     }
+}
+
+/// Which of `paths` (relative to `worktree`, a Worktree of the Project at `project`) git's
+/// ignore rules exclude; runs no git for none.
+pub fn ignored(project: &Path, worktree: &Path, paths: &[PathBuf]) -> CoreResult<Vec<PathBuf>> {
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    Repository::discover(project)?.ignored(worktree, paths)
 }
 
 #[cfg(test)]

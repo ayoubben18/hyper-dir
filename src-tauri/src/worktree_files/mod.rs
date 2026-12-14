@@ -17,7 +17,7 @@ use crate::revision;
 pub(crate) use confine::confined_in;
 pub use confine::{Confined, confine, listed, within};
 pub use file::{FilesExist, Opened, ReadFile, line_count, open, read};
-pub use folder::Folder;
+pub use folder::{Folder, ignored};
 
 /// The entries of `folder` (relative to `worktree`; `""` is the Worktree itself).
 #[tauri::command]
