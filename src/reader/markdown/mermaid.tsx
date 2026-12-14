@@ -16,7 +16,10 @@ function load(): Promise<Mermaid> {
   return loading;
 }
 
-type Drawn = { svg: string } | { error: string };
+type Drawn = { svg: string; width: number | null } | { error: string };
+
+/** How far a diagram shrinks to fit the page; past that it scrolls sideways, so its text stays readable. */
+const LEAST_SCALE = 0.7;
 
 /**
  * A ```mermaid fence drawn as a diagram in the shown Theme's colours. `code` (the fence as
@@ -40,7 +43,8 @@ export function MermaidDiagram({ text, code }: { text: string; code: ReactNode }
       const mermaid = await load();
       mermaid.initialize(config(theme));
       try {
-        show({ svg: (await mermaid.render(id, text)).svg });
+        const { svg } = await mermaid.render(id, text);
+        show({ svg, width: naturalWidth(svg) });
       } catch (error) {
         // A failed render can leave its scratch element behind.
         document.getElementById(`d${id}`)?.remove();
@@ -59,9 +63,13 @@ export function MermaidDiagram({ text, code }: { text: string; code: ReactNode }
       <div
         className="mermaid"
         onClick={(event) => followLink(event, (href) => void external.run(href))}
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: Mermaid's strict level returns SVG already sanitized by DOMPurify.
-        dangerouslySetInnerHTML={{ __html: drawn.svg }}
-      />
+      >
+        <div
+          style={drawn.width ? { width: `max(100%, ${drawn.width * LEAST_SCALE}px)` } : undefined}
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: Mermaid's strict level returns SVG already sanitized by DOMPurify.
+          dangerouslySetInnerHTML={{ __html: drawn.svg }}
+        />
+      </div>
     );
   }
   return (
@@ -82,6 +90,12 @@ function followLink(event: MouseEvent, open: (href: string) => void) {
   event.preventDefault();
   const href = link.getAttribute("href") ?? link.getAttribute("xlink:href");
   if (href && isExternal(href)) open(href);
+}
+
+/** The width Mermaid laid the diagram out at, from the root `viewBox`. */
+function naturalWidth(svg: string): number | null {
+  const width = Number(/viewBox="[-\d.]+ [-\d.]+ ([\d.]+)/.exec(svg)?.[1]);
+  return width > 0 ? width : null;
 }
 
 function config(theme: Theme) {

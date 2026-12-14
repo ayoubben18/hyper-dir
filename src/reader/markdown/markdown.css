@@ -87,10 +87,6 @@
   overflow-x: auto;
   text-align: center;
 }
-.md .mermaid svg {
-  max-width: 100%;
-  height: auto;
-}
 .md .mermaid-error {
   margin: -0.6em 0 1em;
   color: var(--danger);

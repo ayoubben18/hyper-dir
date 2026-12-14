@@ -17,7 +17,9 @@ const mermaid = vi.hoisted(() => ({
   initialize: vi.fn(),
   render: vi.fn(async (_id: string, text: string) => {
     if (text.includes("oops")) throw new Error("Parse error on line 2");
-    return { svg: '<svg><a href="https://example.com/x"><text>drawn</text></a></svg>' };
+    return {
+      svg: '<svg viewBox="0 0 1000 400"><a href="https://example.com/x"><text>drawn</text></a></svg>',
+    };
   }),
 }));
 vi.mock("mermaid", () => ({ default: mermaid }));
