@@ -11,6 +11,7 @@ import {
   useResource,
   type WindowView,
 } from "../core";
+import { FileIcon } from "../file-icons";
 import { changeOf } from "../git/changes";
 import { LineCounts } from "../git/marks";
 import { Icon } from "../shell/icons";
@@ -78,6 +79,7 @@ export function SplitPane({ view, registry, split, index }: SplitPaneProps) {
             </span>
             <span className="sep">›</span>
             {label.folder && <span className="path">{label.folder}</span>}
+            <FileIcon name={label.name} />
             <b>{label.name}</b>
           </div>
         ) : (
@@ -246,6 +248,7 @@ function Chooser({
                 }}
               >
                 <span className="pdot" />
+                <FileIcon name={label.name} />
                 <span className="nm">{label.name}</span>
                 <span className="dir-t">
                   {[label.project, label.worktree, label.folder.slice(0, -1)]

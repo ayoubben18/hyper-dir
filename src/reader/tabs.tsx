@@ -7,6 +7,7 @@ import {
   type WindowView,
   windowView,
 } from "../core";
+import { FileIcon } from "../file-icons";
 import { Icon } from "../shell/icons";
 import { drawnTabs, identityStyle, labelOf, sameFile, showHere, tabKey } from "./labels";
 
@@ -58,6 +59,7 @@ function TabStrip({ view, registry }: { view: WindowView; registry: Registry }) 
               <span className="pn">
                 {label.project} › {label.worktree} ›
               </span>
+              <FileIcon name={label.name} />
               <b className={tab.preview ? "tn preview" : "tn"}>{label.name}</b>
             </button>
             <button

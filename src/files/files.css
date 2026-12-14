@@ -74,6 +74,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* A file has no chevron: it steps in by one (10px + the gap) so its icon lines up with a folder's. */
+.ftree .tr:not(.dir) > .fi {
+  margin-left: 16px;
+}
 .tr.ign,
 .tr.note {
   color: var(--text-3);

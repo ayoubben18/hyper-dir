@@ -19,6 +19,7 @@ import {
   useCommand,
   useResource,
 } from "../core";
+import { FileIcon } from "../file-icons";
 import { askFind, Toggles } from "../reader/find";
 import { identityStyle } from "../reader/labels";
 import { Seg } from "../reader/seg";
@@ -509,7 +510,7 @@ function ResultRow({ row, projects, many, first, selected, onOpen, onChip }: Res
       return (
         <div className={entry.kind === "name" ? "spot-name" : "spot-file"}>
           <button type="button" className="r" title={entry.path} {...click}>
-            <Icon name="files" />
+            <FileIcon name={entry.path.slice(slash)} />
             <span className="nm">{marked(entry.path, spans, slash)}</span>
             <span className="dir">{marked(entry.path.slice(0, slash), spans)}</span>
             {entry.kind === "content" && <span className="k">{entry.hits.length}</span>}
