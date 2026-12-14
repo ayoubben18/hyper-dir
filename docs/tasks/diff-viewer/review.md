@@ -40,3 +40,4 @@ PR #10 — seams: clean · rules: 1 finding, applied · security: clean (every c
 
 ## Resolved after review ✅ (refactor/window-view-core)
 - [cleaner-architecture] `window_view_split_view(split, changes)`: `SplitViewChanges` sends only what changes (absent keeps; `style: null` follows the Settings); switching to the Diff resets `against` in `set_view`; a stale click no longer restores a cleared override (tested) — a43f8ff
+- PR review (#19): clean — seams 0 · rules 0 · security 0

@@ -55,3 +55,4 @@ Security: clean. Capability `"windows": ["*"]` adds no risk (every Window loads 
 - [cleaner-architecture] what a new Window shows: already pure since open-from-cli (`reach::Target::of(&Registry, Opening)`, one snapshot, `seed`); now tested in-process (refusals, folder landing, file as kept Tab) — e06c1b4
 - [reusability-inspector] "not registered": one `registered_project` / `registered_owner(&Registry, path)` pair, used by `Target`, `window_view_expand_project`, `window_view_adopt` and `registered_in` — e06c1b4
 - [rules] Hide / Show failure labels: one `useVisibility()` hook (`src/shell/shown.ts`) gives both panels hide, show and the label — 283fe3f
+- PR review (#19): clean — seams 0 · rules 0 · security 0

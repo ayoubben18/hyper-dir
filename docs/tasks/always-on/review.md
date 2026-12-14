@@ -43,3 +43,4 @@ PR review: clean (PR #12) · seams 0 · rules 0 · security 0. Seam Checks for a
 
 ## Resolved after review ✅ (refactor/window-view-core)
 - [cleaner-architecture] off-main rule: `window_view::reach` now queues and returns; one seam-owned thread runs the queue in order. `Reach::Ask(action)` replaces reach-then-`request`; the four `detach` call sites are gone — e26f499
+- PR review (#19): clean — seams 0 · rules 0 · security 0

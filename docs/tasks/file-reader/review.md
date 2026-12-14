@@ -48,3 +48,4 @@ Seams: clean after the fix. Security: clean after the fix (confinement, `externa
 ## Resolved after review ✅ (refactor/window-view-core)
 - [cleaner-architecture] Followed paths: `WindowViews::change` returns every Worktree whose read paths changed and `window_view::change` hands those over again (released ones as empty); the per-command `follow` calls are gone; a replaced Preview tab now releases its path (tested) — 0c4074e
 - [rules] three-Split limit: the core exports `MOST_SPLITS` through the bindings; `split.tsx` and the Changes overview read it from `src/core` — 368b4fe
+- PR review (#19): clean — seams 0 · rules 0 · security 0
