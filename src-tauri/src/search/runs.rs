@@ -22,7 +22,7 @@ use super::source::WorktreeFiles;
 use super::{Op, Query, SearchPatch, SearchResults, Status};
 use crate::registry::{Registry, RegistryChanged, RegistryState};
 use crate::revision;
-use crate::window_view::{self, SearchScope, WindowView, WindowViewChanged};
+use crate::window_view::{self, WindowView, WindowViewChanged};
 
 pub struct SearchState {
     /// By Window label.
@@ -131,13 +131,9 @@ fn plan(view: &WindowView, registry: &Registry) -> Option<Plan> {
         return None;
     }
     let projects = (view.shown.iter())
-        .filter(|shown| match &search.scope {
-            SearchScope::All => true,
-            SearchScope::Project(path) => &shown.path == path,
-            // The whole Project is searched, so every Worktree chip can show its count; the
-            // UI shows only the scoped Worktree's results.
-            SearchScope::Worktree(path) => shown.worktrees.contains(path),
-        })
+        // A Worktree scope searches its whole Project, so every Worktree chip can show its
+        // count; the UI shows only the scoped Worktree's results.
+        .filter(|shown| search.scope.includes(shown))
         .filter(|shown| registry.find(&shown.path).is_some_and(|p| !p.missing))
         .map(|shown| Scoped {
             project: shown.path.clone(),

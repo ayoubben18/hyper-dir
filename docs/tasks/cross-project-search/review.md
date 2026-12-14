@@ -31,3 +31,12 @@ Applied (commit 2d6b1da): search seam and Worktree files `listed`/`open` → set
 Open ⬜
 - **Core bridge: request-and-answer hook not in the interface** — `useFoundInLines(lines, query)` (`src/core/search.ts`) calls a command per args and drops stale replies; `docs/seams/core-bridge.md` lists only resources, `useCommand` and `useCoreEvent`. The doc is at 399/400 words, so documenting it needs a cut → `/update-architecture`.
 - **Find and Go to file as domain terms?** — whether **Find** (matching inside one Split) and **Go to file** (⌘P, names only) become CONTEXT.md terms → `/domain-model`.
+
+## PR review
+PR #9. Seams: clean (all six Checks print nothing). Security: clean (every changed file in the ledger). Rules: 3 findings, all applied as safe fixes:
+- ✅ `SearchScope::includes(&ShownProject)` replaces the scope match copied in `WindowView::resolve` and `search::runs::plan`
+- ✅ `engine::Copy` renamed `WorktreeCopy` (it hid the prelude's `Copy`)
+- ✅ the cap note reads "Showing the first results. Narrow the search." (it said 20,000 also when the 500-name cap hit)
+
+Open ⬜
+- **[rules] `Status::Done { capped }` doesn't say which cap was hit** — `src-tauri/src/search/` `Status`, `src/search/search-panel.tsx` `Summary`. The UI can't name the limit (20 000 hits vs 500 names), so the note stays generic instead of the planned "Showing first 20,000". Fix: `Done { capped: Option<Cap> }` naming the limit, or accept the generic text.

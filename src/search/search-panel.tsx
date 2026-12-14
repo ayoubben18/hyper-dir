@@ -445,7 +445,7 @@ function Summary({
         )}
       </div>
       {status.kind === "done" && status.capped && (
-        <p className="hint s-cap">Showing first 20,000. Narrow the search.</p>
+        <p className="hint s-cap">Showing the first results. Narrow the search.</p>
       )}
       {status.kind === "done" && total === 0 && groups.length === 0 && (
         <p className="hint">

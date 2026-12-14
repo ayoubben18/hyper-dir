@@ -76,6 +76,17 @@ pub enum SearchScope {
     Worktree(PathBuf),
 }
 
+impl SearchScope {
+    /// Whether this scope searches `project` (a Worktree scope searches its whole Project).
+    pub fn includes(&self, project: &ShownProject) -> bool {
+        match self {
+            Self::All => true,
+            Self::Project(path) => &project.path == path,
+            Self::Worktree(path) => project.worktrees.contains(path),
+        }
+    }
+}
+
 /// The fields of `Search` to change; an absent field keeps its value.
 #[derive(Debug, Clone, Default, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -377,12 +388,8 @@ impl WindowView {
         if !(self.git.worktree.as_ref()).is_some_and(|worktree| shown.contains(worktree)) {
             self.git.worktree = self.focused_tab().map(|file| file.worktree.clone());
         }
-        let scoped = match &self.search.scope {
-            SearchScope::All => true,
-            SearchScope::Project(path) => self.shown.iter().any(|project| &project.path == path),
-            SearchScope::Worktree(path) => shown.contains(path),
-        };
-        if !scoped {
+        let scope = &self.search.scope;
+        if !(*scope == SearchScope::All || self.shown.iter().any(|p| scope.includes(p))) {
             self.search.scope = SearchScope::All;
         }
     }

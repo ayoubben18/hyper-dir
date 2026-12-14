@@ -59,10 +59,10 @@ pub struct Scoped {
 pub struct Unit<F> {
     pub project: PathBuf,
     pub path: PathBuf,
-    pub copies: Vec<Copy<F>>,
+    pub copies: Vec<WorktreeCopy<F>>,
 }
 
-pub struct Copy<F> {
+pub struct WorktreeCopy<F> {
     pub worktree: PathBuf,
     pub file: F,
 }
@@ -150,7 +150,7 @@ fn list<S: Source>(source: &S, plan: &Plan) -> (Vec<Unit<S::File>>, Vec<Op>) {
                     path: listed.path,
                     copies: Vec::new(),
                 });
-            unit.copies.push(Copy {
+            unit.copies.push(WorktreeCopy {
                 worktree: worktree.clone(),
                 file: listed.file,
             });
@@ -390,9 +390,9 @@ where
     let mut names = Names::new(&plan.query.text);
     let mut entries = Vec::new();
     for path in paths {
-        let copies: Vec<Copy<S::File>> = present()
+        let copies: Vec<WorktreeCopy<S::File>> = present()
             .filter_map(|(worktree, files)| {
-                Some(Copy {
+                Some(WorktreeCopy {
                     worktree: worktree.clone(),
                     file: files.get(&path)?.clone(),
                 })
