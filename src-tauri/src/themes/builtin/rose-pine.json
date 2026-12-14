@@ -1,0 +1,31 @@
+{
+  "name": "Rosé Pine",
+  "kind": "dark",
+  "colors": {
+    "bg": "#191724",
+    "surface": "#1f1d2e",
+    "surface2": "#26233a",
+    "surface3": "#2f2c45",
+    "border": "#2a2740",
+    "borderStrong": "#403d52",
+    "text": "#e0def4",
+    "text2": "#c2bfdb",
+    "text3": "#908caa",
+    "accent": "#c4a7e7",
+    "accentSoft": "#352f4d",
+    "onAccent": "#191724",
+    "match": "#4d3f2a",
+    "ok": "#9ccfd8",
+    "warn": "#f6c177",
+    "danger": "#eb6f92",
+    "p1": "#c4a7e7",
+    "p2": "#f6c177",
+    "p3": "#9ccfd8",
+    "p4": "#eb6f92",
+    "p5": "#ebbcba"
+  },
+  "fonts": {
+    "ui": "Geist Sans",
+    "code": "Geist Mono"
+  }
+}

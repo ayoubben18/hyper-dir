@@ -12,6 +12,42 @@ use super::file;
 pub const BUILTIN_LIGHT: &str = "builtin/light";
 pub const BUILTIN_DARK: &str = "builtin/dark";
 
+/// The other built-in Themes, listed after Light and Dark in this order. Their ids are
+/// `builtin/<stem>`; the `/` keeps them apart from every user file stem.
+const MORE_BUILTINS: [(&str, &str); 10] = [
+    (
+        "builtin/catppuccin-latte",
+        include_str!("builtin/catppuccin-latte.json"),
+    ),
+    (
+        "builtin/gruvbox-light",
+        include_str!("builtin/gruvbox-light.json"),
+    ),
+    (
+        "builtin/rose-pine-dawn",
+        include_str!("builtin/rose-pine-dawn.json"),
+    ),
+    (
+        "builtin/solarized-light",
+        include_str!("builtin/solarized-light.json"),
+    ),
+    (
+        "builtin/catppuccin-mocha",
+        include_str!("builtin/catppuccin-mocha.json"),
+    ),
+    ("builtin/dracula", include_str!("builtin/dracula.json")),
+    (
+        "builtin/gruvbox-dark",
+        include_str!("builtin/gruvbox-dark.json"),
+    ),
+    ("builtin/nord", include_str!("builtin/nord.json")),
+    ("builtin/rose-pine", include_str!("builtin/rose-pine.json")),
+    (
+        "builtin/tokyo-night",
+        include_str!("builtin/tokyo-night.json"),
+    ),
+];
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ThemeKind {
@@ -22,7 +58,7 @@ pub enum ThemeKind {
 /// A fully resolved Theme: every key present.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct Theme {
-    /// The file stem; `builtin/light` and `builtin/dark` for the built-ins.
+    /// The file stem; `builtin/<name>` for the built-ins.
     pub id: String,
     pub name: String,
     pub kind: ThemeKind,
@@ -106,8 +142,10 @@ struct UserFile {
 /// themes folder, keyed by file stem.
 pub struct Catalog {
     folder: PathBuf,
+    /// The fallback of each kind: what a missing key or an unusable id resolves to.
     light: Theme,
     dark: Theme,
+    more: Vec<Theme>,
     files: BTreeMap<String, UserFile>,
     /// The last name read for every id since launch, so a deleted Theme keeps its label.
     names: HashMap<String, String>,
@@ -122,6 +160,10 @@ impl Catalog {
             folder,
             light: builtin(BUILTIN_LIGHT, include_str!("builtin/light.json")),
             dark: builtin(BUILTIN_DARK, include_str!("builtin/dark.json")),
+            more: MORE_BUILTINS
+                .iter()
+                .map(|(id, json)| builtin(id, json))
+                .collect(),
             files: BTreeMap::new(),
             names: HashMap::new(),
         };
@@ -180,6 +222,11 @@ impl Catalog {
             entry(&self.light, ThemeStatus::Ok, Vec::new()),
             entry(&self.dark, ThemeStatus::Ok, Vec::new()),
         ];
+        entries.extend(
+            self.more
+                .iter()
+                .map(|theme| entry(theme, ThemeStatus::Ok, Vec::new())),
+        );
         entries.extend(users);
         for (id, kind) in [(light, ThemeKind::Light), (dark, ThemeKind::Dark)] {
             let listed = entries
@@ -204,9 +251,10 @@ impl Catalog {
         if id == builtin.id {
             return builtin.clone();
         }
-        self.files
-            .get(id)
-            .and_then(|file| file.last_good.as_ref())
+        self.more
+            .iter()
+            .find(|theme| theme.id == id)
+            .or_else(|| self.files.get(id).and_then(|file| file.last_good.as_ref()))
             .filter(|theme| theme.kind == kind)
             .unwrap_or(builtin)
             .clone()
@@ -325,7 +373,69 @@ mod tests {
             .into_iter()
             .map(|e| e.id)
             .collect();
-        assert_eq!(ids, [BUILTIN_LIGHT, BUILTIN_DARK]);
+        assert_eq!(ids[..2], [BUILTIN_LIGHT, BUILTIN_DARK]);
+        assert_eq!(ids.len(), 2 + MORE_BUILTINS.len());
+    }
+
+    #[test]
+    fn every_built_in_resolves_under_its_own_kind_only() {
+        let catalog = catalog_with("more-built-ins", &[]);
+
+        for theme in &catalog.more {
+            let other = match theme.kind {
+                ThemeKind::Light => ThemeKind::Dark,
+                ThemeKind::Dark => ThemeKind::Light,
+            };
+            assert_eq!(catalog.resolve(&theme.id, theme.kind).id, theme.id);
+            assert_ne!(catalog.resolve(&theme.id, other).id, theme.id);
+        }
+    }
+
+    #[test]
+    fn every_built_in_keeps_its_text_readable() {
+        // WCAG AA: 4.5:1 for text, 3:1 for coloured marks against the panel they sit on.
+        let catalog = catalog_with("readable", &[]);
+        let all = [&catalog.light, &catalog.dark]
+            .into_iter()
+            .chain(&catalog.more);
+
+        for theme in all {
+            let c = &theme.colors;
+            let pairs = [
+                ("text/bg", &c.text, &c.bg, 4.5),
+                ("text/surface2", &c.text, &c.surface2, 4.5),
+                ("text2/bg", &c.text2, &c.bg, 4.5),
+                ("text2/surface2", &c.text2, &c.surface2, 4.5),
+                ("text3/bg", &c.text3, &c.bg, 4.5),
+                ("text3/surface", &c.text3, &c.surface, 4.5),
+                ("text/match", &c.text, &c.match_, 4.5),
+                ("onAccent/accent", &c.on_accent, &c.accent, 4.5),
+                ("accent", &c.accent, &c.surface, 3.0),
+                ("ok", &c.ok, &c.surface, 3.0),
+                ("warn", &c.warn, &c.surface, 3.0),
+                ("danger", &c.danger, &c.surface, 3.0),
+            ];
+            for (what, a, b, least) in pairs {
+                let ratio = contrast(a, b);
+                assert!(ratio >= least, "{} {what}: {ratio:.2}", theme.id);
+            }
+        }
+    }
+
+    fn contrast(a: &str, b: &str) -> f64 {
+        let luminance = |hex: &str| {
+            let channel = |i: usize| {
+                let v = f64::from(u8::from_str_radix(&hex[i..i + 2], 16).unwrap()) / 255.0;
+                if v <= 0.039_28 {
+                    v / 12.92
+                } else {
+                    ((v + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5)
+        };
+        let (x, y) = (luminance(a), luminance(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
     }
 
     #[test]

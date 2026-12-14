@@ -1321,7 +1321,7 @@ export type TextSize = "small" | "medium" | "large";
 
 /**  A fully resolved Theme: every key present. */
 export type Theme = {
-	/**  The file stem; `builtin/light` and `builtin/dark` for the built-ins. */
+	/**  The file stem; `builtin/<name>` for the built-ins. */
 	id: string,
 	name: string,
 	kind: ThemeKind,

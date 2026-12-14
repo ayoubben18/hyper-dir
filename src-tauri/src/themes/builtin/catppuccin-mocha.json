@@ -1,0 +1,31 @@
+{
+  "name": "Catppuccin Mocha",
+  "kind": "dark",
+  "colors": {
+    "bg": "#181825",
+    "surface": "#1e1e2e",
+    "surface2": "#262637",
+    "surface3": "#313244",
+    "border": "#313244",
+    "borderStrong": "#45475a",
+    "text": "#cdd6f4",
+    "text2": "#bac2de",
+    "text3": "#9399b2",
+    "accent": "#cba6f7",
+    "accentSoft": "#3a3150",
+    "onAccent": "#1e1e2e",
+    "match": "#4f4630",
+    "ok": "#a6e3a1",
+    "warn": "#f9e2af",
+    "danger": "#f38ba8",
+    "p1": "#89b4fa",
+    "p2": "#fab387",
+    "p3": "#a6e3a1",
+    "p4": "#cba6f7",
+    "p5": "#94e2d5"
+  },
+  "fonts": {
+    "ui": "Geist Sans",
+    "code": "Geist Mono"
+  }
+}

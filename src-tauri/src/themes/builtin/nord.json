@@ -1,0 +1,31 @@
+{
+  "name": "Nord",
+  "kind": "dark",
+  "colors": {
+    "bg": "#2e3440",
+    "surface": "#343a47",
+    "surface2": "#3b4252",
+    "surface3": "#434c5e",
+    "border": "#3f4757",
+    "borderStrong": "#4c566a",
+    "text": "#eceff4",
+    "text2": "#d8dee9",
+    "text3": "#a7b0c0",
+    "accent": "#88c0d0",
+    "accentSoft": "#3a4b5c",
+    "onAccent": "#2e3440",
+    "match": "#5e5233",
+    "ok": "#a3be8c",
+    "warn": "#ebcb8b",
+    "danger": "#e0828a",
+    "p1": "#88c0d0",
+    "p2": "#d08770",
+    "p3": "#a3be8c",
+    "p4": "#b48ead",
+    "p5": "#8fbcbb"
+  },
+  "fonts": {
+    "ui": "Geist Sans",
+    "code": "Geist Mono"
+  }
+}

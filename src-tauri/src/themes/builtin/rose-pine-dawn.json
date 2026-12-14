@@ -1,0 +1,31 @@
+{
+  "name": "Rosé Pine Dawn",
+  "kind": "light",
+  "colors": {
+    "bg": "#faf4ed",
+    "surface": "#fffaf3",
+    "surface2": "#f2e9e1",
+    "surface3": "#ebe2da",
+    "border": "#dfdad9",
+    "borderStrong": "#cecacd",
+    "text": "#575279",
+    "text2": "#625d81",
+    "text3": "#6d6889",
+    "accent": "#7d67a0",
+    "accentSoft": "#ebe4f1",
+    "onAccent": "#fffaf3",
+    "match": "#f6dfb5",
+    "ok": "#286983",
+    "warn": "#a8650f",
+    "danger": "#b4637a",
+    "p1": "#7d67a0",
+    "p2": "#c4625c",
+    "p3": "#286983",
+    "p4": "#b4637a",
+    "p5": "#3f7f8a"
+  },
+  "fonts": {
+    "ui": "Geist Sans",
+    "code": "Geist Mono"
+  }
+}
