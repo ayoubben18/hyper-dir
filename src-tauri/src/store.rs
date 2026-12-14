@@ -156,4 +156,22 @@ mod tests {
         assert_eq!(saved, expected);
         assert_eq!(Store::<Sample>::open(path).current(), expected);
     }
+
+    #[test]
+    fn a_refused_update_saves_nothing() {
+        let path = path_in("refused");
+        let store = Store::<Sample>::open(path.clone());
+
+        let refused = store.update(|sample| {
+            sample.name = "half done".into();
+            Err(crate::error::CoreError::new(
+                crate::error::CoreErrorKind::AlreadyRegistered,
+                "refused",
+            ))
+        });
+
+        assert!(refused.is_err());
+        assert_eq!(store.current(), Sample::default());
+        assert!(!path.exists());
+    }
 }

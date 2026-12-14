@@ -34,8 +34,6 @@ pub struct Candidate {
     pub name: String,
     pub worktrees: Vec<Worktree>,
     pub resolved_from: Option<ResolvedFrom>,
-    /// `name` is then the registered Project's name.
-    pub already_registered: bool,
 }
 
 /// A folder `register` resolved and saved.
@@ -46,8 +44,6 @@ pub struct Registration {
     pub worktree: PathBuf,
     /// Set when the folder is not the Main worktree.
     pub resolved_from: Option<ResolvedFrom>,
-    /// The Project was registered before; its Worktrees are refreshed from this discovery.
-    pub already_registered: bool,
 }
 
 /// Emitted to every Window after a change is saved.
@@ -97,15 +93,16 @@ pub async fn registry_pick_folder(window: WebviewWindow) -> CoreResult<Option<Pa
     .await
 }
 
-/// Resolves a typed or picked folder to the Project it would add.
+/// Resolves a typed or picked folder to the Project it would add. Fails as `registry_add`,
+/// `alreadyRegistered` included, without saving anything.
 #[tauri::command]
 pub async fn registry_inspect(app: AppHandle, path: String) -> CoreResult<Candidate> {
     off_main(move || {
         let found = folder::discover(&typed_folder(&path)?)?;
         let registry = app.state::<RegistryState>().0.current();
+        registry.ensure_new(&found.main_worktree)?;
         Ok(Candidate {
             name: registry.name_for(&found.main_worktree),
-            already_registered: registry.find(&found.main_worktree).is_some(),
             path: found.main_worktree,
             worktrees: found.worktrees,
             resolved_from: found.resolved_from,
@@ -115,22 +112,14 @@ pub async fn registry_inspect(app: AppHandle, path: String) -> CoreResult<Candid
 }
 
 /// Discovers the folder again rather than trusting an earlier `registry_inspect`.
-/// `alreadyRegistered` when its Project is one already.
+/// `alreadyRegistered` when its Project is one already, saving nothing.
 #[tauri::command]
 pub async fn registry_add(app: AppHandle, path: String) -> CoreResult<Registry> {
     off_main(move || {
-        let registration = register(&app, &typed_folder(&path)?)?;
-        let registry = app.state::<RegistryState>().0.current();
-        if registration.already_registered {
-            return Err(CoreError::new(
-                CoreErrorKind::AlreadyRegistered,
-                format!(
-                    "{} is already registered",
-                    registry.name_for(&registration.project)
-                ),
-            ));
-        }
-        Ok(registry)
+        let found = folder::discover(&typed_folder(&path)?)?;
+        save(&app, |registry| {
+            registry.add(found.main_worktree, found.worktrees)
+        })
     })
     .await
 }
@@ -161,16 +150,15 @@ pub fn register(app: &AppHandle, folder: &Path) -> CoreResult<Registration> {
             })?;
         }
     }
-    Ok(Registration::of(found, known.is_some()))
+    Ok(Registration::from(found))
 }
 
-impl Registration {
-    fn of(found: folder::Discovered, already_registered: bool) -> Self {
+impl From<folder::Discovered> for Registration {
+    fn from(found: folder::Discovered) -> Self {
         Self {
             project: found.main_worktree,
             worktree: found.worktree,
             resolved_from: found.resolved_from,
-            already_registered,
         }
     }
 }
@@ -178,7 +166,7 @@ impl Registration {
 /// What `register` answers for a folder whose Project is not registered, without saving it.
 #[cfg(test)]
 pub fn discovered(folder: &Path) -> CoreResult<Registration> {
-    folder::discover(folder).map(|found| Registration::of(found, false))
+    folder::discover(folder).map(Registration::from)
 }
 
 /// Takes the Project off the list; its files are never touched.

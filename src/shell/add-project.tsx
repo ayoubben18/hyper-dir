@@ -24,9 +24,6 @@ export function AddProject({ folder: asked, onClose }: { folder?: string; onClos
     setRefusal(undefined);
     const result = await inspect.run(path);
     if (result.status === "error") return setRefusal(result.error.message);
-    if (result.data.alreadyRegistered) {
-      return setRefusal(`${result.data.name} is already registered.`);
-    }
     setUnticked(new Set());
     setCandidate(result.data);
   };

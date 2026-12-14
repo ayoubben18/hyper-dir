@@ -93,15 +93,20 @@ impl Registry {
         names(&paths).pop().unwrap_or_default()
     }
 
-    /// Appends a Project with the next identity colour. `alreadyRegistered` when `path` is
-    /// one already.
-    pub fn add(&mut self, path: PathBuf, worktrees: Vec<Worktree>) -> CoreResult<()> {
-        if let Some(existing) = self.find(&path) {
-            return Err(CoreError::new(
+    /// `alreadyRegistered`, naming the Project, when `path` is one already.
+    pub fn ensure_new(&self, path: &Path) -> CoreResult<()> {
+        match self.find(path) {
+            Some(existing) => Err(CoreError::new(
                 CoreErrorKind::AlreadyRegistered,
                 format!("{} is already registered", existing.name),
-            ));
+            )),
+            None => Ok(()),
         }
+    }
+
+    /// Appends a Project with the next identity colour. Fails as `ensure_new`.
+    pub fn add(&mut self, path: PathBuf, worktrees: Vec<Worktree>) -> CoreResult<()> {
+        self.ensure_new(&path)?;
         let colour = self
             .projects
             .last()

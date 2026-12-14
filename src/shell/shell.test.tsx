@@ -37,7 +37,6 @@ test("an add request in the Window view opens the add card on its folder and ins
     name: "notes",
     worktrees: [],
     resolvedFrom: null,
-    alreadyRegistered: true,
   }));
   const core = fakeCore({
     windowViewGet: () => view(1, { addRequest: { folder: "/code/notes", at: 7 } }),

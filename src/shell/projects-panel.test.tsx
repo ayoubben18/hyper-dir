@@ -149,7 +149,6 @@ test("the add card shows the Worktrees found and adds the Project it resolved to
     name: "app",
     worktrees: saved.projects[0].worktrees,
     resolvedFrom: { kind: "linkedWorktree", folder: "/code/app-feat" },
-    alreadyRegistered: false,
   };
   const registryInspect = vi.fn(() => found);
   const registryAdd = vi.fn(() => saved);
@@ -186,19 +185,13 @@ test("the add card shows why a folder is refused", async () => {
   const core = fakeCore({
     registryGet: () => saved,
     windowViewGet: () => showing(saved),
-    registryInspect: () => ({
-      path: "/code/app",
-      name: "app",
-      worktrees: [],
-      resolvedFrom: null,
-      alreadyRegistered: true,
-    }),
   });
   renderPanel(core, true);
   await screen.findByText("2 projects registered.", { exact: false });
 
+  core.fail("registryInspect", { kind: "alreadyRegistered", message: "app is already registered" });
   findWorktrees();
-  expect((await screen.findByRole("alert")).textContent).toBe("app is already registered.");
+  expect((await screen.findByRole("alert")).textContent).toBe("app is already registered");
 
   core.fail("registryInspect", {
     kind: "notARepository",
