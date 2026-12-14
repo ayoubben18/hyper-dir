@@ -42,3 +42,6 @@ Open ⬜:
 - **window-view seam Interface** misses `on_run_event` (Dock click / relaunch with no Window → `lastUsed`) and `focused(app)`; the doc is at 400/400, so adding them means cutting (proposed: the Followed paths sentence, the `window_view_set_search` line, part of **Files**) → `/update-architecture`.
 - **tech-stack Run events**: `ExitRequested` (last close prevented) and `Reopen` → `reach(lastUsed)` are not listed; at 1499/1500, needs cuts elsewhere (proposed: Stack › Core parenthetical, Geist family names, `GitStatusChanged` parenthetical) → `/update-architecture`.
 - **Domain term for the login launch**: "Launch at login" vs "quiet launch" vs "login item" (code: `Launch::Quiet`, `--login`, `loginItem`) → `/domain-model`.
+
+## PR review
+PR review: clean (PR #12) · seams 0 · rules 0 · security 0. Seam Checks for always-on, window-view and core-bridge print nothing; security ledger clean for every changed file (plugin IPC commands not granted in `capabilities/default.json`; `menuRequest` is `skip_deserializing`; `prevent_exit` only on `code: None`).
