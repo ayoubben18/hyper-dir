@@ -338,4 +338,48 @@ mod tests {
             DiffKind::NoChanges
         );
     }
+
+    #[test]
+    fn an_untracked_file_is_every_line_added_until_it_is_gone() {
+        let temp = TempDir::new();
+        let app = temp.0.join("app");
+        fs::create_dir_all(&app).unwrap();
+        git(&app, &["init", "-q", "-b", "main"]);
+        git(&app, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        fs::write(app.join("notes.txt"), "one\ntwo\nthree\nfour\n").unwrap();
+        let repository = Repository::discover(&app).unwrap();
+        let file = confined_in(&app, "notes.txt");
+        let read_all = || {
+            read(
+                &repository,
+                &file,
+                Path::new("notes.txt"),
+                None,
+                Against::All,
+                1,
+            )
+        };
+
+        let untracked = read_all().unwrap();
+        assert_eq!(untracked.kind, DiffKind::Untracked);
+        assert_eq!((untracked.added, untracked.removed), (4, 0));
+        assert_eq!(
+            untracked.hunks,
+            vec![Hunk {
+                old_start: 0,
+                old_lines: 0,
+                new_start: 1,
+                new_lines: 4,
+            }]
+        );
+        assert!(matches!(
+            untracked.new,
+            Some(FileContent::Text { ref text, .. }) if text == "one\ntwo\nthree\nfour\n"
+        ));
+
+        fs::remove_file(app.join("notes.txt")).unwrap();
+        let gone = read_all().unwrap();
+        assert_eq!(gone.kind, DiffKind::NoChanges);
+        assert_eq!((gone.added, gone.removed), (0, 0));
+    }
 }

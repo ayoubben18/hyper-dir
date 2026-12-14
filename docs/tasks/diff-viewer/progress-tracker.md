@@ -106,4 +106,26 @@ Design supplied: `docs/prototypes/rail-git.html` (prototype step skipped). Copy 
 - **Gotchas**: `linesOf("")` is one empty line, so a missing or empty side is read as no lines (`textLines`). `window-view.md` sits exactly at its 400-word cap. Untracked files over ~1 MB: `added` counts every line while git-status leaves them uncounted.
 
 ## Protected
-_Filled in by the protect step after the last mission._
+Already protected in mission 2 (part A): the `git diff -U0` parser, `Repository::diff` per `against` with numstat counts and a staged rename, `Repository::blob`, ext-diff / textconv never run, conflicted vs last commit, opening a shown Tab from a Changes row flips its Split to the Diff, a `diffStyle` change clears overrides, and `each_kind_of_change_reads_its_two_versions_and_counts` (changed per `against`, deleted, untracked kind and `added`, untracked asked `staged` → noChanges, a file without Changes → noChanges, `-diff` as binary).
+
+- UC1 An unchanged run over 8 lines folds to "N unchanged lines" past 3 lines of context on each side; a run of 8 does not → `src/reader/diff/rows.ts` · `src/reader/diff/rows.test.ts` (`an unchanged run over 8 lines folds past 3 lines of context on each side, a run of 8 does not`)
+  red: fold over 7 → "expected [ 'del a', 'add A', 'same b1', …(17) ] to deeply equal [ … …(18) ]"; context 2 → "expected [ … …(16) ] to deeply equal [ … …(18) ]" · green after restore
+- UC1 Unfolding a run shows its lines → `rows.ts` · `rows.test.ts` (`unfolding a run shows its lines in place of the fold`)
+  red: `unifiedRows` ignores opened folds → "expected [ 'del a', 'add A', 'same b1', …(18) ] to not include 'fold 3'" · green after restore
+- UC1 Side by side pairs a change's removed lines with its added ones and pads the shorter side; a hunk with no removed lines lands after its start line → `rows.ts` · `rows.test.ts` (`side by side pairs each change's removed lines with its added ones and pads the shorter side`)
+  red: removed lines left unpaired → "expected [ 'x | x', 'r1 | ·', 'r2 | ·', …(10) ] to deeply equal [ 'x | x', 'r1 | n1', 'r2 | n2', …(7) ]" · green after restore
+- UC1 "change n of m" counts each change once → `rows.ts` · `rows.test.ts` (`change n of m counts each change once, however many lines it has`)
+  red: every changed line a start → "expected [ 'r1', 'r2', 'n1', 'n2', 'n3', …(4) ] to deeply equal [ 'r1', 'z1', 'ins' ]" · green after restore
+- UC2 Paired lines mark only the words that differ → `src/reader/diff/words.ts` · `src/reader/diff/words.test.ts` (`a removed line and its paired added line mark only the words that differ`)
+  red: whole removed line marked → "expected [ 'let total = price * count;' ] to deeply equal [ 'count' ]" · green after restore
+- UC2 Word marks are skipped over 500 characters and when over half the words differ → `words.ts` · `words.test.ts` (`word marks are skipped on a line over 500 characters and on a pair rewritten more than half`)
+  red: limit 5000 → "expected { …(2) } to be null"; no rewrite check → "expected { old: [ …(3) ], …(1) } to be null" · green after restore
+  fixed: the rewrite check counted whitespace as matching words, so "one two three four" → "five six seven four" (3 of 4 words changed) kept its marks; `words.ts` now counts words only (`wordsIn`)
+- UC3 An untracked file is every line added (`added` = its lines, `removed` 0, one hunk from new line 1) and reads noChanges once gone from disk → `file_diff` · `src-tauri/src/file_diff/mod.rs` (`an_untracked_file_is_every_line_added_until_it_is_gone`)
+  red: `removed` = lines → "left: (4, 4) right: (4, 0)"; hunk `old_start` 1 → "left: [Hunk { old_start: 1, … }] right: [Hunk { old_start: 0, … }]"; a gone file kept `Untracked` → "left: Untracked right: NoChanges" · green after restore. Untracked asked `staged` and a tracked file without Changes are in the part A test.
+- UC4 A Diff reads again on `WorktreeChanged` for its Worktree naming its path, a folder holding it, its rename's `from`, or with `git` / `rescan`; not for another path or another Worktree → `fileDiff` resource (Core bridge) · `src/core/file-diff.test.tsx` (`a Diff reads again when its file, its rename's old path or git state changes in its Worktree, and only then`)
+  red: any Worktree → "expected 2 to be 1"; `from` ignored → "expected 3 to be 4"; folder not touching (exact path) → "expected 2 to be 3"; `git` ignored → "expected 4 to be 5"; `rescan` ignored → "expected 5 to be 6" · green after restore
+- UC5 A Split's Diff shows its lines and "+a −d", ⌥↑ / ⌥↓ step "change n of m" and wrap, a new-side line number opens the File at that line → `DiffView` (`src/reader/diff/`) with `fakeCore` · `src/reader/diff/diff-view.test.tsx` (`a Split's Diff shows its lines and counts, steps through changes with ⌥↓ / ⌥↑, and opens the file at a new-side line`)
+  red: no wrap → "Unable to find an element with the text: change 1 of 3"; counts swapped → "expected '+2−3' to be '+3−2'"; line number off by one → `"line": 3` for `"line": 4`; open without `view: "file"` → "expected [ { worktree: '/code/app', …(4) } ] to deeply equal [ { worktree: '/code/app', …(5) } ]" · green after restore
+
+Not verified: highlighting and the 620 px fallback (happy-dom lays nothing out; the Diff renders plain text in tests), and scrolling a change into view.
