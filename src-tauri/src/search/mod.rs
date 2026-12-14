@@ -94,7 +94,7 @@ pub struct Span {
     pub end: u32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Status {
     /// Nothing to search: an empty query, or the Spotlight closed.
@@ -103,13 +103,42 @@ pub enum Status {
     Running {
         files: u32,
     },
-    /// `capped`: past 20 000 hits or 500 names, the rest left out.
+    /// `capped`: each cap that left results out, names before hits; empty when none did.
     Done {
-        capped: bool,
+        capped: Vec<Cap>,
     },
     InvalidQuery {
         message: String,
     },
+}
+
+/// A limit on one run's results; past it, the rest are left out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Cap {
+    /// Only the best `limit` names.
+    Names { limit: u32 },
+    /// Only the first `limit` matching lines, across every file.
+    Hits { limit: u32 },
+}
+
+impl Cap {
+    fn names() -> Self {
+        Self::Names {
+            limit: engine::NAMES as u32,
+        }
+    }
+
+    fn hits() -> Self {
+        Self::Hits {
+            limit: engine::TOTAL_HITS as u32,
+        }
+    }
+
+    /// Every cap, in the order `Status::Done` lists them.
+    fn all() -> [Self; 2] {
+        [Self::names(), Self::hits()]
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

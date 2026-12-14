@@ -17,7 +17,7 @@ use xxhash_rust::xxh3::xxh3_128;
 
 use super::matcher::{self, Names};
 use super::source::Source;
-use super::{Hit, Op, Query, SearchEntry, Status};
+use super::{Cap, Hit, Op, Query, SearchEntry, Status};
 
 /// Most hits a run shows, and most name results.
 pub const TOTAL_HITS: usize = 20_000;
@@ -99,9 +99,13 @@ pub fn scan<S: Source>(
     if cancel.load(Relaxed) {
         return;
     }
-    let mut capped = names(&plan.query.text, &units, &mut ops);
+    let mut capped: Vec<Cap> = names(&plan.query.text, &units, &mut ops)
+        .into_iter()
+        .collect();
     if let Some(matcher) = contents {
-        capped |= search(source, &units, &matcher, cancel, &mut ops, &mut emit);
+        capped.extend(search(
+            source, &units, &matcher, cancel, &mut ops, &mut emit,
+        ));
     }
     if !cancel.load(Relaxed) {
         ops.push(Op::Status {
@@ -169,8 +173,8 @@ fn list<S: Source>(source: &S, plan: &Plan) -> (Vec<Unit<S::File>>, Vec<Op>) {
 }
 
 /// Adds the best `NAMES` name results across every Project, leaving out those not
-/// `near_best`; true when more matched.
-fn names<F>(query: &str, units: &[Unit<F>], ops: &mut Vec<Op>) -> bool {
+/// `near_best`; the names cap when more matched.
+fn names<F>(query: &str, units: &[Unit<F>], ops: &mut Vec<Op>) -> Option<Cap> {
     let mut names = Names::new(query);
     let mut found: Vec<(u32, SearchEntry)> = (units.iter())
         .filter_map(|unit| name_entry(&mut names, unit))
@@ -182,7 +186,7 @@ fn names<F>(query: &str, units: &[Unit<F>], ops: &mut Vec<Op>) -> bool {
     let capped = found.len() > NAMES;
     found.truncate(NAMES);
     ops.extend(found.into_iter().map(|(_, entry)| Op::Upsert { entry }));
-    capped
+    capped.then(Cap::names)
 }
 
 /// The unit's name entry and its score, when its path matches.
@@ -207,7 +211,7 @@ struct Searched {
 }
 
 /// Searches every unit's contents on up to `WORKERS` threads, emitting a batch every
-/// `BATCH`; true when the total hit cap cut results.
+/// `BATCH`; the hits cap when it cut results.
 fn search<S: Source>(
     source: &S,
     units: &[Unit<S::File>],
@@ -215,7 +219,7 @@ fn search<S: Source>(
     cancel: &AtomicBool,
     ops: &mut Vec<Op>,
     emit: &mut impl FnMut(Vec<Op>),
-) -> bool {
+) -> Option<Cap> {
     let next = &AtomicUsize::new(0);
     let total = &AtomicUsize::new(0);
     let capped = &AtomicBool::new(false);
@@ -267,7 +271,7 @@ fn search<S: Source>(
             }
         }
     });
-    capped.load(Relaxed)
+    capped.load(Relaxed).then(Cap::hits)
 }
 
 /// The copies of one path, grouped by identical bytes, each group with hits one entry.
@@ -531,8 +535,8 @@ mod tests {
         assert!(matches!(
             ops.last(),
             Some(Op::Status {
-                status: Status::Done { capped: false }
-            })
+                status: Status::Done { capped }
+            }) if capped.is_empty()
         ));
     }
 
@@ -633,8 +637,26 @@ mod tests {
         assert!(matches!(
             ops.last(),
             Some(Op::Status {
-                status: Status::Done { capped: true }
-            })
+                status: Status::Done { capped }
+            }) if *capped == [Cap::Hits { limit: TOTAL_HITS as u32 }]
+        ));
+    }
+
+    #[test]
+    fn the_names_cap_keeps_the_best_names_and_names_itself() {
+        let paths: Vec<String> = (0..=NAMES).map(|n| format!("needle{n}.txt")).collect();
+        let files: Vec<(&str, &str)> = paths.iter().map(|p| (p.as_str(), "")).collect();
+        let source = MemSource::default().with(APP, &files).with(FEAT, &[]);
+        let ops = run(&source, &plan("needle", true));
+        let names = (entries(&ops).iter())
+            .filter(|entry| matches!(entry, SearchEntry::Name { .. }))
+            .count();
+        assert_eq!(names, NAMES);
+        assert!(matches!(
+            ops.last(),
+            Some(Op::Status {
+                status: Status::Done { capped }
+            }) if *capped == [Cap::Names { limit: NAMES as u32 }]
         ));
     }
 }

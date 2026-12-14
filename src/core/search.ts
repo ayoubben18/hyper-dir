@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type {
+  Cap,
   Hit,
   LineMatch,
   Query,
@@ -14,7 +15,7 @@ import type {
 import { useCore } from "./provider";
 import { defineResource } from "./resource";
 
-export type { Hit, LineMatch, Query, SearchEntry, SearchPatch, SearchScope, Span, Status };
+export type { Cap, Hit, LineMatch, Query, SearchEntry, SearchPatch, SearchScope, Span, Status };
 export type Search = Search_Serialize;
 export type SearchChanges = SearchChanges_Deserialize;
 
