@@ -61,6 +61,11 @@ export const commands = {
 	/** Computes every registered Worktree again; each answer arrives as `GitStatusChanged`. */
 	gitStatusRefresh: (options?: InvokeOptions) => typedError<null, CoreError>(__TAURI_INVOKE("git_status_refresh", undefined, options)),
 	/**
+	 * The commit `sha` (as a `Commit` lists it) of `worktree`, a Worktree of a registered
+	 * Project (`notRegistered`, `folderMissing` as for `file_read`), in full.
+	 */
+	gitCommitGet: (worktree: string, sha: string, options?: InvokeOptions) => typedError<CommitShown_Serialize, CoreError>(__TAURI_INVOKE("git_commit_get", { worktree, sha }, options)),
+	/**
 	 * The Diff of `path` (relative to `worktree`) between the versions `against` names. `from`
 	 * is the old path of a staged rename. Both paths are confined to the Worktree first
 	 * (`outsideWorktree`, `notRegistered`, `folderMissing` as for `file_read`).
@@ -332,6 +337,94 @@ export type Commit = {
 	time: number | null,
 	/**  The Upstream lacks it ("Not pushed yet"). Never true without an Upstream. */
 	unpushed: boolean,
+};
+
+/**  One commit in full, as the Git panel opens it. */
+export type CommitDetails = CommitDetails_Serialize | CommitDetails_Deserialize;
+
+/**  One commit in full, as the Git panel opens it. */
+export type CommitDetails_Deserialize = {
+	/**  Full. */
+	sha: string,
+	author: string,
+	email: string,
+	/**  Author time, in Unix seconds. */
+	time: number | null,
+	/**  Subject, then the body, as written; trailing blank lines dropped. */
+	message: string,
+	/**
+	 *  What it changed, against its first parent (a merge too), in git's order; at most
+	 *  `MAX_COMMIT_FILES`.
+	 */
+	files: CommitFile_Deserialize[],
+	/**  Files it changed, all of them. */
+	total: number,
+};
+
+/**  One commit in full, as the Git panel opens it. */
+export type CommitDetails_Serialize = {
+	/**  Full. */
+	sha: string,
+	author: string,
+	email: string,
+	/**  Author time, in Unix seconds. */
+	time: number | null,
+	/**  Subject, then the body, as written; trailing blank lines dropped. */
+	message: string,
+	/**
+	 *  What it changed, against its first parent (a merge too), in git's order; at most
+	 *  `MAX_COMMIT_FILES`.
+	 */
+	files: CommitFile_Serialize[],
+	/**  Files it changed, all of them. */
+	total: number,
+};
+
+/**
+ *  One file a commit changed. `letter` is `M`, `A`, `D` or `R` (a copy is `A`, a type change
+ *  `M`); `lines` is `None` for a binary file.
+ */
+export type CommitFile = CommitFile_Serialize | CommitFile_Deserialize;
+
+/**
+ *  One file a commit changed. `letter` is `M`, `A`, `D` or `R` (a copy is `A`, a type change
+ *  `M`); `lines` is `None` for a binary file.
+ */
+export type CommitFile_Deserialize = {
+	path: string,
+	/**  The old path of a rename or copy. */
+	from?: string | null,
+	letter: Letter,
+	lines?: Lines | null,
+};
+
+/**
+ *  One file a commit changed. `letter` is `M`, `A`, `D` or `R` (a copy is `A`, a type change
+ *  `M`); `lines` is `None` for a binary file.
+ */
+export type CommitFile_Serialize = {
+	path: string,
+	/**  The old path of a rename or copy. */
+	from: string | null,
+	letter: Letter,
+	lines: Lines | null,
+};
+
+/**  One commit of a Worktree in full, or `None` when `sha` names none there. */
+export type CommitShown = CommitShown_Serialize | CommitShown_Deserialize;
+
+/**  One commit of a Worktree in full, or `None` when `sha` names none there. */
+export type CommitShown_Deserialize = {
+	/**  From `revision::next()`: the UI drops a read older than the one it holds. */
+	revision: number,
+	commit?: CommitDetails_Deserialize | null,
+};
+
+/**  One commit of a Worktree in full, or `None` when `sha` names none there. */
+export type CommitShown_Serialize = {
+	/**  From `revision::next()`: the UI drops a read older than the one it holds. */
+	revision: number,
+	commit: CommitDetails_Serialize | null,
 };
 
 /**  The one error shape every command returns; the UI receives it unchanged. */

@@ -24,7 +24,7 @@ use crate::content;
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
 pub use diff::{Against, Blob, Diff, Hunk, ModeChange, Rev};
 pub use layout::{GitChange, Layout};
-pub use log::Commit;
+pub use log::{Commit, CommitDetails};
 pub use operation::Operation;
 pub use status::{Letter, Lines, WorktreeStatus};
 pub use worktree::Worktree;
@@ -392,6 +392,49 @@ impl Repository {
     }
 }
 
+impl Repository {
+    /// The commit `rev` (a full or abbreviated sha) names in `worktree`, in full: its
+    /// message, author and the files it changed against its first parent. `None` when
+    /// `rev` is not a sha or names no commit there.
+    pub fn commit(&self, worktree: &Path, rev: &str) -> CoreResult<Option<CommitDetails>> {
+        if rev.is_empty() || !rev.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Ok(None);
+        }
+        let Some(sha) = verified(worktree, &format!("{rev}^{{commit}}"))? else {
+            return Ok(None);
+        };
+        let header = run::git(
+            worktree,
+            &[
+                "show",
+                "-s",
+                "-z",
+                "--no-show-signature",
+                log::DETAILS_FORMAT,
+                &sha,
+                "--",
+            ],
+        )?;
+        let changed = |listing: &str| {
+            let mut args = vec![
+                "show",
+                "--format=",
+                "-z",
+                listing,
+                "-M",
+                "--diff-merges=first-parent",
+                "--no-color",
+            ];
+            args.extend_from_slice(&DIFF_SAFETY);
+            args.extend([sha.as_str(), "--"]);
+            run::git(worktree, &args)
+        };
+        let names = changed("--name-status")?;
+        let numstat = status::parse_numstat(&changed("--numstat")?);
+        Ok(log::details(&header, &names, &numstat))
+    }
+}
+
 /// The object `spec` names (`HEAD:path`, `:0:path`), or `None` when it names nothing.
 fn verified(worktree: &Path, spec: &str) -> CoreResult<Option<String>> {
     let output = run::query(
@@ -714,6 +757,59 @@ mod tests {
         );
         assert!(repository.log(&app, 10).unwrap().is_empty());
         assert_eq!(repository.operation(&app).unwrap(), None);
+    }
+
+    #[test]
+    fn a_commit_reads_in_full_with_its_files_and_a_rev_that_is_not_a_sha_is_none() {
+        let temp = TempDir::new();
+        let app = temp.0.join("app");
+        fs::create_dir_all(&app).unwrap();
+        git(&app, &["init", "-q", "-b", "main"]);
+        fs::write(app.join("a.txt"), "one\ntwo\n").unwrap();
+        fs::write(app.join("old.md"), "a note that is long enough to pair\n").unwrap();
+        git(&app, &["add", "."]);
+        git(&app, &["commit", "-q", "-m", "first"]);
+        fs::write(app.join("a.txt"), "one\n2\n3\n").unwrap();
+        git(&app, &["mv", "old.md", "new.md"]);
+        git(
+            &app,
+            &[
+                "commit",
+                "-qa",
+                "-m",
+                "second: change a\n\nAnd move the note.",
+            ],
+        );
+
+        let repository = Repository::discover(&app).unwrap();
+        let [second, _] = &repository.log(&app, 10).unwrap()[..] else {
+            panic!("two commits");
+        };
+        let commit = repository.commit(&app, &second.sha).unwrap().unwrap();
+        assert_eq!(commit.message, "second: change a\n\nAnd move the note.");
+        assert_eq!(commit.author, "Test");
+        assert!(commit.sha.starts_with(&second.sha) && commit.sha.len() == 40);
+        let files: Vec<_> = (commit.files.iter())
+            .map(|f| {
+                (
+                    f.path.to_str().unwrap(),
+                    f.letter,
+                    f.lines.map(|l| (l.added, l.removed)),
+                )
+            })
+            .collect();
+        assert_eq!(
+            files,
+            [
+                ("a.txt", status::Letter::Modified, Some((2, 1))),
+                ("new.md", status::Letter::Renamed, Some((0, 0))),
+            ]
+        );
+        assert_eq!(commit.total, 2);
+
+        for rev in ["--output=x", "HEAD", "", "0123456789abcdef"] {
+            assert_eq!(repository.commit(&app, rev).unwrap(), None, "{rev}");
+        }
     }
 
     #[test]

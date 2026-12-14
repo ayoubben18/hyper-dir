@@ -1,6 +1,10 @@
+import { Fragment, useState } from "react";
 import {
   type Against,
   type Change,
+  type Commit,
+  type CommitDetails,
+  commitShown,
   type GitStatus,
   gitStatus,
   type Project,
@@ -9,14 +13,24 @@ import {
   useResource,
   type Worktree,
 } from "../core";
+import { FileIcon } from "../file-icons";
 import { sameFile } from "../reader/labels";
 import { ProjectAvatar } from "../shell/avatar";
 import { Icon } from "../shell/icons";
+import { plural } from "../shell/plural";
 import { useShown } from "../shell/shown";
 import { BranchName } from "../shell/worktree-row";
 import { ChangeRow } from "./change-row";
-import { byWorktree, unlisted } from "./changes";
-import { AheadBehind, ChangedPill, CheckedLine, useNow, WorktreeBadges } from "./marks";
+import { byWorktree, changeName, letterClass, unlisted } from "./changes";
+import {
+  AheadBehind,
+  ChangedPill,
+  CheckedLine,
+  LineCounts,
+  StatusLetter,
+  useNow,
+  WorktreeBadges,
+} from "./marks";
 import { relativeTime } from "./relative-time";
 
 const EMPTY = "Open a file or pick a worktree in Files to see its git status.";
@@ -52,7 +66,7 @@ export function GitStatusPanel({ worktree, shown }: GitStatusPanelProps) {
           <UpstreamLine status={status} />
           <CheckedLine checked={status.checked} />
           <ChangeSections worktree={found.path} status={status} shown={shown} />
-          <Commits status={status} />
+          <Commits worktree={found.path} status={status} />
         </>
       ) : (
         <p className="hint">Checking git status…</p>
@@ -244,22 +258,116 @@ function ChangeSections({
   );
 }
 
-function Commits({ status }: { status: GitStatus }) {
+/** The last commits; one opens in place, in full. */
+function Commits({ worktree, status }: { worktree: string; status: GitStatus }) {
   const now = useNow();
+  const [open, setOpen] = useState<string | null>(null);
   if (status.commits.length === 0) return null;
   return (
     <div className="gsec">
       <div className="gsec-h">Recent commits</div>
       {status.commits.map((commit) => (
-        <div key={commit.sha} className="cm">
-          <code>{commit.sha}</code>
-          <span className="sub" title={commit.subject}>
-            {commit.subject}
-          </span>
-          <small>{commit.time !== null && relativeTime(commit.time, now)}</small>
-          {commit.unpushed && <span className="np">Not pushed yet</span>}
-        </div>
+        <Fragment key={commit.sha}>
+          <CommitRow
+            commit={commit}
+            now={now}
+            open={open === commit.sha}
+            onToggle={() => setOpen(open === commit.sha ? null : commit.sha)}
+          />
+          {open === commit.sha && <CommitCard worktree={worktree} sha={commit.sha} />}
+        </Fragment>
       ))}
+    </div>
+  );
+}
+
+function CommitRow({
+  commit,
+  now,
+  open,
+  onToggle,
+}: {
+  commit: Commit;
+  now: number;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={open ? "cm on" : "cm"}
+      aria-expanded={open}
+      title={commit.subject}
+      onClick={onToggle}
+    >
+      <code>{commit.sha}</code>
+      <span className="sub">{commit.subject}</span>
+      <small>{commit.time !== null && relativeTime(commit.time, now)}</small>
+      {commit.unpushed && <span className="np">Not pushed yet</span>}
+    </button>
+  );
+}
+
+const DATE = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
+
+function CommitCard({ worktree, sha }: { worktree: string; sha: string }) {
+  const read = useResource(commitShown, { worktree, sha });
+  if (read.status === "loading") return <p className="hint cmd">Reading the commit…</p>;
+  if (read.status === "error") {
+    return <p className="error cmd">Not read: {read.error.message}</p>;
+  }
+  const { commit } = read.data;
+  if (!commit) return <p className="hint cmd">This commit is no longer in the repository.</p>;
+  return <CommitBody commit={commit} />;
+}
+
+function CommitBody({ commit }: { commit: CommitDetails }) {
+  const [subject, ...body] = commit.message.split("\n");
+  const rest = body.join("\n").trim();
+  const added = commit.files.reduce((sum, f) => sum + (f.lines?.added ?? 0), 0);
+  const removed = commit.files.reduce((sum, f) => sum + (f.lines?.removed ?? 0), 0);
+  return (
+    <div className="cmd">
+      <p className="cmd-s">{subject}</p>
+      {rest && <p className="cmd-b">{rest}</p>}
+      <p className="cmd-m">
+        {commit.author} &lt;{commit.email}&gt;
+        {commit.time !== null && ` · ${DATE.format(commit.time * 1000)}`}
+      </p>
+      <div className="cmd-h">
+        <code>{commit.sha}</code>
+        <button
+          type="button"
+          className="btn ghost sm"
+          onClick={() => void navigator.clipboard.writeText(commit.sha)}
+        >
+          <Icon name="copy" />
+          Copy
+        </button>
+      </div>
+      <div className="cmd-f">
+        {plural(commit.total, "file")} changed
+        <LineCounts lines={{ added, removed }} />
+      </div>
+      {commit.files.map((file) => {
+        const { name, folder } = changeName(file);
+        return (
+          <div key={file.path} className={`tr ${letterClass(file.letter)}`} title={file.path}>
+            <StatusLetter letter={file.letter} />
+            <FileIcon name={file.path.slice(file.path.lastIndexOf("/") + 1)} />
+            <span className="nm">{name}</span>
+            {folder && (
+              <span className="dir-t">
+                <span>{folder}</span>
+              </span>
+            )}
+            <LineCounts lines={file.lines} />
+          </div>
+        );
+      })}
+      {commit.total > commit.files.length && (
+        <p className="hint">and {commit.total - commit.files.length} more</p>
+      )}
     </div>
   );
 }
