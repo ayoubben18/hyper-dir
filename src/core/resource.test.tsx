@@ -28,6 +28,8 @@ const saved = (revision: number, density: Settings["density"] = "normal"): Setti
   lightTheme: "builtin/light",
   terminalApp: "",
   diffStyle: "unified",
+  searchHotkey: "Ctrl+Alt+Space",
+  launchAtLogin: false,
   darkTheme: "builtin/dark",
   revision,
 });

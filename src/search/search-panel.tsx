@@ -43,9 +43,16 @@ import "./search.css";
 const DEBOUNCE_MS = 150;
 
 type SearchPanelProps = {
-  /** Bumped by ⌘⇧F, ⌘⌥F and ⌘P: focus the field. */
+  /** Bumped by ⌘⇧F, ⌘⌥F, ⌘P and the Search hotkey: focus the field, select the query. */
   asked: number;
 };
+
+const FIELD_CLASS = "s-q";
+
+/** Whether the Search panel's field has focus. */
+export function searchFieldFocused(): boolean {
+  return document.activeElement?.classList.contains(FIELD_CLASS) ?? false;
+}
 
 /** The Search panel: what to search (kept in the Window view) and the results as they stream in. */
 export function SearchPanel({ asked }: SearchPanelProps) {
@@ -124,7 +131,7 @@ function Panel({ shown, results, asked }: PanelProps) {
           <Icon name="search" />
           <input
             ref={field}
-            className="s-q"
+            className={FIELD_CLASS}
             type="search"
             value={text}
             placeholder={`${search.namesOnly ? "File names in" : "Search"} ${where}`}

@@ -1,3 +1,4 @@
+mod always_on;
 mod blocking;
 mod bridge;
 mod content;
@@ -23,8 +24,7 @@ mod worktree_watch;
 use tauri_plugin_window_state::StateFlags;
 
 pub fn run() {
-    // The login item passes `--login`: that launch starts quietly.
-    let launch = if std::env::args().any(|arg| arg == "--login") {
+    let launch = if std::env::args().any(|arg| arg == always_on::LOGIN_ARG) {
         window_view::Launch::Quiet
     } else {
         window_view::Launch::Restore
@@ -48,6 +48,8 @@ pub fn run() {
         )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(always_on::hotkey_plugin())
+        .plugin(always_on::login_item_plugin())
         .menu(menu::build)
         .on_menu_event(menu::on_event)
         .manage(open_paths::OpenPathsState::default())
@@ -61,6 +63,7 @@ pub fn run() {
             worktree_watch::setup(app.handle());
             git_status::setup(app.handle());
             window_view::setup(app.handle(), launch)?;
+            always_on::setup(app.handle())?;
             search::setup(app.handle());
             open_paths::setup(app.handle());
             Ok(())

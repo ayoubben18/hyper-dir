@@ -23,6 +23,8 @@ const chosen: Settings = {
   darkTheme: "ember",
   terminalApp: "",
   diffStyle: "unified",
+  searchHotkey: "Ctrl+Alt+Space",
+  launchAtLogin: false,
   revision: 1,
 };
 

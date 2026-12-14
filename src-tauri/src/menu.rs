@@ -12,8 +12,9 @@ use tauri_specta::Event;
 
 const CLOSE_WINDOW: &str = "close-window";
 
-/// A menu item the focused Window handles itself.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, Type)]
+/// A menu item the focused Window handles itself, or an action the menu bar icon and the
+/// Search hotkey ask of a Window (`window_view::request`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum MenuAction {
     /// Settings… (⌘,): open the Settings panel.
@@ -26,6 +27,11 @@ pub enum MenuAction {
     SearchProject,
     /// Go to File (⌘P): the Search panel, names only.
     GoToFile,
+    /// The Search hotkey or the menu bar's Search All Projects: the Search panel, its field
+    /// focused and the query selected; when `was_active` (hyper-dir was the active app) and
+    /// the field already has focus, hide the app instead.
+    #[serde(rename_all = "camelCase")]
+    ToggleSearch { was_active: bool },
 }
 
 /// The user chose a menu item; sent to the focused Window only, and dropped when no Window

@@ -24,13 +24,14 @@ use tauri_specta::Event;
 use crate::blocking::off_main;
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
 use crate::git::{Against, Repository};
+use crate::menu::MenuAction;
 use crate::registry::{Registry, RegistryChanged, RegistryState};
 use crate::settings::{DiffStyle, SettingsChanged, SettingsState};
 use crate::store::Store;
 use crate::worktree_files;
 use crate::worktree_watch::WorktreeWatchState;
-pub use lifecycle::{Launch, OpenWindow, Windows, WindowsChanged, on_run_event};
-pub use reach::{Opening, Reach, reach};
+pub use lifecycle::{Launch, OpenWindow, Windows, WindowsChanged, focus, on_run_event, windows};
+pub use reach::{Opening, Reach, open, reach};
 use view::WindowViews;
 pub use view::{
     OpenTarget, SearchChanges, SearchScope, SplitMode, SplitView, TabFile, WindowView,
@@ -88,6 +89,12 @@ pub fn setup(app: &AppHandle, launch: Launch) -> tauri::Result<()> {
     // The Registry may have changed while the app was closed, or before the listener above.
     follow_registry(app, &app.state::<RegistryState>().current());
     Ok(())
+}
+
+/// Stores `action` in the view of the Window `label` as its `menuRequest`, for that Window
+/// to act on once (a Window just opened has no listener for an event yet).
+pub fn request(app: &AppHandle, label: &str, action: MenuAction) -> CoreResult<()> {
+    change(app, label, |view| view.request(action)).map(drop)
 }
 
 /// Opens a new Window showing `opening` (see `Opening`) and returns its label.

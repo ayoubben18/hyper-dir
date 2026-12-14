@@ -1,3 +1,4 @@
+export { type AlwaysOn, alwaysOn, type HotkeyStatus, type LoginItemStatus } from "./always-on";
 export type { Core, CoreError, Result } from "./core";
 export { type FakeCore, fakeCore } from "./fake-core";
 export {
@@ -78,6 +79,8 @@ export {
   type ExpandedProject,
   type GitPanel,
   type Hideable,
+  type MenuAction,
+  type MenuRequest,
   type OpenTarget,
   type Place,
   type ShownProject,

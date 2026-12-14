@@ -22,6 +22,10 @@ pub struct Settings {
     pub terminal_app: String,
     /// How a Diff shows, unless its Split overrides it; a change clears every override.
     pub diff_style: DiffStyle,
+    /// The Search hotkey, in the global-shortcut syntax (`Ctrl+Alt+Space`); `None` is off.
+    pub search_hotkey: Option<String>,
+    /// Whether the login item starts hyper-dir (quietly) at login.
+    pub launch_at_login: bool,
     /// Increments on every save; the UI drops any payload older than the one it holds.
     pub revision: u32,
 }
@@ -36,6 +40,8 @@ impl Default for Settings {
             dark_theme: BUILTIN_DARK.into(),
             terminal_app: String::new(),
             diff_style: DiffStyle::Unified,
+            search_hotkey: Some("Ctrl+Alt+Space".into()),
+            launch_at_login: false,
             revision: 0,
         }
     }
@@ -74,7 +80,8 @@ pub enum DiffStyle {
     SideBySide,
 }
 
-/// The fields to change; an absent field keeps its current value.
+/// The fields to change; an absent field keeps its current value, and `searchHotkey: null`
+/// turns the hotkey off.
 #[derive(Debug, Clone, Default, Deserialize, Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SettingsChanges {
@@ -92,6 +99,20 @@ pub struct SettingsChanges {
     pub terminal_app: Option<String>,
     #[specta(optional)]
     pub diff_style: Option<DiffStyle>,
+    #[serde(deserialize_with = "present")]
+    #[specta(optional, type = Option<String>)]
+    pub search_hotkey: Option<Option<String>>,
+    #[specta(optional)]
+    pub launch_at_login: Option<bool>,
+}
+
+/// A field that is present, `null` included, is `Some`; an absent one falls to the default.
+fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
 }
 
 impl Settings {
@@ -116,6 +137,12 @@ impl Settings {
         }
         if let Some(diff_style) = changes.diff_style {
             self.diff_style = diff_style;
+        }
+        if let Some(search_hotkey) = changes.search_hotkey {
+            self.search_hotkey = search_hotkey;
+        }
+        if let Some(launch_at_login) = changes.launch_at_login {
+            self.launch_at_login = launch_at_login;
         }
     }
 }

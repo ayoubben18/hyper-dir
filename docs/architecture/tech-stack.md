@@ -6,7 +6,7 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 
 - **Shell:** Tauri 2.13.0 (`tauri`, `@tauri-apps/api`, `@tauri-apps/cli`); `tauri-build` 2. Rust edition 2024.
 - **Core ↔ UI types:** `tauri-specta` =2.0.0-rc.30, `specta` =2.0.0-rc.29, `specta-typescript` =0.0.16. Generates `src/core/bindings.ts`; see the Core bridge seam.
-- **Core:** `serde` 1, `serde_json` 1; `tauri-plugin-window-state` =2.5.1, `tauri-plugin-dialog` =2.9.0 (folder picker) and `tauri-plugin-opener` =2.7.3 (reveal in Finder, web and mail links, a Worktree in the terminal app), Rust only: no JS package or capability permission.
+- **Core:** `serde` 1, `serde_json` 1; `tauri-plugin-window-state` =2.5.1, `tauri-plugin-dialog` =2.9.0 (folder picker), `tauri-plugin-opener` =2.7.3 (Finder, links, terminal), `tauri-plugin-global-shortcut` =2.4.1 and `tauri-plugin-autostart` =2.7.0 (only in `always_on`), Rust only: no JS package or capability permission. Tauri features `tray-icon`, `image-png`.
 - **Watching:** `notify-debouncer-full` =0.8.0 (behind `src-tauri/src/watch/`; `notify` 9 through its re-export).
 - **Theme files:** `csscolorparser` =0.9.2 (colours), `fontdb` =0.24.0 (installed fonts).
 - **Worktree files:** `base64` =0.23.1 (image `data:` URLs, in `worktree_files`).
@@ -22,9 +22,9 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 ## Entry Points
 
 **Tauri commands** (registered in `src-tauri/src/bridge.rs`, return `CoreResult<T>`):
-- `settings_get` → `Settings`; `settings_update(changes: SettingsChanges)` → `Settings` (every field optional). `terminalApp`: the app "Open in terminal" uses (empty = Terminal); `diffStyle` (`unified` · `sideBySide`): changing it clears every Split's override.
+- `settings_get` → `Settings`; `settings_update(changes)` → `Settings` (fields optional). `terminalApp` (empty = Terminal); `diffStyle` (`unified` · `sideBySide`) clears every Split's override; `searchHotkey` (`Ctrl+Alt+Space`; `null` = off); `launchAtLogin`.
 - `themes_get` → `Themes { revision, entries, light, dark }`; entries carry `status` (`ok` · `invalid` · `missing`), its `problems` lines, and `kind: null` for a file broken since launch.
-- `theme_create_from_current(kind)` writes the shown Theme of that kind to a new file, revealed in Finder; `themes_open_folder` opens the themes folder.
+- `theme_create_from_current(kind)` writes the shown Theme to a new file, revealed; `themes_open_folder`.
 - `registry_get` → `Registry`; `registry_pick_folder` → folder path or `null` (native sheet); `registry_inspect(path)` → `Candidate` (Main worktree, name, Worktrees, how the path resolved, `alreadyRegistered`).
 - `registry_add(path)`, `registry_remove(path)`, `registry_refresh` → `Registry`; `registry_add` refuses a registered folder as `alreadyRegistered` (`registry::register`, shared with `open_paths`).
 - `folder_list(worktree, folder)` → `Folder { revision, entries }` (`name`, `kind`, `ignored`; folders first, `.git` left out); paths confined, else `outsideWorktree` / `notRegistered`.
@@ -35,21 +35,22 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 - `file_diff_get(worktree, path, from, against)` → `FileDiff { revision, kind, old, new, hunks, added, removed, mode }`: `against` `all` · `staged` · `notStaged`; sides are `FileContent` or `null`; `kind` `changed` · `added` · `untracked` · `deleted` · `renamed { from }` · `conflicted` · `submodule { old, new }` · `modeOnly` · `noChanges`.
 - `git_status_get` → `GitStatuses { revision, worktrees }`, every computed Worktree's `GitStatus { project, worktree, revision, checked, status, operation, commits }`; `git_status_refresh` recomputes every Worktree (answers arrive as events).
 - `window_view_get` → the calling Window's `WindowView` (expanded folders, Tabs, Splits, focused Split, `visibility`, resolved `shown: [{ path, worktrees }]`); `window_view_expand_project(project, open)`, `window_view_expand(worktree, folder, open)`, `window_view_open(target)`, `window_view_keep(file)`, `window_view_close_tab(file)`, `window_view_split`, `window_view_close_split(split)`, `window_view_focus(split)`, `window_view_scrolled(split, top)`, `window_view_set_mode(split, mode)` (`rendered` · `source`, for Markdown), `window_view_split_view(split, view, against, style)` (`file` · `diff`; `style` `null` follows Settings), `window_view_git(open?, worktree?)` (the Git panel) → `WindowView`.
-- `landing?: { worktree, folder, at }` (scrolled to), `addRequest?: { folder, at }` (inspected by the add card): set by `reach`, acted on once per `at`.
+- `landing?: { worktree, folder, at }`, `addRequest?: { folder, at }` (set by `reach`), `menuRequest?: { action, at }` (`window_view::request`): acted on once per `at`.
 - `window_view_set_search(changes)` → `WindowView`: the Search panel's `open`, `query`, `namesOnly`, `regex`, `matchCase`, `wholeWord`, `scope` (`all` · `project(path)` · `worktree(path)`) and `collapsed`, each optional.
 - `window_view_hide(target)` / `window_view_show(target)` (`{ kind: project | worktree, path }`), `window_view_adopt(project, hiddenWorktrees)` → `WindowView`.
 - `search_results` → the calling Window's `SearchResults { revision, run, seq, entries, status }`; `search_in_lines(lines, query)` → `found { matches }` · `invalidQuery { message }` (`query` is `{ text, regex, matchCase, wholeWord }`; offsets in UTF-16 units).
-- `integrations_get` → `Integrations { revision, hd, quickAction }`, each `installed` · `notInstalled` · `elsewhere { target }`; `integrations_install` / `integrations_uninstall(integration)` (`hd` · `quickAction`) → `Integrations` (fails: `notOurs`, `promptCancelled`).
+- `integrations_get` → `Integrations { revision, hd, quickAction }`, each `installed` · `notInstalled` · `elsewhere { target }`; `integrations_install` / `integrations_uninstall(integration)` → `Integrations` (fails: `notOurs`, `promptCancelled`).
+- `always_on_get` → `AlwaysOn { revision, hotkey: off · active · refused, loginItem: off · on · failed { message } }`; `app_hide`.
 - `window_open(opening)` → the new Window's label; `opening` as in the Window view seam, checked against the Registry. `window_focus(label)` fronts a Window; `windows_get` → `Windows { revision, windows: [{ label, title }] }`.
 
 **Events** (emitted to every Window, except `WindowViewChanged`, `SearchPatch` and `MenuRequested`, each to one Window):
-- `SettingsChanged` after each saved update; `ThemesChanged` when the chosen light or dark Theme changes or a file in the themes folder changes; `RegistryChanged` after each saved add, remove or refresh that changed the Registry; `IntegrationsChanged` after each install or uninstall.
+- `SettingsChanged` after each saved update; `ThemesChanged` when a chosen Theme or a themes-folder file changes; `RegistryChanged` after a saved change to the Registry; `IntegrationsChanged` after each install or uninstall; `AlwaysOnChanged` on a hotkey or login item change.
 - `WorktreeChanged { project, worktree, files, git, rescan }` when files under a Worktree (relative, gitignored left out unless followed) or its git state change; `rescan: true` with no files over ~1000 files or when the OS dropped events.
-- `GitStatusChanged(GitStatus)` each time one Worktree's status is computed (launch, a new Worktree, its `WorktreeChanged`, refresh); at most 4 at once, one run each plus one queued; none for a Missing project.
-- `WindowViewChanged` after a saved change to one Window's view, to that Window only; also when a Registry change alters what it shows.
+- `GitStatusChanged(GitStatus)` each time one Worktree's status is computed (launch, changes, refresh); at most 4 at once, one run each plus one queued; none for a Missing project.
+- `WindowViewChanged` to one Window after a saved change to its view, a Registry change included.
 - `WindowsChanged(Windows)` when a Window opens, closes or changes its title.
 - `SearchPatch { revision, run, seq, reset, ops }` to one Window as its search runs: ~50 ms batches, `reset` first; ops `upsert` · `remove` · `status`.
-- `MenuRequested { action }` from the native menu (`settings` ⌘,, `newWindow` ⌘N, Edit › Find's `searchAll` ⌘⇧F, `searchProject` ⌘⌥F, `goToFile` ⌘P), to the focused Window only (dropped when none is); a stream, not state. Close Window is ⌘⇧W: ⌘W closes a Tab.
+- `MenuRequested { action }` from the native menu (`settings` ⌘,, `newWindow` ⌘N, Edit › Find's `searchAll` ⌘⇧F, `searchProject` ⌘⌥F, `goToFile` ⌘P), to the focused Window only (dropped when none is). The hotkey's `toggleSearch { wasActive }` comes as `menuRequest`. Close Window is ⌘⇧W.
 
 **Opened paths:** `RunEvent::Opened` (`hd`, Open With, Dock drops; `src-tauri/Info.plist` document types) → `open_paths`, held until setup: registers, then `window_view::reach` (refusals: `addProject`).
 
@@ -70,13 +71,13 @@ None: no network requests; the CSP allows `'self'`, `data:` images and inline st
 - Bundle identifier `dev.hyperdir.app`; changing it orphans Settings and the Registry.
 - `settings.json`, `registry.json` and `window-views.json` (by Window label) in `~/Library/Application Support/dev.hyperdir.app/`, each a `store::Store` (`src-tauri/src/store.rs`): written atomically; an unreadable file is renamed `<name>.json.bad` and defaults load.
 - User Themes: `*.json` in `themes/` in the same folder, created at launch and watched; dotfiles skipped; without a watcher, read only at launch.
-- Watching: every registered Project's Worktrees (hidden too), recursively, one 100 ms debounce; also a git common dir outside the Main worktree and a Missing project's parent folder. A change to git's worktree list, a HEAD or a Project's folder refreshes that Project. A Worktree whose watch can't start has no live events.
+- Watching: every registered Project's Worktrees (hidden too), recursively, one 100 ms debounce; also a git common dir outside the Main worktree and a Missing project's parent folder. A change to git's worktree list, a HEAD or a Project's folder refreshes that Project. A failed watch means no live events.
 - Git reads need the `git` CLI on `PATH` (the Xcode Command Line Tools), else fail as `gitMissing`.
 - Windows are built only in `window_view/lifecycle.rs` (none in `tauri.conf.json`): one per stored view at launch. Frames (position, size, maximized, fullscreen) restore per label through `tauri-plugin-window-state`; decorations and visibility never do.
 - Overlay titlebar: every Window (`"windows": ["*"]`) gets `core:window:allow-start-dragging` and `core:window:allow-internal-toggle-maximize` (`src-tauri/capabilities/default.json`).
 - `/usr/local/bin/hd`: a symlink to the bundled script via one admin prompt (`osascript`, paths as argv); a foreign `hd` is never touched. The Quick Action is copied into `~/Library/Services/`; only one whose `Info.plist` has `HyperDirQuickAction` is ours to replace or remove.
 - Unsigned build, `.app` bundle only: no `.dmg`, no auto-update.
-- Closing a Window drops its view; the last keeps it, the app runs on, Dock icon hidden. ⌘Q quits, keeping every view. `--login` opens no Window.
+- Closing a Window drops its view; the last keeps it, the app runs on, Dock icon hidden. ⌘Q quits, keeping every view. Launch at login: a LaunchAgent in `~/Library/LaunchAgents` passing `--login`: no Window opens.
 
 ## Testing
 

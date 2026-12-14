@@ -15,6 +15,8 @@ export type OpenTarget = OpenTarget_Deserialize;
 export type {
   AddRequest,
   Hideable,
+  MenuAction,
+  MenuRequest,
   Place,
   ShownProject,
   SplitMode,

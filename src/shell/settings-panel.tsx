@@ -1,6 +1,7 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import {
   type Appearance,
+  alwaysOn,
   type CoreError,
   type Density,
   type DiffStyle,
@@ -18,6 +19,7 @@ import {
   useResource,
 } from "../core";
 import { DIFF_STYLES, SIDE_BY_SIDE_MIN } from "../reader/diff/style";
+import { acceleratorOf, glyphsOf } from "./hotkey";
 
 export function SettingsPanel() {
   const state = useResource(settings);
@@ -85,6 +87,11 @@ export function SettingsPanel() {
       <TerminalApp
         value={current.terminalApp}
         onChange={(terminalApp) => change({ terminalApp })}
+      />
+      <AlwaysOn
+        hotkey={current.searchHotkey}
+        launchAtLogin={current.launchAtLogin}
+        onChange={change}
       />
       <Integrations />
       {update.error && <p className="error">Not saved: {update.error.message}</p>}
@@ -219,6 +226,97 @@ function TerminalApp({ value, onChange }: { value: string; onChange: (app: strin
       />
       <small>Open in terminal opens a worktree with this app, such as iTerm or Ghostty.</small>
     </label>
+  );
+}
+
+/** The Search hotkey and the login item; the core makes both match these Settings. */
+function AlwaysOn({
+  hotkey,
+  launchAtLogin,
+  onChange,
+}: {
+  hotkey: string | null;
+  launchAtLogin: boolean;
+  onChange: (changes: SettingsChanges) => void;
+}) {
+  const state = useResource(alwaysOn);
+  const status = state.status === "ready" ? state.data : null;
+  return (
+    <section className="set-group" aria-label="Always on">
+      <h3>Always on</h3>
+      <HotkeyRow
+        value={hotkey}
+        refused={status?.hotkey.kind === "refused"}
+        onChange={(searchHotkey) => onChange({ searchHotkey })}
+      />
+      <label className="set-row">
+        <span>Open at login</span>
+        <input
+          className="switch"
+          type="checkbox"
+          role="switch"
+          aria-checked={launchAtLogin}
+          checked={launchAtLogin}
+          onChange={(event) => onChange({ launchAtLogin: event.target.checked })}
+        />
+        {status?.loginItem.kind === "failed" && <p className="error">{status.loginItem.message}</p>}
+      </label>
+      {state.status === "error" && <p className="error">Unavailable: {state.error.message}</p>}
+    </section>
+  );
+}
+
+/** The combination as a key-cap: click it, then press the new one; Esc cancels. */
+function HotkeyRow({
+  value,
+  refused,
+  onChange,
+}: {
+  value: string | null;
+  refused: boolean;
+  onChange: (hotkey: string | null) => void;
+}) {
+  const [recording, setRecording] = useState(false);
+  // The key that ends a recording must not also click the key-cap on its way up.
+  const ended = useRef(false);
+  return (
+    <div className="set-row">
+      <span>Search hotkey</span>
+      <div className="set-actions">
+        <button
+          type="button"
+          className="btn sm keycap"
+          aria-pressed={recording}
+          onClick={() => setRecording(true)}
+          onBlur={() => setRecording(false)}
+          onKeyDown={(event) => {
+            if (!recording) return;
+            event.preventDefault();
+            const accelerator = event.key === "Escape" ? null : acceleratorOf(event.nativeEvent);
+            if (event.key !== "Escape" && !accelerator) return;
+            ended.current = true;
+            setRecording(false);
+            if (accelerator) onChange(accelerator);
+          }}
+          onKeyUp={(event) => {
+            if (!ended.current) return;
+            ended.current = false;
+            event.preventDefault();
+          }}
+        >
+          {recording ? "Press keys…" : value ? glyphsOf(value) : "Off"}
+        </button>
+        <button
+          type="button"
+          className="btn sm"
+          disabled={value === null}
+          onClick={() => onChange(null)}
+        >
+          Clear
+        </button>
+      </div>
+      {refused && <small>In use by another app</small>}
+    </div>
   );
 }
 
