@@ -22,6 +22,7 @@ const chosen: Settings = {
   lightTheme: "paper",
   darkTheme: "ember",
   terminalApp: "",
+  diffStyle: "unified",
   revision: 1,
 };
 

@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   type Appearance,
   type Density,
+  type DiffStyle,
   type SettingsChanges,
   settings,
   type TextSize,
@@ -68,6 +69,16 @@ export function SettingsPanel() {
           ["large", "Large"],
         ]}
         onChange={(textSize) => change({ textSize })}
+      />
+      <Segmented<DiffStyle>
+        label="Diff style"
+        value={current.diffStyle}
+        options={[
+          ["unified", "Unified"],
+          ["sideBySide", "Side by side"],
+        ]}
+        onChange={(diffStyle) => change({ diffStyle })}
+        note="Side by side needs a split at least 620 pixels wide; narrower splits show unified."
       />
       <TerminalApp
         value={current.terminalApp}

@@ -225,6 +225,8 @@ fn seeded(app: &AppHandle, registry: &Registry, opening: Opening) -> CoreResult<
                 line: None,
                 place: Place::Here,
                 keep: true,
+                view: None,
+                against: None,
             };
             view.open(project, target);
         }

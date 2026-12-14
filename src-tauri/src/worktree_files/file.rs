@@ -86,9 +86,7 @@ pub fn line_count(file: &Confined) -> Option<u32> {
     if content::binary(&bytes) {
         return None;
     }
-    let newlines = bytes.iter().filter(|byte| **byte == b'\n').count();
-    let unterminated = bytes.last().is_some_and(|last| *last != b'\n');
-    Some((newlines + usize::from(unterminated)) as u32)
+    Some(content::line_count(&bytes))
 }
 
 fn read_content(path: &Path) -> io::Result<FileContent> {

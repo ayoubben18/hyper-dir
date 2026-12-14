@@ -37,8 +37,8 @@ export const file = defineResource({
     change.worktree === worktree && (change.rescan || change.files.some(touches(path))),
 });
 
-// A deleted folder arrives as its own path, not each file under it.
-function touches(path: string): (changed: string) => boolean {
+/** Whether a changed path is `path` or a folder holding it: a deleted folder arrives as its own path, not each file under it. */
+export function touches(path: string): (changed: string) => boolean {
   return (changed) => changed === path || path.startsWith(`${changed}/`);
 }
 

@@ -27,6 +27,7 @@ const saved = (revision: number, density: Settings["density"] = "normal"): Setti
   textSize: "medium",
   lightTheme: "builtin/light",
   terminalApp: "",
+  diffStyle: "unified",
   darkTheme: "builtin/dark",
   revision,
 });

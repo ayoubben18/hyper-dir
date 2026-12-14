@@ -20,6 +20,8 @@ pub struct Settings {
     pub dark_theme: String,
     /// The app "Open in terminal" opens a Worktree with; empty means Terminal.
     pub terminal_app: String,
+    /// How a Diff shows, unless its Split overrides it; a change clears every override.
+    pub diff_style: DiffStyle,
     /// Increments on every save; the UI drops any payload older than the one it holds.
     pub revision: u32,
 }
@@ -33,6 +35,7 @@ impl Default for Settings {
             light_theme: BUILTIN_LIGHT.into(),
             dark_theme: BUILTIN_DARK.into(),
             terminal_app: String::new(),
+            diff_style: DiffStyle::Unified,
             revision: 0,
         }
     }
@@ -62,6 +65,16 @@ pub enum TextSize {
     Large,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum DiffStyle {
+    /// Removed lines above added ones, in one column.
+    #[default]
+    Unified,
+    /// The old version left, the new right.
+    SideBySide,
+}
+
 /// The fields to change; an absent field keeps its current value.
 #[derive(Debug, Clone, Default, Deserialize, Type)]
 #[serde(rename_all = "camelCase", default)]
@@ -78,6 +91,8 @@ pub struct SettingsChanges {
     pub dark_theme: Option<String>,
     #[specta(optional)]
     pub terminal_app: Option<String>,
+    #[specta(optional)]
+    pub diff_style: Option<DiffStyle>,
 }
 
 impl Settings {
@@ -99,6 +114,9 @@ impl Settings {
         }
         if let Some(terminal_app) = changes.terminal_app {
             self.terminal_app = terminal_app;
+        }
+        if let Some(diff_style) = changes.diff_style {
+            self.diff_style = diff_style;
         }
     }
 }
@@ -197,6 +215,7 @@ mod tests {
 
         let settings: Settings = serde_json::from_value(saved).unwrap();
         assert_eq!(settings.terminal_app, "");
+        assert_eq!(settings.diff_style, DiffStyle::Unified);
         assert_eq!(
             (settings.dark_theme.as_str(), settings.revision),
             ("mine", 7)

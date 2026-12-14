@@ -3,6 +3,7 @@ mod bridge;
 mod content;
 mod error;
 mod external;
+mod file_diff;
 mod git;
 mod git_status;
 mod menu;

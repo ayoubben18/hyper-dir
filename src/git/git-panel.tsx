@@ -1,4 +1,5 @@
 import {
+  type Against,
   type Change,
   type GitStatus,
   gitStatus,
@@ -156,6 +157,7 @@ function UpstreamLine({ status }: { status: GitStatus }) {
 }
 
 type Listed = { change: Change; letter: Change["letter"]; lines: Change["lines"] };
+type Section = { title: string; side: string; against: Against; listed: Listed[] };
 
 function ChangeSections({
   worktree,
@@ -176,44 +178,48 @@ function ChangeSections({
     );
   }
   const tracked = changes.filter((c) => c.letter !== "U" && c.letter !== "?");
-  const sections: [string, string, Listed[]][] = [
-    [
-      "Conflicts",
-      "conflicted",
-      changes
+  const sections: Section[] = [
+    {
+      title: "Conflicts",
+      side: "conflicted",
+      against: "all",
+      listed: changes
         .filter((c) => c.letter === "U")
         .map((change) => ({ change, letter: "U", lines: null })),
-    ],
-    [
-      "Staged",
-      "staged",
-      tracked.flatMap((change) =>
+    },
+    {
+      title: "Staged",
+      side: "staged",
+      against: "staged",
+      listed: tracked.flatMap((change) =>
         change.staged ? [{ change, letter: change.staged.letter, lines: change.staged.lines }] : [],
       ),
-    ],
-    [
-      "Not staged",
-      "not staged",
-      tracked.flatMap((change) =>
+    },
+    {
+      title: "Not staged",
+      side: "not staged",
+      against: "notStaged",
+      listed: tracked.flatMap((change) =>
         change.unstaged
           ? [{ change, letter: change.unstaged.letter, lines: change.unstaged.lines }]
           : [],
       ),
-    ],
-    [
-      "Untracked",
-      "untracked",
-      changes
+    },
+    {
+      title: "Untracked",
+      side: "untracked",
+      against: "all",
+      listed: changes
         .filter((c) => c.letter === "?")
         .map((change) => ({ change, letter: "?", lines: change.lines })),
-    ],
+    },
   ];
   const more = unlisted(status);
   return (
     <>
       {sections
-        .filter(([, , listed]) => listed.length > 0)
-        .map(([title, side, listed]) => (
+        .filter(({ listed }) => listed.length > 0)
+        .map(({ title, side, against, listed }) => (
           <div key={title} className="gsec">
             <div className="gsec-h">
               {title}
@@ -227,6 +233,7 @@ function ChangeSections({
                 letter={letter}
                 lines={lines}
                 side={side}
+                against={against}
                 on={sameFile(shown, { worktree, path: change.path })}
               />
             ))}

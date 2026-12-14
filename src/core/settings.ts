@@ -3,7 +3,7 @@ import { defineResource } from "./resource";
 
 export type Settings = Settings_Serialize;
 export type SettingsChanges = SettingsChanges_Deserialize;
-export type { Appearance, Density, TextSize } from "./bindings";
+export type { Appearance, Density, DiffStyle, TextSize } from "./bindings";
 
 export const settings = defineResource({
   read: (commands) => commands.settingsGet(),

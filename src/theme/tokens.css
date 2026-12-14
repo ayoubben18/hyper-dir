@@ -45,6 +45,11 @@
   /* Find's matches, and the one it is on. */
   --found-bg: color-mix(in srgb, var(--warn) 30%, transparent);
   --found-current-bg: color-mix(in srgb, var(--warn) 65%, transparent);
+  /* A Diff's added and removed lines, and the changed words on them. */
+  --add-bg: color-mix(in srgb, var(--ok) 13%, transparent);
+  --del-bg: color-mix(in srgb, var(--danger) 12%, transparent);
+  --add-word-bg: color-mix(in srgb, var(--ok) 32%, transparent);
+  --del-word-bg: color-mix(in srgb, var(--danger) 30%, transparent);
 }
 
 :root[data-density="compact"] {

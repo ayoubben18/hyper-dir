@@ -2,6 +2,7 @@
 //! output. Every run is read-only (`GIT_OPTIONAL_LOCKS=0`), non-interactive and timed out.
 //! Calls block on the process, so run them off the main thread.
 
+mod diff;
 #[cfg(test)]
 pub mod fixtures;
 mod layout;
@@ -19,12 +20,18 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use crate::content;
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
+pub use diff::{Against, Blob, Diff, Hunk, ModeChange, Rev};
 pub use layout::{GitChange, Layout};
 pub use log::Commit;
 pub use operation::Operation;
 pub use status::{Letter, Lines, WorktreeStatus};
 pub use worktree::Worktree;
+
+/// Every `git diff` runs with these, so a repository's config never runs an external diff
+/// (`diff.external`, `diff.<driver>.command`) or a textconv command.
+const DIFF_SAFETY: [&str; 2] = ["--no-ext-diff", "--no-textconv"];
 
 /// A non-bare repository, held by its Main worktree.
 pub struct Repository {
@@ -144,7 +151,8 @@ impl Repository {
             return Ok(status);
         }
         let numstat = |against: &[&str]| -> CoreResult<status::Numstat> {
-            let mut args = vec!["diff", "--numstat", "-z", "--no-ext-diff", "--no-textconv"];
+            let mut args = vec!["diff", "--numstat", "-z"];
+            args.extend_from_slice(&DIFF_SAFETY);
             args.extend_from_slice(against);
             args.push("--");
             Ok(status::parse_numstat(&run::git(worktree, &args)?))
@@ -165,6 +173,117 @@ impl Repository {
             &combined,
         );
         Ok(status)
+    }
+
+    /// The bytes git keeps for `path` (relative to `worktree`) at `rev`, as stored: no
+    /// textconv, no filter. `None` when there is no such file there: new since, a branch with
+    /// no commits, a conflicted path's index, a folder or a submodule. Over
+    /// `content::limit(path)` only the size is read.
+    pub fn blob(&self, worktree: &Path, rev: Rev, path: &Path) -> CoreResult<Option<Blob>> {
+        let path_text = path.to_string_lossy();
+        let spec = match rev {
+            Rev::Head => format!("HEAD:{path_text}"),
+            Rev::Index => format!(":0:{path_text}"),
+        };
+        let Some(object) = verified(worktree, &spec)? else {
+            return Ok(None);
+        };
+        let info = run::query(
+            worktree,
+            &["cat-file", "--batch-check=%(objecttype) %(objectsize)"],
+            format!("{object}\n").into_bytes(),
+        )?;
+        let info = String::from_utf8_lossy(&info);
+        let Some(size) =
+            (info.trim().strip_prefix("blob ")).and_then(|size| size.parse::<u64>().ok())
+        else {
+            return Ok(None);
+        };
+        if size > content::limit(path) {
+            return Ok(Some(Blob::TooLarge { size }));
+        }
+        Ok(Some(Blob::Bytes(run::git(
+            worktree,
+            &["cat-file", "blob", &object],
+        )?)))
+    }
+
+    /// What changed in `path` (relative to `worktree`) between the versions `against`
+    /// names; `None` when git lists no change, an untracked file included (git never diffs
+    /// one). `from`, the old path of a staged rename, lets git pair the two; unpaired, `path`
+    /// is diffed alone. An unmerged path is diffed last commit against working tree whatever
+    /// `against` says, as `Letter::Conflicted`. A branch with no commits compares against
+    /// nothing. Hunks carry no context, so their counts are `status`'s numstat.
+    pub fn diff(
+        &self,
+        worktree: &Path,
+        path: &Path,
+        from: Option<&Path>,
+        against: Against,
+    ) -> CoreResult<Option<Diff>> {
+        let path = path.to_string_lossy();
+        let unmerged = run::git(
+            worktree,
+            &[
+                "--literal-pathspecs",
+                "ls-files",
+                "--unmerged",
+                "-z",
+                "--",
+                &path,
+            ],
+        )?;
+        let conflicted = !unmerged.is_empty();
+        let against = if conflicted { Against::All } else { against };
+        let base = match against {
+            Against::NotStaged => None,
+            Against::All | Against::Staged => Some(head_or_empty_tree(worktree)?),
+        };
+        let run_on = |paths: &[&str]| -> CoreResult<diff::Parsed> {
+            let mut args = vec![
+                "--literal-pathspecs",
+                "diff",
+                "--raw",
+                "-p",
+                "-z",
+                "-U0",
+                // A repository's `diff.interHunkContext` would join hunks over unchanged lines.
+                "--inter-hunk-context=0",
+                "--no-color",
+                // `diff.submodule=log` would read the submodule's own repository.
+                "--submodule=short",
+                "--no-abbrev",
+                "-M",
+            ];
+            args.extend_from_slice(&DIFF_SAFETY);
+            if against == Against::Staged {
+                args.push("--cached");
+            }
+            args.extend(base.as_deref());
+            args.push("--");
+            args.extend_from_slice(paths);
+            Ok(diff::parse(&run::git(worktree, &args)?))
+        };
+        let paired = match from {
+            Some(from) if against != Against::NotStaged => {
+                let from = from.to_string_lossy();
+                let parsed = run_on(&[&from, &path])?;
+                let renamed = matches!(&parsed.raw[..], [raw] if raw.renamed());
+                renamed.then_some(parsed)
+            }
+            _ => None,
+        };
+        let parsed = match paired {
+            Some(parsed) => parsed,
+            None => run_on(&[&path])?,
+        };
+        Ok(parsed.raw.first().map(|raw| {
+            let mut diff = diff::file(raw, &parsed.patch);
+            if conflicted {
+                diff.letter = Letter::Conflicted;
+            }
+            diff
+        }))
     }
 
     /// The Operation in progress in `worktree`, read from its own git dir (a linked
@@ -213,6 +332,31 @@ impl Repository {
         )?;
         Ok(log::parse(&output, &unpushed))
     }
+}
+
+/// The object `spec` names (`HEAD:path`, `:0:path`), or `None` when it names nothing.
+fn verified(worktree: &Path, spec: &str) -> CoreResult<Option<String>> {
+    let output = run::query(
+        worktree,
+        &["rev-parse", "--verify", "--quiet", spec],
+        Vec::new(),
+    )?;
+    let object = String::from_utf8_lossy(&output).trim().to_owned();
+    Ok((!object.is_empty()).then_some(object))
+}
+
+/// HEAD's commit, or on a branch with no commits the empty tree (in the repository's own
+/// hash), which `hash-object` computes without writing it.
+fn head_or_empty_tree(worktree: &Path) -> CoreResult<String> {
+    if let Some(head) = verified(worktree, "HEAD")? {
+        return Ok(head);
+    }
+    let tree = run::query(
+        worktree,
+        &["hash-object", "-t", "tree", "--stdin"],
+        Vec::new(),
+    )?;
+    Ok(String::from_utf8_lossy(&tree).trim().to_owned())
 }
 
 /// `git rev-parse <which>` in `folder`, as a canonical path.
@@ -533,6 +677,176 @@ mod tests {
         assert_eq!(
             repository.operation(&app).unwrap(),
             Some(Operation::Merging)
+        );
+    }
+
+    #[test]
+    fn a_diff_reads_each_against_with_numstat_counts_and_pairs_a_staged_rename() {
+        let temp = TempDir::new();
+        let app = temp.0.join("app");
+        fs::create_dir_all(&app).unwrap();
+        git(&app, &["init", "-q", "-b", "main"]);
+        fs::write(app.join("f.txt"), "a\nb\nc\nd\ne\nf\n").unwrap();
+        fs::write(app.join("old.txt"), "x\ny\nz\nw\n").unwrap();
+        fs::write(app.join("m.sh"), "s\n").unwrap();
+        git(&app, &["add", "."]);
+        git(&app, &["commit", "-q", "-m", "first"]);
+        fs::write(app.join("f.txt"), "a\nB\nc\nd\ne\nf\n").unwrap();
+        git(&app, &["add", "f.txt"]);
+        fs::write(app.join("f.txt"), "a\nB\nc\nd\nE\nf\ng\n").unwrap();
+        git(&app, &["mv", "old.txt", "new.txt"]);
+        fs::write(app.join("new.txt"), "x\ny\nz\nW\n").unwrap();
+        git(&app, &["add", "new.txt"]);
+        git(&app, &["update-index", "--chmod=+x", "m.sh"]);
+
+        let repository = Repository::discover(&app).unwrap();
+        let diff = |path: &str, from: Option<&str>, against| {
+            (repository.diff(&app, Path::new(path), from.map(Path::new), against)).unwrap()
+        };
+        let counts = |diff: &Diff| {
+            let added: u32 = diff.hunks.iter().map(|hunk| hunk.new_lines).sum();
+            let removed: u32 = diff.hunks.iter().map(|hunk| hunk.old_lines).sum();
+            (added, removed)
+        };
+        let status = repository.status(&app).unwrap();
+        let both = (status.changes.iter())
+            .find(|change| change.path == Path::new("f.txt"))
+            .unwrap();
+
+        let all = diff("f.txt", None, Against::All).unwrap();
+        let lines = both.lines.unwrap();
+        assert_eq!(counts(&all), (lines.added, lines.removed));
+        let staged = diff("f.txt", None, Against::Staged).unwrap();
+        assert_eq!(
+            staged.hunks,
+            [Hunk {
+                old_start: 2,
+                old_lines: 1,
+                new_start: 2,
+                new_lines: 1
+            }]
+        );
+        let not_staged = diff("f.txt", None, Against::NotStaged).unwrap();
+        let lines = both.unstaged.unwrap().lines.unwrap();
+        assert_eq!(counts(&not_staged), (lines.added, lines.removed));
+
+        let renamed = diff("new.txt", Some("old.txt"), Against::All).unwrap();
+        assert_eq!(renamed.letter, Letter::Renamed);
+        assert_eq!(renamed.from.as_deref(), Some(Path::new("old.txt")));
+        assert_eq!(counts(&renamed), (1, 1));
+        assert_eq!(diff("new.txt", Some("old.txt"), Against::NotStaged), None);
+
+        let mode = diff("m.sh", None, Against::Staged).unwrap();
+        assert!(mode.hunks.is_empty());
+        assert_eq!(
+            mode.mode,
+            Some(ModeChange {
+                old: "100644".into(),
+                new: "100755".into()
+            })
+        );
+
+        fs::write(app.join("un tracked.txt"), "u\n").unwrap();
+        assert_eq!(diff("un tracked.txt", None, Against::All), None);
+    }
+
+    #[test]
+    fn a_blob_is_read_from_head_or_the_index_and_is_none_where_the_file_is_not() {
+        let temp = TempDir::new();
+        let app = temp.0.join("app");
+        fs::create_dir_all(&app).unwrap();
+        git(&app, &["init", "-q", "-b", "main"]);
+        fs::write(app.join("f.txt"), "a\n").unwrap();
+        git(&app, &["add", "f.txt"]);
+
+        let repository = Repository::discover(&app).unwrap();
+        let blob = |rev, path: &str| repository.blob(&app, rev, Path::new(path)).unwrap();
+        assert_eq!(blob(Rev::Head, "f.txt"), None, "no commits yet");
+        assert_eq!(
+            blob(Rev::Index, "f.txt"),
+            Some(Blob::Bytes(b"a\n".to_vec()))
+        );
+        let unborn = repository
+            .diff(&app, Path::new("f.txt"), None, Against::All)
+            .unwrap()
+            .unwrap();
+        assert_eq!(unborn.letter, Letter::Added);
+
+        git(&app, &["commit", "-q", "-m", "first"]);
+        fs::write(app.join("f.txt"), "b\n").unwrap();
+        git(&app, &["add", "f.txt"]);
+        assert_eq!(blob(Rev::Head, "f.txt"), Some(Blob::Bytes(b"a\n".to_vec())));
+        assert_eq!(
+            blob(Rev::Index, "f.txt"),
+            Some(Blob::Bytes(b"b\n".to_vec()))
+        );
+        assert_eq!(blob(Rev::Head, "gone.txt"), None);
+        assert_eq!(blob(Rev::Index, ":/f"), None);
+    }
+
+    #[test]
+    fn a_diff_never_runs_an_external_diff_or_textconv_from_the_repository_config() {
+        let temp = TempDir::new();
+        let app = temp.0.join("app");
+        let ran = temp.0.join("ran");
+        fs::create_dir_all(&app).unwrap();
+        git(&app, &["init", "-q", "-b", "main"]);
+        fs::write(app.join("f.txt"), "a\n").unwrap();
+        git(&app, &["add", "."]);
+        git(&app, &["commit", "-q", "-m", "first"]);
+        let command = format!("touch '{}'; true", ran.display());
+        git(&app, &["config", "diff.external", &command]);
+        git(&app, &["config", "diff.x.command", &command]);
+        git(&app, &["config", "diff.x.textconv", &command]);
+        fs::write(app.join(".gitattributes"), "* diff=x\n").unwrap();
+        fs::write(app.join("f.txt"), "b\n").unwrap();
+
+        let repository = Repository::discover(&app).unwrap();
+        for against in [Against::All, Against::NotStaged] {
+            let diff = repository
+                .diff(&app, Path::new("f.txt"), None, against)
+                .unwrap()
+                .unwrap();
+            assert_eq!(diff.hunks.len(), 1);
+        }
+        assert!(
+            !ran.exists(),
+            "git ran a command from the repository config"
+        );
+    }
+
+    #[test]
+    fn a_conflicted_file_is_diffed_against_the_last_commit_whatever_is_asked() {
+        let temp = TempDir::new();
+        let app = temp.0.join("app");
+        fs::create_dir_all(&app).unwrap();
+        git(&app, &["init", "-q", "-b", "main"]);
+        fs::write(app.join("f.txt"), "a\n").unwrap();
+        git(&app, &["add", "."]);
+        git(&app, &["commit", "-q", "-m", "first"]);
+        git(&app, &["checkout", "-q", "-b", "feat"]);
+        fs::write(app.join("f.txt"), "feat\n").unwrap();
+        git(&app, &["commit", "-q", "-am", "feat"]);
+        git(&app, &["checkout", "-q", "main"]);
+        fs::write(app.join("f.txt"), "main\n").unwrap();
+        git(&app, &["commit", "-q", "-am", "main"]);
+        git_fails(&app, &["merge", "-q", "feat"]);
+
+        let repository = Repository::discover(&app).unwrap();
+        for against in [Against::All, Against::Staged, Against::NotStaged] {
+            let diff = repository
+                .diff(&app, Path::new("f.txt"), None, against)
+                .unwrap()
+                .unwrap();
+            assert_eq!(diff.letter, Letter::Conflicted);
+            let added: u32 = diff.hunks.iter().map(|hunk| hunk.new_lines).sum();
+            assert_eq!(added, 4, "the markers and the other side show as added");
+        }
+        assert_eq!(
+            repository
+                .blob(&app, Rev::Index, Path::new("f.txt"))
+                .unwrap(),
+            None
         );
     }
 

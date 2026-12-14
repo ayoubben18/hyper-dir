@@ -83,6 +83,13 @@ pub fn classify(name: &Path, bytes: Vec<u8>) -> FileContent {
     }
 }
 
+/// The lines of a text, as git counts them: a last line without a newline counts.
+pub fn line_count(bytes: &[u8]) -> u32 {
+    let newlines = bytes.iter().filter(|byte| **byte == b'\n').count();
+    let unterminated = bytes.last().is_some_and(|last| *last != b'\n');
+    (newlines + usize::from(unterminated)) as u32
+}
+
 /// A NUL byte in the first 8 KB.
 pub fn binary(bytes: &[u8]) -> bool {
     bytes[..bytes.len().min(BINARY_PROBE)].contains(&0)

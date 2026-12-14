@@ -13,8 +13,10 @@ use tauri_plugin_opener::OpenerExt;
 use crate::blocking::off_main;
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
 use crate::revision;
+#[cfg(test)]
+pub(crate) use confine::confined_in;
 pub use confine::{Confined, confine, listed};
-pub use file::{FilesExist, Opened, ReadFile, line_count, open};
+pub use file::{FilesExist, Opened, ReadFile, line_count, open, read};
 pub use folder::Folder;
 
 /// The entries of `folder` (relative to `worktree`; `""` is the Worktree itself).

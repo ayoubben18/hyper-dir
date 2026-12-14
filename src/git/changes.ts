@@ -1,4 +1,4 @@
-import type { Change, GitStatus, GitStatuses, Letter, Operation, Project } from "../core";
+import type { Change, GitStatus, GitStatuses, Letter, Operation, Project, TabFile } from "../core";
 
 /** Statuses by Worktree path. */
 export function byWorktree(statuses: GitStatuses | null): Map<string, GitStatus> {
@@ -11,6 +11,12 @@ export function byWorktree(statuses: GitStatuses | null): Map<string, GitStatus>
  */
 export function changedFiles(status: GitStatus): Change[] {
   return [...new Map(status.status.changes.map((change) => [change.path, change])).values()];
+}
+
+/** The file's Change as the Changes overview lists it; undefined when it has none (or is past the cap). */
+export function changeOf(statuses: GitStatuses, { worktree, path }: TabFile): Change | undefined {
+  const status = statuses.worktrees.find((s) => s.worktree === worktree);
+  return status && changedFiles(status).find((change) => change.path === path);
 }
 
 /** Changed files, exact past the listing cap ("N changed" counts files, not Changes). */

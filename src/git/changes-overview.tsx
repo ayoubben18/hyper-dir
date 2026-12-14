@@ -85,12 +85,20 @@ export function ChangesOverview() {
 function ChangedWorktree({ worktree, status, shown }: Entry & { shown: TabFile | null }) {
   const open = useCommand((c) => c.windowViewOpen);
   const files = changedFiles(status);
-  const readable = files.filter((change) => change.letter !== "D").slice(0, MOST_SPLITS);
+  const readable = files.slice(0, MOST_SPLITS);
   const more = unlisted(status);
   const readSideBySide = async () => {
     for (const [i, change] of readable.entries()) {
       const where = i === 0 ? "here" : "beside";
-      await open.run({ worktree: worktree.path, path: change.path, line: null, where, keep: true });
+      await open.run({
+        worktree: worktree.path,
+        path: change.path,
+        line: null,
+        where,
+        keep: true,
+        view: "diff",
+        against: "all",
+      });
     }
   };
   return (
@@ -110,6 +118,7 @@ function ChangedWorktree({ worktree, status, shown }: Entry & { shown: TabFile |
           change={change}
           letter={change.letter}
           lines={change.lines}
+          against="all"
           on={sameFile(shown, { worktree: worktree.path, path: change.path })}
         />
       ))}

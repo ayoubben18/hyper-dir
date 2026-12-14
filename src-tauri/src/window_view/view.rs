@@ -7,7 +7,9 @@ use std::{
 use tauri_specta::Event;
 
 use super::visibility::{ShownProject, Visibility};
+use crate::git::Against;
 use crate::registry::Registry;
+use crate::settings::DiffStyle;
 use crate::store::Persisted;
 
 /// What one Window shows.
@@ -179,6 +181,13 @@ pub struct Split {
     pub line: Option<u32>,
     /// How a Markdown file shows; back to `rendered` when another file shows here.
     pub mode: SplitMode,
+    /// The Tab's file or its Diff; back to `file` when another file shows here, as are
+    /// `against` and `style`.
+    pub view: SplitView,
+    /// Which Diff the `diff` view reads.
+    pub against: Against,
+    /// Overrides the Settings' Diff style in this Split; a change to the Setting clears it.
+    pub style: Option<DiffStyle>,
 }
 
 impl Default for Split {
@@ -188,8 +197,21 @@ impl Default for Split {
             top: 1,
             line: None,
             mode: SplitMode::Rendered,
+            view: SplitView::File,
+            against: Against::All,
+            style: None,
         }
     }
+}
+
+/// What a Split shows of its Tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SplitView {
+    #[default]
+    File,
+    /// The file's Diff (labelled "Changes" on screen).
+    Diff,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
@@ -213,6 +235,14 @@ pub struct OpenTarget {
     pub place: Place,
     /// Keep the Tab; otherwise a new Tab is the Preview tab, replacing the old one.
     pub keep: bool,
+    /// Absent: `file`. The Split showing the Tab switches to it, even one already shown.
+    #[serde(default)]
+    #[specta(optional)]
+    pub view: Option<SplitView>,
+    /// The Diff a `diff` view reads; absent: `all`.
+    #[serde(default)]
+    #[specta(optional)]
+    pub against: Option<Against>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Type)]
@@ -265,8 +295,8 @@ impl WindowView {
     }
 
     /// Shows `target` (confined to `project`): in the Split already showing its Tab, which
-    /// takes focus, else in the Split `target.place` picks. A new Tab that is not kept
-    /// replaces the Preview tab.
+    /// takes focus, else in the Split `target.place` picks, then switches that Split to
+    /// `target.view`. A new Tab that is not kept replaces the Preview tab.
     pub fn open(&mut self, project: PathBuf, target: OpenTarget) {
         let file = TabFile {
             worktree: target.worktree,
@@ -310,6 +340,10 @@ impl WindowView {
         if let Some(line) = target.line {
             shown.top = line;
             shown.line = Some(line);
+        }
+        shown.view = target.view.unwrap_or_default();
+        if shown.view == SplitView::Diff {
+            shown.against = target.against.unwrap_or_default();
         }
     }
 
@@ -363,6 +397,20 @@ impl WindowView {
     pub fn set_mode(&mut self, split: usize, mode: SplitMode) {
         if let Some(split) = self.splits.get_mut(split) {
             split.mode = mode;
+        }
+    }
+
+    pub fn set_view(
+        &mut self,
+        split: usize,
+        view: SplitView,
+        against: Against,
+        style: Option<DiffStyle>,
+    ) {
+        if let Some(split) = self.splits.get_mut(split) {
+            split.view = view;
+            split.against = against;
+            split.style = style;
         }
     }
 
@@ -500,6 +548,26 @@ impl WindowViews {
         view.revision = revision;
     }
 
+    /// Clears every Split's Diff style override, inside `Store::update`; returns the labels
+    /// of the views that had one.
+    pub fn clear_styles(&mut self) -> Vec<String> {
+        let revision = self.revision + 1;
+        let mut changed = Vec::new();
+        for (label, view) in &mut self.views {
+            let overridden = view.splits.iter_mut().filter(|split| split.style.is_some());
+            let mut cleared = false;
+            for split in overridden {
+                split.style = None;
+                cleared = true;
+            }
+            if cleared {
+                view.revision = revision;
+                changed.push(label.clone());
+            }
+        }
+        changed
+    }
+
     /// Brings every view in line with `registry`, inside `Store::update`: drops the
     /// Projects that left it (their expanded folders and Tabs) and resolves the rest again.
     /// Returns each view that changed with its label and the Worktrees it no longer holds.
@@ -559,6 +627,8 @@ mod tests {
             line: None,
             place,
             keep,
+            view: None,
+            against: None,
         };
         view.open(PROJECT.into(), target);
     }
@@ -625,6 +695,72 @@ mod tests {
     }
 
     #[test]
+    fn opening_a_shown_tab_from_a_changes_row_flips_its_split_to_that_diff() {
+        let mut view = WindowView::default();
+        open(&mut view, "a.rs", Place::Here, true);
+        view.set_view(
+            0,
+            SplitView::File,
+            Against::All,
+            Some(DiffStyle::SideBySide),
+        );
+        view.open(
+            PROJECT.into(),
+            OpenTarget {
+                worktree: PROJECT.into(),
+                path: "a.rs".into(),
+                line: None,
+                place: Place::Beside,
+                keep: true,
+                view: Some(SplitView::Diff),
+                against: Some(Against::Staged),
+            },
+        );
+        let split = &view.splits[0];
+        assert_eq!(view.splits.len(), 1);
+        assert_eq!(
+            (split.view, split.against, split.style),
+            (
+                SplitView::Diff,
+                Against::Staged,
+                Some(DiffStyle::SideBySide)
+            )
+        );
+
+        open(&mut view, "a.rs", Place::Here, true);
+        assert_eq!(view.splits[0].view, SplitView::File);
+        open(&mut view, "b.rs", Place::Here, true);
+        assert_eq!(
+            view.splits[0],
+            Split {
+                tab: Some(file("b.rs")),
+                ..Split::default()
+            }
+        );
+    }
+
+    #[test]
+    fn a_change_to_the_diff_style_setting_clears_every_override() {
+        let registry = app_with_feat();
+        let mut views = WindowViews::default();
+        for label in ["main", "other"] {
+            views.insert(label, WindowView::default(), &registry);
+        }
+        views.change("main", &registry, |view| {
+            view.set_view(
+                0,
+                SplitView::Diff,
+                Against::All,
+                Some(DiffStyle::SideBySide),
+            )
+        });
+
+        assert_eq!(views.clear_styles(), ["main"]);
+        assert_eq!(views.view("main", &registry).splits[0].style, None);
+        assert!(views.clear_styles().is_empty());
+    }
+
+    #[test]
     fn markdown_mode_goes_back_to_rendered_when_another_file_shows() {
         let mut view = WindowView::default();
         open(&mut view, "README.md", Place::Here, true);
@@ -669,6 +805,8 @@ mod tests {
                     line: None,
                     place: Place::Beside,
                     keep: true,
+                    view: None,
+                    against: None,
                 },
             );
             (view.projects.entry(PROJECT.into()).or_default().folders)
@@ -703,10 +841,14 @@ mod tests {
         for field in ["git", "visibility", "shown", "search"] {
             main.remove(field);
         }
+        for field in ["view", "against", "style"] {
+            main["splits"][0].as_object_mut().unwrap().remove(field);
+        }
 
         let loaded: WindowViews = serde_json::from_value(saved).unwrap();
         let view = loaded.view("main", &registry);
         assert_eq!(tabs(&view), [("a.rs", false)]);
+        assert_eq!(view.splits[0].view, SplitView::File);
         assert_eq!(view.git.worktree, Some(PathBuf::from(PROJECT)));
         assert_eq!(view.visibility, Visibility::default());
         let worktrees = [PathBuf::from(PROJECT), "/code/app-feat".into()];
@@ -757,6 +899,8 @@ mod tests {
             line: None,
             place,
             keep: true,
+            view: None,
+            against: None,
         };
         view.open(PROJECT.into(), target);
     }
