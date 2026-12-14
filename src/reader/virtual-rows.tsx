@@ -33,7 +33,10 @@ type VirtualRowsProps = {
   onTop?: (index: number) => void;
   /** The list takes focus when clicked, so Home, End and the page keys scroll it. */
   focusable?: boolean;
-  /** A key pressed inside the row at `index`. */
+  /**
+   * A key pressed inside the row at `index`, or on the list itself (`index` is then the row
+   * last clicked or focused). Set, a clicked row also takes focus: WebKit leaves it unfocused.
+   */
   onRowKeyDown?: (event: KeyboardEvent, index: number) => void;
   ref?: Ref<VirtualRowsHandle>;
 };
@@ -52,6 +55,8 @@ export function VirtualRows({
 }: VirtualRowsProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const focusing = useRef<number | null>(null);
+  // The row keys on the list itself step from.
+  const active = useRef<number | null>(null);
   const virtualizer = useVirtualizer({
     count,
     getScrollElement: () => scroller.current,
@@ -64,21 +69,24 @@ export function VirtualRows({
   useImperativeHandle(
     ref,
     () => ({
-      // A row already in full view stays put; any other is centred, so it never lands on
-      // an edge half cut off (rows below the view are only estimated until drawn).
+      // A row already in full view stays put; any other is centred, so it never lands on an
+      // edge half cut off. Only a drawn row's box counts: rows not drawn are only estimated,
+      // and wrapped rows run taller than the estimate. Once the scroll settles on measured
+      // heights it is checked again.
       reveal: (index) => {
-        const row = virtualizer.measurementsCache[index];
-        const view = scroller.current;
-        const shown =
-          row &&
-          view &&
-          row.start >= view.scrollTop &&
-          row.end <= view.scrollTop + view.clientHeight;
-        if (!shown) virtualizer.scrollToIndex(index, { align: "center" });
+        const reveal = (tries: number) => {
+          if (drawnInView(scroller.current, index)) return;
+          virtualizer.scrollToIndex(index, {
+            align: "center",
+            onSettled: () => tries > 0 && reveal(tries - 1),
+          });
+        };
+        reveal(2);
       },
       showAtTop: (index) => virtualizer.scrollToIndex(index, { align: "start" }),
       focus: (index) => {
         focusing.current = index;
+        active.current = index;
         virtualizer.scrollToIndex(index, { align: "auto" });
         focusDrawn(scroller.current, focusing);
       },
@@ -92,18 +100,38 @@ export function VirtualRows({
     (() =>
       onTop(virtualizer.getVirtualItemForOffset(scroller.current?.scrollTop ?? 0)?.index ?? 0));
 
+  const rowOf = (target: EventTarget) => (target as Element).closest<HTMLElement>(".vrow");
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: keys bubble up from the rows' own buttons
     <div
       ref={scroller}
       className={className}
-      tabIndex={focusable ? 0 : undefined}
+      tabIndex={focusable ? 0 : onRowKeyDown ? -1 : undefined}
       onScroll={onScroll}
+      onClick={
+        onRowKeyDown &&
+        ((event) => {
+          const row = rowOf(event.target);
+          if (!row) return;
+          active.current = Number(row.dataset.index);
+          // On click, not pointer down: WebKit's own mousedown handling would blur it again.
+          const button = (event.target as Element).closest("button");
+          if (button && document.activeElement !== button) button.focus({ preventScroll: true });
+        })
+      }
+      onFocus={
+        onRowKeyDown &&
+        ((event) => {
+          const row = rowOf(event.target);
+          if (row) active.current = Number(row.dataset.index);
+        })
+      }
       onKeyDown={
         onRowKeyDown &&
         ((event) => {
-          const row = (event.target as Element).closest<HTMLElement>(".vrow");
-          if (row) onRowKeyDown(event, Number(row.dataset.index));
+          const row = rowOf(event.target);
+          const index = row ? Number(row.dataset.index) : active.current;
+          if (index !== null && index < count) onRowKeyDown(event, index);
         })
       }
     >
@@ -122,6 +150,15 @@ export function VirtualRows({
       </div>
     </div>
   );
+}
+
+/** Whether the row at `index` is drawn and wholly inside the scroller's view. */
+function drawnInView(scroller: HTMLElement | null, index: number): boolean {
+  const row = scroller?.querySelector(`[data-index="${index}"]`);
+  if (!scroller || !row) return false;
+  const at = row.getBoundingClientRect();
+  const view = scroller.getBoundingClientRect();
+  return at.height > 0 && at.top >= view.top && at.bottom <= view.bottom;
 }
 
 /** Focuses the first button of the row `focusing` names, once that row is drawn. */

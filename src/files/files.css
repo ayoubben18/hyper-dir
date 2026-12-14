@@ -3,6 +3,10 @@
 .ftree {
   padding: 0 6px 6px;
 }
+/* Focused only so keys reach it; the row it steps from shows as selected. */
+.ftree:focus {
+  outline: none;
+}
 
 .root-h {
   display: flex;

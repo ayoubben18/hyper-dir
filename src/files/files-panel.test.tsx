@@ -162,3 +162,43 @@ test("arrow keys move focus row by row; Left climbs to the parent, then collapse
   fireEvent.keyDown(src, { key: "ArrowLeft" });
   await waitFor(() => expect(windowViewExpand).toHaveBeenCalledWith("/code/app", "src", false));
 });
+
+test("a clicked row takes focus, and keys that land on the list move from it", async () => {
+  const listed = {
+    ...view,
+    projects: { "/code/app": { open: true, folders: { "/code/app": [""] } } },
+  };
+  render(
+    <CoreProvider
+      core={fakeCore({
+        registryGet: () => registered,
+        windowViewGet: () => listed,
+        windowViewOpen: () => listed,
+        folderList: () => ({
+          revision: 1,
+          entries: ["a.json", "b.json", "c.json"].map((name) => ({
+            name,
+            kind: "file" as const,
+            ignored: false,
+          })),
+        }),
+      })}
+    >
+      <FilesPanel reveal={null} />
+    </CoreProvider>,
+  );
+
+  // WebKit does not focus a clicked button, so the row must take focus itself.
+  const a = await screen.findByRole("button", { name: "a.json" });
+  fireEvent.click(a);
+  expect(document.activeElement).toBe(a);
+  fireEvent.keyDown(a, { key: "ArrowDown" });
+  const b = screen.getByRole("button", { name: "b.json" });
+  expect(document.activeElement).toBe(b);
+
+  // With focus on the list itself (where WebKit may leave it), keys still step from the row.
+  const list = b.closest(".ftree") as HTMLElement;
+  list.focus();
+  fireEvent.keyDown(list, { key: "ArrowDown" });
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "c.json" }));
+});
