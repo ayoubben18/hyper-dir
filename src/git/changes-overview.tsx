@@ -15,7 +15,7 @@ import { plural } from "../shell/plural";
 import { useShown } from "../shell/shown";
 import { BranchName, headName } from "../shell/worktree-row";
 import { ChangeRow } from "./change-row";
-import { byWorktree, changedCount, changedFiles, lastChecked, unlisted } from "./changes";
+import { byWorktree, changedCount, changedFiles, oldestCheck, unlisted } from "./changes";
 import { AheadBehind, ChangedPill, CheckedLine } from "./marks";
 
 type Entry = { worktree: Worktree; status: GitStatus };
@@ -52,13 +52,14 @@ export function ChangesOverview() {
       .filter(({ status }) => status.status.total === 0)
       .map(({ worktree }) => `${project.name} › ${headName(worktree.head)}`),
   );
+  const listed = present.flatMap((project) => entries(project).map(({ status }) => status));
   const changed = groups.flatMap((group) => group.changed);
   const files = changed.reduce((sum, { status }) => sum + changedCount(status), 0);
   const shown = view.splits[view.focused]?.tab;
 
   return (
     <div className="side-scroll changes">
-      <CheckedLine checked={lastChecked(statuses.data.worktrees)} />
+      <CheckedLine checked={oldestCheck(listed)} />
       {present.length === 0 ? (
         <p className="hint">Add a project to see its changes.</p>
       ) : (
