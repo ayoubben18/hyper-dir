@@ -9,6 +9,7 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
+import { useTopInset } from "./top-inset";
 import "./virtual-rows.css";
 
 export type VirtualRowsHandle = {
@@ -27,6 +28,8 @@ type VirtualRowsProps = {
   /** Stable across inserts above the row, so a measured row keeps its height. */
   rowKey: (index: number) => Key;
   row: (index: number) => ReactNode;
+  /** Room in px left clear above the first row; a revealed row lands below it. */
+  inset?: number;
   /** The scrolling element's class. */
   className: string;
   /** Called as the list scrolls, with the index of the first row in view. */
@@ -47,6 +50,7 @@ export function VirtualRows({
   estimate,
   rowKey,
   row,
+  inset = 0,
   className,
   onTop,
   focusable,
@@ -62,6 +66,8 @@ export function VirtualRows({
     getScrollElement: () => scroller.current,
     estimateSize: () => estimate,
     getItemKey: rowKey,
+    paddingStart: inset,
+    scrollPaddingStart: inset,
     overscan: 8,
     // React 19 warns on flushSync during render; a frame of lag while scrolling is invisible.
     useFlushSync: false,
@@ -75,7 +81,7 @@ export function VirtualRows({
       // heights it is checked again.
       reveal: (index) => {
         const reveal = (tries: number) => {
-          if (drawnInView(scroller.current, index)) return;
+          if (drawnInView(scroller.current, index, inset)) return;
           virtualizer.scrollToIndex(index, {
             align: "center",
             onSettled: () => tries > 0 && reveal(tries - 1),
@@ -91,8 +97,9 @@ export function VirtualRows({
         focusDrawn(scroller.current, focusing);
       },
     }),
-    [virtualizer],
+    [virtualizer, inset],
   );
+  useTopInset(scroller, inset);
   // A row far from the view is drawn only after the scroll lands.
   useLayoutEffect(() => focusDrawn(scroller.current, focusing));
   const onScroll =
@@ -152,13 +159,13 @@ export function VirtualRows({
   );
 }
 
-/** Whether the row at `index` is drawn and wholly inside the scroller's view. */
-function drawnInView(scroller: HTMLElement | null, index: number): boolean {
+/** Whether the row at `index` is drawn and wholly inside the scroller's view, below `inset`. */
+function drawnInView(scroller: HTMLElement | null, index: number, inset: number): boolean {
   const row = scroller?.querySelector(`[data-index="${index}"]`);
   if (!scroller || !row) return false;
   const at = row.getBoundingClientRect();
   const view = scroller.getBoundingClientRect();
-  return at.height > 0 && at.top >= view.top && at.bottom <= view.bottom;
+  return at.height > 0 && at.top >= view.top + inset && at.bottom <= view.bottom;
 }
 
 /** Focuses the first button of the row `focusing` names, once that row is drawn. */

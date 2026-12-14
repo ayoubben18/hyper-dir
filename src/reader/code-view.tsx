@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, useMemo, useRef } from "react";
 import type { LineMatch, Span, Split } from "../core";
-import { type Find, type SetFind, useFindInLines } from "./find";
+import { FIND_ROOM, type Find, type SetFind, useFindInLines } from "./find";
 import type { Language, Token } from "./highlight";
 import { useTopLine } from "./top-line";
 import { useHighlighting } from "./use-highlighting";
@@ -40,6 +40,7 @@ export function CodeView({ text, language, split, index, find, setFind }: CodeVi
         ref={list}
         className="code"
         focusable
+        inset={find ? FIND_ROOM : 0}
         count={lines.length}
         estimate={20}
         rowKey={(row) => row}

@@ -39,6 +39,13 @@ export function useCurrentMatch<T>(
   };
 }
 
+/**
+ * The room the Find bar covers at the top of its Split's view, with some air below it
+ * (`.find` in reader.css). While Find is open the view leaves it clear, so a revealed match
+ * never sits under the bar.
+ */
+export const FIND_ROOM = 48;
+
 /** Find while closed: matches nothing. */
 export const NO_QUERY: Query = { text: "", regex: false, matchCase: false, wholeWord: false };
 
