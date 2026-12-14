@@ -24,6 +24,7 @@ export type {
   Tab,
   TabFile,
 } from "./bindings";
+export { MOST_SPLITS } from "./bindings";
 
 /** The calling Window's view; its event reaches only this Window. */
 export const windowView = defineResource({

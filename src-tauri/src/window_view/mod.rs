@@ -36,8 +36,8 @@ pub use lifecycle::{
 pub use reach::{Opening, Reach, open, reach};
 use view::WindowViews;
 pub use view::{
-    OpenTarget, SearchChanges, SearchScope, SplitMode, SplitViewChanges, TabFile, WindowView,
-    WindowViewChanged,
+    MOST_SPLITS, OpenTarget, SearchChanges, SearchScope, SplitMode, SplitViewChanges, TabFile,
+    WindowView, WindowViewChanged,
 };
 pub use visibility::Hideable;
 

@@ -314,8 +314,8 @@ pub enum Place {
     Beside,
 }
 
-/// Most Splits a Window view holds.
-const SPLITS: usize = 3;
+/// Most Splits a Window view holds; the UI reads it from the bindings.
+pub const MOST_SPLITS: usize = 3;
 
 /// Context lines shown above a line an open asks for, as an editor jumping to a line does.
 const LEAD_LINES: u32 = 8;
@@ -424,7 +424,7 @@ impl WindowView {
         let focused = self.focused as usize;
         match self.showing(file) {
             Some(split) => split,
-            None if place == Place::Beside && self.splits.len() < SPLITS => {
+            None if place == Place::Beside && self.splits.len() < MOST_SPLITS => {
                 self.splits.insert(focused + 1, Split::default());
                 focused + 1
             }
@@ -481,7 +481,7 @@ impl WindowView {
 
     /// Adds an empty Split right of the focused one and focuses it; none past three.
     pub fn split(&mut self) {
-        if self.splits.len() < SPLITS {
+        if self.splits.len() < MOST_SPLITS {
             self.focused += 1;
             self.splits.insert(self.focused as usize, Split::default());
         }

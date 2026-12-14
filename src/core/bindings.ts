@@ -209,6 +209,9 @@ export const tauriEvents = {
 	dragLeave: makeEvent<null>("tauri://drag-leave"),
 };
 
+/* Constants */
+export const MOST_SPLITS = 3 as const;
+
 /* Types */
 /**  A folder the add card is asked to inspect. */
 export type AddRequest = {
