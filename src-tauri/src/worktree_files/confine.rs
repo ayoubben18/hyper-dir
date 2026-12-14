@@ -113,7 +113,8 @@ fn rooted(registry: &Registry, worktree: &Path) -> CoreResult<(PathBuf, PathBuf)
     Ok((project.path.clone(), root))
 }
 
-fn within(registry: &Registry, worktree: &Path, path: &Path) -> CoreResult<Confined> {
+/// `confine` against a given Registry.
+pub fn within(registry: &Registry, worktree: &Path, path: &Path) -> CoreResult<Confined> {
     let (project, root) = rooted(registry, worktree)?;
     let outside = || {
         CoreError::new(

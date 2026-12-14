@@ -1110,4 +1110,39 @@ mod tests {
         assert_eq!(search.scope, SearchScope::All);
         assert_eq!(search.query, "needle");
     }
+
+    #[test]
+    fn landing_on_a_folder_expands_it_with_every_ancestor_and_the_project_row_each_time_anew() {
+        let mut view = WindowView::default();
+        view.land_on(PROJECT.into(), FEAT.into(), "src/ui/menu".into());
+
+        let expanded = &view.projects[Path::new(PROJECT)];
+        assert!(expanded.open);
+        let folders: Vec<&str> = (expanded.folders[Path::new(FEAT)].iter())
+            .map(|folder| folder.to_str().unwrap())
+            .collect();
+        assert_eq!(folders, ["", "src", "src/ui", "src/ui/menu"]);
+        let first = view.landing.clone().unwrap();
+        assert_eq!(first.worktree, PathBuf::from(FEAT));
+        assert_eq!(first.folder, PathBuf::from("src/ui/menu"));
+
+        view.land_on(PROJECT.into(), FEAT.into(), "src/ui/menu".into());
+        assert_ne!(view.landing.unwrap().at, first.at);
+    }
+
+    #[test]
+    fn a_landing_and_an_add_request_reach_the_ui_but_are_never_read_back_from_the_stored_file() {
+        let mut view = WindowView::default();
+        view.land_on(PROJECT.into(), PROJECT.into(), "docs".into());
+        view.request_add("/code/not-a-repo".into());
+
+        let sent = serde_json::to_value(&view).unwrap();
+        assert_eq!(sent["landing"]["folder"], "docs");
+        assert_eq!(sent["addRequest"]["folder"], "/code/not-a-repo");
+
+        let relaunched: WindowView = serde_json::from_value(sent).unwrap();
+        assert_eq!(relaunched.landing, None);
+        assert_eq!(relaunched.add_request, None);
+        assert!(relaunched.projects[Path::new(PROJECT)].open);
+    }
 }

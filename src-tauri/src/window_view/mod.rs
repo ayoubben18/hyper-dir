@@ -396,6 +396,12 @@ pub fn window_view_adopt(
 /// The current Registry, when it holds `target`.
 fn registered(app: &AppHandle, target: &Hideable) -> CoreResult<Registry> {
     let registry = app.state::<RegistryState>().current();
+    registered_in(&registry, target)?;
+    Ok(registry)
+}
+
+/// `notRegistered` unless `target` is in `registry`.
+fn registered_in(registry: &Registry, target: &Hideable) -> CoreResult<()> {
     match target {
         Hideable::Project(path) if registry.find(path).is_none() => Err(not_registered(format!(
             "{} is not a registered Project",
@@ -407,7 +413,7 @@ fn registered(app: &AppHandle, target: &Hideable) -> CoreResult<Registry> {
                 path.display()
             )))
         }
-        _ => Ok(registry),
+        _ => Ok(()),
     }
 }
 

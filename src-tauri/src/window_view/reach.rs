@@ -9,7 +9,7 @@ use tauri::{AppHandle, Manager};
 
 use super::view::{OpenTarget, Place, WindowView};
 use super::visibility::{Hideable, Visibility};
-use super::{change, follow, lifecycle, not_registered, registered, views};
+use super::{change, follow, lifecycle, not_registered, registered_in, views};
 use crate::error::CoreResult;
 use crate::registry::{Registry, RegistryState};
 use crate::worktree_files;
@@ -112,7 +112,10 @@ impl Target {
     /// Paths are checked against the Registry (`notRegistered`); a file or folder is
     /// confined to its Worktree.
     fn resolve(app: &AppHandle, opening: Opening) -> CoreResult<Self> {
-        let registry = app.state::<RegistryState>().current();
+        Self::of(&app.state::<RegistryState>().current(), opening)
+    }
+
+    fn of(registry: &Registry, opening: Opening) -> CoreResult<Self> {
         let shows = |visibility| Self {
             visibility,
             file_project: None,
@@ -121,7 +124,7 @@ impl Target {
         Ok(match opening {
             Opening::Everything => shows(Visibility::default()),
             Opening::Project { path } => {
-                registered(app, &Hideable::Project(path.clone()))?;
+                registered_in(registry, &Hideable::Project(path.clone()))?;
                 shows(Visibility::only_projects([path]))
             }
             Opening::Group { paths } => {
@@ -129,21 +132,28 @@ impl Target {
                     return Err(not_registered("a group names at least one Project".into()));
                 }
                 for path in &paths {
-                    registered(app, &Hideable::Project(path.clone()))?;
+                    registered_in(registry, &Hideable::Project(path.clone()))?;
                 }
                 shows(Visibility::only_projects(paths))
             }
             Opening::Worktree { path } => {
-                let project = owner(&registry, &path)?;
+                let project = owner(registry, &path)?;
                 shows(Visibility::only_worktree(project, path))
             }
-            Opening::Folder { worktree, folder } => Self::landing(app, worktree, folder, false)?,
-            Opening::File { worktree, path } => Self::landing(app, worktree, path, true)?,
+            Opening::Folder { worktree, folder } => {
+                Self::landing(registry, worktree, folder, false)?
+            }
+            Opening::File { worktree, path } => Self::landing(registry, worktree, path, true)?,
         })
     }
 
-    fn landing(app: &AppHandle, worktree: PathBuf, path: PathBuf, file: bool) -> CoreResult<Self> {
-        let confined = worktree_files::confine(app, &worktree, &path)?;
+    fn landing(
+        registry: &Registry,
+        worktree: PathBuf,
+        path: PathBuf,
+        file: bool,
+    ) -> CoreResult<Self> {
+        let confined = worktree_files::within(registry, &worktree, &path)?;
         let project = confined.project().to_owned();
         Ok(Self {
             visibility: Visibility::only_worktree(project.clone(), worktree.clone()),
@@ -214,4 +224,113 @@ fn owner(registry: &Registry, worktree: &Path) -> CoreResult<PathBuf> {
                 worktree.display()
             ))
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::git::fixtures::{TempDir, git};
+    use std::fs;
+
+    /// app (Main worktree and app-feat, with `src/a.rs`) and api, registered.
+    struct Registered {
+        _temp: TempDir,
+        app: PathBuf,
+        feat: PathBuf,
+        api: PathBuf,
+        registry: Registry,
+    }
+
+    fn registered() -> Registered {
+        let temp = TempDir::new();
+        let [app, feat, api] = ["app", "app-feat", "api"].map(|name| temp.0.join(name));
+        for folder in [&app, &feat, &api] {
+            fs::create_dir_all(folder.join("src")).unwrap();
+            git(folder, &["init", "-q", "-b", "main"]);
+        }
+        fs::write(app.join("src/a.rs"), "").unwrap();
+        let text = |path: &PathBuf| path.to_str().unwrap().to_owned();
+        let (app_text, feat_text, api_text) = (text(&app), text(&feat), text(&api));
+        let registry = Registry::of(&[
+            (&app_text, &[&app_text, &feat_text]),
+            (&api_text, &[&api_text]),
+        ]);
+        Registered {
+            _temp: temp,
+            app,
+            feat,
+            api,
+            registry,
+        }
+    }
+
+    impl Registered {
+        fn target(&self, opening: Opening) -> Target {
+            Target::of(&self.registry, opening).unwrap()
+        }
+
+        fn only_projects(&self, projects: &[&PathBuf]) -> Visibility {
+            Visibility::only_projects(projects.iter().map(|path| (*path).clone()))
+        }
+
+        fn only_worktree(&self, worktree: &Path) -> Visibility {
+            Visibility::only_worktree(self.app.clone(), worktree.to_owned())
+        }
+    }
+
+    #[test]
+    fn a_target_is_matched_only_by_a_window_showing_exactly_it_and_never_by_everything() {
+        let r = registered();
+        let everything = Visibility::default();
+
+        let all = r.target(Opening::Everything);
+        assert!(!all.shown_exactly_by(&everything));
+
+        let project = r.target(Opening::Project {
+            path: r.app.clone(),
+        });
+        assert!(project.shown_exactly_by(&r.only_projects(&[&r.app])));
+        assert!(!project.shown_exactly_by(&everything));
+        assert!(!project.shown_exactly_by(&r.only_projects(&[&r.app, &r.api])));
+        assert!(!project.shown_exactly_by(&r.only_worktree(&r.app)));
+
+        let group = r.target(Opening::Group {
+            paths: vec![r.app.clone(), r.api.clone()],
+        });
+        assert!(group.shown_exactly_by(&r.only_projects(&[&r.api, &r.app])));
+        assert!(!group.shown_exactly_by(&r.only_projects(&[&r.app])));
+
+        let worktree = r.target(Opening::Worktree {
+            path: r.feat.clone(),
+        });
+        assert!(worktree.shown_exactly_by(&r.only_worktree(&r.feat)));
+        assert!(!worktree.shown_exactly_by(&r.only_projects(&[&r.app])));
+
+        let mut changed_since = r.only_projects(&[&r.app]);
+        changed_since.hide(&Hideable::Worktree(r.feat.clone()), &r.registry);
+        assert!(!project.shown_exactly_by(&changed_since));
+    }
+
+    #[test]
+    fn a_file_matches_its_worktrees_or_its_projects_window_and_a_folder_only_its_worktrees() {
+        let r = registered();
+
+        let file = r.target(Opening::File {
+            worktree: r.app.clone(),
+            path: "src/a.rs".into(),
+        });
+        assert!(file.shown_exactly_by(&r.only_worktree(&r.app)));
+        assert!(file.shown_exactly_by(&r.only_projects(&[&r.app])));
+        assert!(!file.shown_exactly_by(&r.only_worktree(&r.feat)));
+        assert!(!file.shown_exactly_by(&r.only_projects(&[&r.api])));
+        assert!(!file.shown_exactly_by(&Visibility::default()));
+
+        let folder = r.target(Opening::Folder {
+            worktree: r.app.clone(),
+            folder: "src".into(),
+        });
+        assert!(folder.shown_exactly_by(&r.only_worktree(&r.app)));
+        assert!(!folder.shown_exactly_by(&r.only_projects(&[&r.app])));
+        assert!(!folder.shown_exactly_by(&r.only_worktree(&r.feat)));
+    }
 }

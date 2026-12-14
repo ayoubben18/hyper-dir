@@ -1,0 +1,64 @@
+// @vitest-environment happy-dom
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { CoreProvider, fakeCore, type Registry, type WindowView } from "../core";
+import { Shell } from "./shell";
+
+afterEach(cleanup);
+
+const empty: Registry = { projects: [], revision: 1 };
+
+const view = (revision: number, addRequest?: WindowView["addRequest"]): WindowView => ({
+  revision,
+  projects: {},
+  tabs: [],
+  splits: [
+    { tab: null, top: 1, line: null, mode: "rendered", view: "file", against: "all", style: null },
+  ],
+  focused: 0,
+  git: { open: false, worktree: null },
+  search: {
+    open: false,
+    query: "",
+    namesOnly: false,
+    regex: false,
+    matchCase: false,
+    wholeWord: false,
+    scope: { kind: "all" },
+    collapsed: [],
+  },
+  visibility: { projects: { kind: "all", hidden: [] }, worktrees: { kind: "all", hidden: [] } },
+  shown: [],
+  addRequest,
+});
+
+test("an add request in the Window view opens the add card on its folder and inspects it once per request", async () => {
+  const registryInspect = vi.fn(() => ({
+    path: "/code/notes",
+    name: "notes",
+    worktrees: [],
+    resolvedFrom: null,
+    alreadyRegistered: true,
+  }));
+  const core = fakeCore({
+    windowViewGet: () => view(1, { folder: "/code/notes", at: 7 }),
+    registryGet: () => empty,
+    registryInspect,
+  });
+  render(
+    <CoreProvider core={core}>
+      <Shell />
+    </CoreProvider>,
+  );
+
+  const field = await screen.findByRole("textbox", { name: "Folder path" });
+  expect((field as HTMLInputElement).value).toBe("/code/notes");
+  await waitFor(() => expect(registryInspect).toHaveBeenCalledWith("/code/notes"));
+
+  act(() => core.emit("windowViewChanged", view(2, { folder: "/code/notes", at: 7 })));
+  await act(async () => {});
+  expect(registryInspect).toHaveBeenCalledTimes(1);
+
+  act(() => core.emit("windowViewChanged", view(3, { folder: "/code/notes", at: 8 })));
+  await waitFor(() => expect(registryInspect).toHaveBeenCalledTimes(2));
+});

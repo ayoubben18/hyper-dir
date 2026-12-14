@@ -108,7 +108,7 @@ pub async fn integrations_install(
     off_main(move || {
         let places = Places::of(&app)?;
         match integration {
-            Integration::Hd => install_hd(&places)?,
+            Integration::Hd => run_admin(install_hd(&places)?)?,
             Integration::QuickAction => install_workflow(&places)?,
         }
         Ok(changed(&app, &places))
@@ -126,7 +126,7 @@ pub async fn integrations_uninstall(
     off_main(move || {
         let places = Places::of(&app)?;
         match integration {
-            Integration::Hd => uninstall_hd(&places)?,
+            Integration::Hd => run_admin(uninstall_hd(&places)?)?,
             Integration::QuickAction => uninstall_workflow(&places)?,
         }
         Ok(changed(&app, &places))
@@ -188,40 +188,51 @@ fn refuse_elsewhere(status: IntegrationStatus, what: &str) -> CoreResult<Integra
     }
 }
 
-fn install_hd(places: &Places) -> CoreResult<()> {
+/// The admin command that links `hd`, `None` when it is installed already.
+fn install_hd(places: &Places) -> CoreResult<Option<Command>> {
     let status = refuse_elsewhere(hd_status(&places.hd_link, &places.hd_script), HD_LINK)?;
     if status == IntegrationStatus::Installed {
-        return Ok(());
+        return Ok(None);
     }
     let folder = places.hd_link.parent().expect("the hd link is in a folder");
     // `ln` without `-f`: anything that appeared since the check makes it fail, never replaced.
-    as_admin(
+    Ok(Some(as_admin(
         r#"do shell script "/bin/mkdir -p " & quoted form of item 1 of argv & " && /bin/ln -s " & quoted form of item 2 of argv & " " & quoted form of item 3 of argv with administrator privileges"#,
         &[
             folder.as_os_str(),
             places.hd_script.as_os_str(),
             places.hd_link.as_os_str(),
         ],
-    )
+    )))
 }
 
-fn uninstall_hd(places: &Places) -> CoreResult<()> {
+/// The admin command that removes `hd`, `None` when it is not installed.
+fn uninstall_hd(places: &Places) -> CoreResult<Option<Command>> {
     match refuse_elsewhere(hd_status(&places.hd_link, &places.hd_script), HD_LINK)? {
-        IntegrationStatus::Installed => as_admin(
+        IntegrationStatus::Installed => Ok(Some(as_admin(
             r#"do shell script "/bin/rm " & quoted form of item 1 of argv with administrator privileges"#,
             &[places.hd_link.as_os_str()],
-        ),
-        _ => Ok(()),
+        ))),
+        _ => Ok(None),
     }
 }
 
-/// Runs one AppleScript statement inside `on run argv`, the paths passed as `osascript`
+/// One AppleScript statement inside `on run argv`, the paths passed as `osascript`
 /// arguments, so none is ever part of the script's source.
-fn as_admin(statement: &str, argv: &[&OsStr]) -> CoreResult<()> {
-    let output = Command::new("/usr/bin/osascript")
+fn as_admin(statement: &str, argv: &[&OsStr]) -> Command {
+    let mut command = Command::new("/usr/bin/osascript");
+    command
         .args(["-e", "on run argv", "-e", statement, "-e", "end run"])
-        .args(argv)
-        .output()?;
+        .args(argv);
+    command
+}
+
+/// Runs an `as_admin` command (one macOS admin prompt); `None` is nothing to do.
+fn run_admin(command: Option<Command>) -> CoreResult<()> {
+    let Some(mut command) = command else {
+        return Ok(());
+    };
+    let output = command.output()?;
     if output.status.success() {
         return Ok(());
     }
@@ -290,4 +301,163 @@ fn refresh_services() {
     let _ = Command::new("/System/Library/CoreServices/pbs")
         .arg("-update")
         .output();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::git::fixtures::TempDir;
+    use std::os::unix::fs::symlink;
+
+    /// The bundled script and workflow, and where they install, all under a temp folder.
+    fn places(temp: &TempDir) -> Places {
+        let bundle = temp.0.join("hyper-dir.app/Contents/Resources");
+        let bundled_workflow = bundle.join(WORKFLOW);
+        fs::create_dir_all(bundled_workflow.join("Contents")).unwrap();
+        fs::write(
+            bundled_workflow.join("Contents/Info.plist"),
+            format!("<dict>{WORKFLOW_MARKER}<true/></dict>"),
+        )
+        .unwrap();
+        fs::write(bundle.join(HD_SCRIPT), "#!/bin/sh\n").unwrap();
+        let bin = temp.0.join("usr local's $(bin)");
+        fs::create_dir_all(&bin).unwrap();
+        Places {
+            hd_link: bin.join("hd"),
+            hd_script: bundle.join(HD_SCRIPT),
+            workflow: temp.0.join("Library/Services").join(WORKFLOW),
+            bundled_workflow,
+        }
+    }
+
+    fn hd(places: &Places) -> IntegrationStatus {
+        hd_status(&places.hd_link, &places.hd_script)
+    }
+
+    fn elsewhere_at(path: &Path) -> IntegrationStatus {
+        IntegrationStatus::Elsewhere {
+            target: path.display().to_string(),
+        }
+    }
+
+    fn refused<T>(result: CoreResult<T>) -> bool {
+        matches!(result, Err(error) if matches!(error.kind, CoreErrorKind::NotOurs))
+    }
+
+    /// The `-e` sources and the arguments after them, of an `as_admin` command.
+    fn invocation(command: &Command) -> (Vec<String>, Vec<String>) {
+        assert_eq!(command.get_program(), "/usr/bin/osascript");
+        let args: Vec<String> = (command.get_args())
+            .map(|arg| arg.to_str().unwrap().to_owned())
+            .collect();
+        let end = args.iter().position(|arg| arg == "end run").unwrap();
+        let sources = (args[..=end].iter())
+            .filter(|arg| *arg != "-e")
+            .cloned()
+            .collect();
+        (sources, args[end + 1..].to_vec())
+    }
+
+    #[test]
+    fn hd_reads_as_installed_only_when_it_links_to_this_apps_script() {
+        let temp = TempDir::new();
+        let places = places(&temp);
+        assert_eq!(hd(&places), IntegrationStatus::NotInstalled);
+
+        symlink(&places.hd_script, &places.hd_link).unwrap();
+        assert_eq!(hd(&places), IntegrationStatus::Installed);
+        fs::remove_file(&places.hd_link).unwrap();
+        symlink("../hyper-dir.app/Contents/Resources/hd", &places.hd_link).unwrap();
+        assert_eq!(hd(&places), IntegrationStatus::Installed);
+
+        let foreign = temp.0.join("other-hd");
+        fs::write(&foreign, "").unwrap();
+        fs::remove_file(&places.hd_link).unwrap();
+        symlink(&foreign, &places.hd_link).unwrap();
+        assert_eq!(hd(&places), elsewhere_at(&foreign));
+
+        fs::remove_file(&places.hd_link).unwrap();
+        fs::write(&places.hd_link, "#!/bin/sh\n").unwrap();
+        assert_eq!(hd(&places), elsewhere_at(&places.hd_link));
+    }
+
+    #[test]
+    fn a_foreign_hd_is_never_installed_over_or_uninstalled() {
+        let temp = TempDir::new();
+        let places = places(&temp);
+        let foreign = temp.0.join("other-hd");
+        fs::write(&foreign, "").unwrap();
+        symlink(&foreign, &places.hd_link).unwrap();
+
+        assert!(refused(install_hd(&places)));
+        assert!(refused(uninstall_hd(&places)));
+        assert_eq!(fs::read_link(&places.hd_link).unwrap(), foreign);
+    }
+
+    #[test]
+    fn the_admin_prompt_gets_the_paths_only_as_arguments_never_in_its_source() {
+        let temp = TempDir::new();
+        let places = places(&temp);
+        let text = |path: &Path| path.to_str().unwrap().to_owned();
+
+        let install = install_hd(&places)
+            .unwrap()
+            .expect("hd is not installed yet");
+        let (sources, argv) = invocation(&install);
+        assert_eq!(
+            argv,
+            [
+                text(places.hd_link.parent().unwrap()),
+                text(&places.hd_script),
+                text(&places.hd_link)
+            ]
+        );
+        assert!(
+            sources
+                .iter()
+                .all(|source| !source.contains(&*temp.0.to_string_lossy()))
+        );
+        assert!(uninstall_hd(&places).unwrap().is_none());
+
+        symlink(&places.hd_script, &places.hd_link).unwrap();
+        assert!(install_hd(&places).unwrap().is_none());
+        let uninstall = uninstall_hd(&places).unwrap().expect("hd is installed");
+        let (sources, argv) = invocation(&uninstall);
+        assert_eq!(argv, [text(&places.hd_link)]);
+        assert!(
+            sources
+                .iter()
+                .all(|source| !source.contains(&*temp.0.to_string_lossy()))
+        );
+    }
+
+    #[test]
+    fn a_quick_action_is_ours_only_with_the_marker_and_a_foreign_one_is_left_alone() {
+        let temp = TempDir::new();
+        let places = places(&temp);
+        assert_eq!(
+            workflow_status(&places.workflow),
+            IntegrationStatus::NotInstalled
+        );
+
+        fs::create_dir_all(&places.workflow).unwrap();
+        copy_contents(&places.bundled_workflow, &places.workflow).unwrap();
+        assert_eq!(
+            workflow_status(&places.workflow),
+            IntegrationStatus::Installed
+        );
+
+        let info = places.workflow.join("Contents/Info.plist");
+        fs::write(&info, "<dict><key>Someone</key></dict>").unwrap();
+        assert_eq!(
+            workflow_status(&places.workflow),
+            elsewhere_at(&places.workflow)
+        );
+        assert!(refused(install_workflow(&places)));
+        assert!(refused(uninstall_workflow(&places)));
+        assert_eq!(
+            fs::read_to_string(&info).unwrap(),
+            "<dict><key>Someone</key></dict>"
+        );
+    }
 }

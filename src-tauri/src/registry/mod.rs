@@ -143,32 +143,42 @@ pub async fn registry_add(app: AppHandle, path: String) -> CoreResult<Registry> 
 /// main thread.
 pub fn register(app: &AppHandle, folder: &Path) -> CoreResult<Registration> {
     let found = folder::discover(folder)?;
-    let main = found.main_worktree;
-    let known = app
-        .state::<RegistryState>()
-        .0
-        .current()
-        .find(&main)
-        .cloned();
+    let main = &found.main_worktree;
+    let known = app.state::<RegistryState>().0.current().find(main).cloned();
     match &known {
         Some(project) if !project.missing && project.worktrees == found.worktrees => {}
         Some(_) => {
-            let refreshed = HashMap::from([(main.clone(), Refreshed::Worktrees(found.worktrees))]);
+            let refreshed =
+                HashMap::from([(main.clone(), Refreshed::Worktrees(found.worktrees.clone()))]);
             save(app, |registry| {
                 registry.apply(&refreshed);
                 Ok(())
             })?;
         }
         None => {
-            save(app, |registry| registry.add(main.clone(), found.worktrees))?;
+            save(app, |registry| {
+                registry.add(main.clone(), found.worktrees.clone())
+            })?;
         }
     }
-    Ok(Registration {
-        project: main,
-        worktree: found.worktree,
-        resolved_from: found.resolved_from,
-        already_registered: known.is_some(),
-    })
+    Ok(Registration::of(found, known.is_some()))
+}
+
+impl Registration {
+    fn of(found: folder::Discovered, already_registered: bool) -> Self {
+        Self {
+            project: found.main_worktree,
+            worktree: found.worktree,
+            resolved_from: found.resolved_from,
+            already_registered,
+        }
+    }
+}
+
+/// What `register` answers for a folder whose Project is not registered, without saving it.
+#[cfg(test)]
+pub fn discovered(folder: &Path) -> CoreResult<Registration> {
+    folder::discover(folder).map(|found| Registration::of(found, false))
 }
 
 /// Takes the Project off the list; its files are never touched.
