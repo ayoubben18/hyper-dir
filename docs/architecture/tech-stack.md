@@ -76,7 +76,7 @@ None: no network requests; the CSP allows `'self'`, `data:` images and inline st
 - Overlay titlebar: every Window (`"windows": ["*"]`) gets `core:window:allow-start-dragging` and `core:window:allow-internal-toggle-maximize` (`src-tauri/capabilities/default.json`).
 - `/usr/local/bin/hd`: a symlink to the bundled script via one admin prompt (`osascript`, paths as argv); a foreign `hd` is never touched. The Quick Action is copied into `~/Library/Services/`; only one whose `Info.plist` has `HyperDirQuickAction` is ours to replace or remove.
 - Unsigned build, `.app` bundle only: no `.dmg`, no auto-update.
-- Closing a Window drops its view; closing the last keeps it and quits. A quit (⌘Q) sends no `CloseRequested`, so every view reopens.
+- Closing a Window drops its view; the last keeps it, the app runs on, Dock icon hidden. ⌘Q quits, keeping every view. `--login` opens no Window.
 
 ## Testing
 

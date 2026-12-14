@@ -23,6 +23,12 @@ mod worktree_watch;
 use tauri_plugin_window_state::StateFlags;
 
 pub fn run() {
+    // The login item passes `--login`: that launch starts quietly.
+    let launch = if std::env::args().any(|arg| arg == "--login") {
+        window_view::Launch::Quiet
+    } else {
+        window_view::Launch::Restore
+    };
     let builder = bridge::builder();
 
     #[cfg(debug_assertions)]
@@ -54,7 +60,7 @@ pub fn run() {
             registry::setup(app.handle())?;
             worktree_watch::setup(app.handle());
             git_status::setup(app.handle());
-            window_view::setup(app.handle())?;
+            window_view::setup(app.handle(), launch)?;
             search::setup(app.handle());
             open_paths::setup(app.handle());
             Ok(())
@@ -62,6 +68,7 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("build hyper-dir")
         .run(|app, event| {
+            window_view::on_run_event(app, &event);
             // At a cold launch Opened may come before setup; `open_paths` holds it until then.
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = event {

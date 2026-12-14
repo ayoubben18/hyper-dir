@@ -1,6 +1,6 @@
 # Task: Always on
 
-**Status**: Validated
+**Status**: In dev
 **Type**: Full-stack
 **Created**: 2026-12-13
 **Roadmap**: mac-daily-driver (depends on window-views, cross-project-search)
@@ -63,7 +63,7 @@ Checked 2026-12-13.
 Hand-written (tweak to existing UI; prototype-ui skipped). Settings panel gains an "Always on" section in the panel's row style: "Search hotkey" row with the combination as a key-cap button (click, press keys, Esc cancels) and Clear, "In use by another app" under it when refused; "Open at login" switch, its error under it. The menu bar menu is native.
 
 ## Missions
-- [ ] Mission 1: Windows outlive the last close — verify: build
+- [x] Mission 1: Windows outlive the last close — verify: build
   - `lib.rs`: `--login` in the args → `window_view::setup(app, Launch::Quiet)`, else `Launch::Restore`
   - `window_view/lifecycle.rs`: `RunEvent::ExitRequested { code: None }` prevented; activation policy Accessory at 0 Windows, Regular from the first; last focused label tracked; `RunEvent::Reopen` with no Window → `reach(lastUsed)`
   - `reach` takes `Reach = show(Opening) | lastUsed` (open-from-cli's callers wrap in `show`); `lastUsed`: focus the last focused Window, or open every stored view and return the last used
@@ -77,6 +77,11 @@ Hand-written (tweak to existing UI; prototype-ui skipped). Settings panel gains 
 
 ## Mission Summaries
 _Filled in as each mission completes._
+
+### Mission 1: Windows outlive the last close — done
+- What changed: `lib.rs` reads `--login` once → `window_view::setup(app, Launch::Quiet | Restore)`; its run loop calls `window_view::on_run_event(app, &event)` before the `Opened` dispatch. `window_view/lifecycle.rs`: `Launch { Restore, Quiet }` + `launch` (Quiet sets Accessory, opens nothing; `restore` now private); `on_run_event` prevents `ExitRequested { code: None }` and, on `Reopen { has_visible_windows: false }`, runs `reach(LastUsed)` on a blocking thread; `last_used` (last focused if open, else any open, else `restore` then the last focused stored view, else the first); `show_dock_icon` (the only `set_activation_policy`) called from `refresh` with the open count; `WindowEvent::Focused(true)` records the label in `WindowViewState.last_focused`. `reach.rs`: `Reach::LastUsed` → `lifecycle::last_used`. tech-stack Constraints line rewritten.
+- Decisions / shortcuts: `Reopen` keys on `has_visible_windows: false` (so all-minimized Windows are fronted too), not on 0 Windows. `last_focused` is never cleared; `last_used` checks it against open Windows / stored views. `code: Some(_)` (`exit(n)`, restart) is not prevented; ⌘Q is NSApp `terminate:` and sends no `ExitRequested`. Seam doc already matched; unchanged (Status still "introducing"). Tauri API checked in the tauri 2.13.0 / tauri-runtime-wry 2.13.0 / muda 0.22.2 sources, not context7.
+- Verified: `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, `cargo test` (108 passed, incl. `committed_bindings_are_current`), `pnpm typecheck`, `pnpm lint`, `check-docs.js` (0 failing) — all green. No tests edited; app not run.
 
 ## Protected
 _Filled in by the protect step after the last mission._

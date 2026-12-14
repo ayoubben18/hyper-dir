@@ -1,13 +1,14 @@
 //! The native Windows, one per stored Window view: opened at launch for every stored view
 //! (or one showing everything), opened by `open` with the view `reach` seeds, and closed by the user, which drops the
-//! view unless it is the last Window. A quit (⌘Q, the Dock, logout) terminates the app
-//! without asking any Window to close, so it sends no `CloseRequested` and every view
-//! survives it. `tauri-plugin-window-state` restores each Window's frame by label.
+//! view unless it is the last Window. Closing the last never quits: the app keeps running
+//! with its Dock icon hidden until a Window opens. A quit (⌘Q, the Dock, logout) terminates
+//! the app without asking any Window to close, so it sends no `CloseRequested` and every
+//! view survives it. `tauri-plugin-window-state` restores each Window's frame by label.
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow,
+    AppHandle, LogicalPosition, LogicalSize, Manager, RunEvent, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
 };
 use tauri_specta::Event;
@@ -40,8 +41,50 @@ const SIZE: LogicalSize<f64> = LogicalSize::new(1280.0, 800.0);
 /// How far a new Window sits from the focused one, right and down.
 const CASCADE: f64 = 24.0;
 
+/// How the app starts.
+pub enum Launch {
+    /// One Window per stored view, or one `everything` Window.
+    Restore,
+    /// No Window and no Dock icon (a login launch); the stored views wait for the first
+    /// `reach(lastUsed)`.
+    Quiet,
+}
+
+pub fn launch(app: &AppHandle, launch: Launch) -> tauri::Result<()> {
+    match launch {
+        Launch::Restore => restore(app),
+        Launch::Quiet => {
+            show_dock_icon(app, false);
+            Ok(())
+        }
+    }
+}
+
+/// The app outlives its last Window: the exit that follows the last close is prevented
+/// (an `exit(code)` still quits), and a relaunch from Finder or Spotlight or a Dock click
+/// with no Window showing reaches the last used one.
+pub fn on_run_event(app: &AppHandle, event: &RunEvent) {
+    match event {
+        RunEvent::ExitRequested {
+            code: None, api, ..
+        } => api.prevent_exit(),
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen {
+            has_visible_windows: false,
+            ..
+        } => {
+            let app = app.clone();
+            // Nobody waits on a relaunch to hear it failed.
+            tauri::async_runtime::spawn_blocking(move || {
+                let _ = super::reach(&app, super::Reach::LastUsed);
+            });
+        }
+        _ => {}
+    }
+}
+
 /// Opens one Window per stored view, or one `everything` Window labelled `main`.
-pub fn restore(app: &AppHandle) -> tauri::Result<()> {
+fn restore(app: &AppHandle) -> tauri::Result<()> {
     let state = app.state::<WindowViewState>();
     let registry = app.state::<RegistryState>().current();
     let mut views = state.store.current();
@@ -118,6 +161,29 @@ pub fn front(app: &AppHandle, label: &str) -> CoreResult<()> {
     Ok(())
 }
 
+/// Fronts the last focused Window, else any open one, else reopens every stored view (as a
+/// launch does) and fronts the last focused of them, else the first.
+pub fn last_used(app: &AppHandle) -> CoreResult<String> {
+    let state = app.state::<WindowViewState>();
+    let last = state.last_focused.lock().unwrap().clone();
+    let open = app.webview_windows();
+    let label = match (last.clone())
+        .filter(|label| open.contains_key(label))
+        .or_else(|| open.into_keys().next())
+    {
+        Some(label) => label,
+        None => {
+            restore(app).map_err(io)?;
+            let views = state.store.current();
+            (last.filter(|label| views.labels().any(|stored| stored == label)))
+                .or_else(|| views.labels().next().cloned())
+                .expect("restore stores a view")
+        }
+    };
+    focus(app, &label);
+    Ok(label)
+}
+
 /// The label of the focused Window, else of any open one, else of the last Window's view
 /// (kept when the user closed it); `None` only before any view is stored.
 pub fn frontmost(app: &AppHandle) -> Option<String> {
@@ -178,6 +244,7 @@ pub fn refresh(app: &AppHandle, gone: Option<&str>) {
             let _ = window.set_title(&now.title);
         }
     }
+    show_dock_icon(app, !next.is_empty());
     *listed = next;
     drop(listed);
     let _ = WindowsChanged(windows(app)).emit(app);
@@ -198,12 +265,19 @@ fn build(app: &AppHandle, label: &str, title: &str, visible: bool) -> tauri::Res
         .traffic_light_position(LogicalPosition::new(14.0, 22.0));
     let window = builder.build()?;
     let handle = app.clone();
-    let closing = label.to_owned();
+    let label = label.to_owned();
     window.on_window_event(move |event| match event {
-        WindowEvent::CloseRequested { .. } if handle.webview_windows().len() > 1 => {
-            forget(&handle, &closing);
+        WindowEvent::Focused(true) => {
+            *handle
+                .state::<WindowViewState>()
+                .last_focused
+                .lock()
+                .unwrap() = Some(label.clone());
         }
-        WindowEvent::Destroyed => refresh(&handle, Some(&closing)),
+        WindowEvent::CloseRequested { .. } if handle.webview_windows().len() > 1 => {
+            forget(&handle, &label);
+        }
+        WindowEvent::Destroyed => refresh(&handle, Some(&label)),
         _ => {}
     });
     Ok(window)
@@ -216,6 +290,16 @@ fn cascaded(app: &AppHandle) -> Option<LogicalPosition<f64>> {
     let scale = focused.scale_factor().ok()?;
     let at = focused.outer_position().ok()?.to_logical::<f64>(scale);
     Some(LogicalPosition::new(at.x + CASCADE, at.y + CASCADE))
+}
+
+/// The Dock icon (and ⌘Tab) shows while a Window is open.
+fn show_dock_icon(app: &AppHandle, shown: bool) {
+    #[cfg(target_os = "macos")]
+    let _ = app.set_activation_policy(if shown {
+        tauri::ActivationPolicy::Regular
+    } else {
+        tauri::ActivationPolicy::Accessory
+    });
 }
 
 fn forget(app: &AppHandle, label: &str) {
