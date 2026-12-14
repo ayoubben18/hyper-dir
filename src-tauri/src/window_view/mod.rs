@@ -1,11 +1,12 @@
 //! The Window view: what one Window shows, kept per Window label in `window-views.json` and
 //! restored on relaunch: which Projects and Worktrees it shows, what its Files tree has
-//! expanded, its Tabs, its Splits and its Git panel. The stored views are the open Windows:
-//! `lifecycle` opens, restores and closes them. Commands act on the calling Window's
-//! view; `WindowViewChanged` goes to that Window only. Expanded folders and open files git
-//! ignores become that Window's Followed paths in `worktree_watch`. On `RegistryChanged`,
-//! Projects removed from the Registry leave every view, closing their Tabs, and every view's
-//! `shown` is resolved again; each Window whose view changed is told.
+//! expanded, its Tabs, its Splits, its Git panel and what its Search panel searches. The
+//! stored views are the open Windows: `lifecycle` opens, restores and closes them. Commands
+//! act on the calling Window's view; `WindowViewChanged` goes to that Window only. Expanded
+//! folders and open files git ignores become that Window's Followed paths in
+//! `worktree_watch`. On `RegistryChanged`, Projects removed from the Registry leave every
+//! view, closing their Tabs, and every view's `shown` is resolved again; each Window whose
+//! view changed is told.
 
 mod lifecycle;
 mod view;
@@ -28,7 +29,9 @@ use crate::worktree_files;
 use crate::worktree_watch::WorktreeWatchState;
 pub use lifecycle::{OpenWindow, Opening, Windows, WindowsChanged};
 use view::WindowViews;
-pub use view::{OpenTarget, SplitMode, TabFile, WindowView, WindowViewChanged};
+pub use view::{
+    OpenTarget, SearchChanges, SearchScope, SplitMode, TabFile, WindowView, WindowViewChanged,
+};
 pub use visibility::Hideable;
 
 pub struct WindowViewState {
@@ -44,6 +47,16 @@ pub struct WindowViewState {
 fn current_view(app: &AppHandle, label: &str) -> WindowView {
     let registry = app.state::<RegistryState>().current();
     (app.state::<WindowViewState>().store.current()).view(label, &registry)
+}
+
+/// Every stored view, by Window label (the open Windows), resolved against the current
+/// Registry.
+pub fn views(app: &AppHandle) -> Vec<(String, WindowView)> {
+    let registry = app.state::<RegistryState>().current();
+    let views = app.state::<WindowViewState>().store.current();
+    (views.labels())
+        .map(|label| (label.clone(), views.view(label, &registry)))
+        .collect()
 }
 
 /// Call after `registry::setup` and `worktree_watch::setup`. Opens one Window per stored
@@ -278,6 +291,26 @@ pub fn window_view_git(
             view.git.worktree = worktree;
         }
     })
+}
+
+/// Changes what the calling Window's Search panel searches (see `Search`); a scope must name
+/// a registered Project or Worktree, else `notRegistered`.
+#[tauri::command]
+pub fn window_view_set_search(
+    app: AppHandle,
+    window: WebviewWindow,
+    changes: SearchChanges,
+) -> CoreResult<WindowView> {
+    match &changes.scope {
+        Some(SearchScope::Project(path)) => {
+            registered(&app, &Hideable::Project(path.clone()))?;
+        }
+        Some(SearchScope::Worktree(path)) => {
+            registered(&app, &Hideable::Worktree(path.clone()))?;
+        }
+        _ => {}
+    }
+    change(&app, window.label(), |view| view.search.apply(changes))
 }
 
 /// Hides a Project or a Worktree in the calling Window (a registered one, else

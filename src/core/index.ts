@@ -25,6 +25,21 @@ export {
 } from "./registry";
 export { defineResource, type ResourceState, useResource, useResources } from "./resource";
 export {
+  type FoundInLines,
+  type Hit,
+  type LineMatch,
+  type Query,
+  type Search,
+  type SearchChanges,
+  type SearchEntry,
+  type SearchResults,
+  type SearchScope,
+  type Span,
+  type Status,
+  searchResults,
+  useFoundInLines,
+} from "./search";
+export {
   type Appearance,
   type Density,
   type Settings,

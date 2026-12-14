@@ -10,6 +10,7 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 - **Watching:** `notify-debouncer-full` =0.8.0 (behind `src-tauri/src/watch/`; `notify` 9 through its re-export).
 - **Theme files:** `csscolorparser` =0.9.2 (colours), `fontdb` =0.24.0 (installed fonts).
 - **Worktree files:** `base64` =0.23.1 (image `data:` URLs, in `worktree_files`).
+- **Search:** `grep-searcher` =0.1.18, `grep-regex` =0.1.15, `grep-matcher` =0.1.10 (contents), `nucleo-matcher` =0.3.1 (fuzzy names, MPL-2.0 unmodified), `xxhash-rust` =0.8.21 `xxh3` (identical copies), only in `src-tauri/src/search/`.
 - **Highlighting:** `shiki`, `@shikijs/core`, `@shikijs/engine-javascript`, `@shikijs/langs` 4.6.1, only in `src/reader/highlight/` (a Web Worker; Vite `worker.format: "es"` so each grammar is its own lazy chunk).
 - **Markdown:** `react-markdown` 10.1.0, `remark-gfm` 4.0.1, `rehype-raw` 7.0.0, `rehype-sanitize` 6.0.0 (+ `@types/hast` 3.0.5, dev), only in `src/reader/markdown/` (GitHub schema, `style` stripped; heading slugs built there).
 - **UI:** `@tanstack/react-virtual` 3.14.34 (only in `src/reader/virtual-rows.tsx`); React 19.3.1, TypeScript 7.0.2 (typecheck only), Vite 8.4.2 + `@vitejs/plugin-react` 6.3.1, build target `safari16`.
@@ -32,7 +33,9 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 - `worktree_open_terminal(worktree)` opens a registered Worktree's folder in the Settings' terminal app (`open -a`).
 - `git_status_get` → `GitStatuses { revision, worktrees }`, every computed Worktree's `GitStatus { project, worktree, revision, checked, status, operation, commits }`; `git_status_refresh` recomputes every Worktree (answers arrive as events).
 - `window_view_get` → the calling Window's `WindowView` (expanded folders, Tabs, Splits, focused Split, `visibility`, resolved `shown: [{ path, worktrees }]`); `window_view_expand_project(project, open)`, `window_view_expand(worktree, folder, open)`, `window_view_open(target)`, `window_view_keep(file)`, `window_view_close_tab(file)`, `window_view_split`, `window_view_close_split(split)`, `window_view_focus(split)`, `window_view_scrolled(split, top)`, `window_view_set_mode(split, mode)` (`rendered` · `source`, for Markdown), `window_view_git(open?, worktree?)` (the Git panel) → `WindowView`.
+- `window_view_set_search(changes)` → `WindowView`: the Search panel's `open`, `query`, `namesOnly`, `regex`, `matchCase`, `wholeWord`, `scope` (`all` · `project(path)` · `worktree(path)`) and `collapsed`, each optional.
 - `window_view_hide(target)` / `window_view_show(target)` (`{ kind: project | worktree, path }`), `window_view_adopt(project, hiddenWorktrees)` (after `registry_add`) → `WindowView`.
+- `search_results` → the calling Window's `SearchResults { revision, run, seq, entries, status }`; `search_in_lines(lines, query)` → `found { matches }` · `invalidQuery { message }` (`query` is `{ text, regex, matchCase, wholeWord }`; offsets in UTF-16 units).
 - `window_open(opening)` → the new Window's label; `opening` is `{ kind: everything | project(path) | worktree(path) | folder(worktree, folder) | file(worktree, path) | group(paths) }`, checked against the Registry. `window_focus(label)` fronts a Window; `windows_get` → `Windows { revision, windows: [{ label, title }] }`.
 
 **Events** (emitted to every Window, except `WindowViewChanged`):
@@ -41,7 +44,8 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 - `GitStatusChanged(GitStatus)` each time one Worktree's git status is computed: at launch, for a Worktree new to the Registry, after its `WorktreeChanged`, on refresh. At most 4 Worktrees compute at once, one run each plus one queued; a Missing project has none.
 - `WindowViewChanged` after a saved change to one Window's view, to that Window only; also when a Registry change alters what it shows.
 - `WindowsChanged(Windows)` when a Window opens, closes or changes its title.
-- `MenuRequested { action }` from the native menu (`settings` ⌘,, `newWindow` ⌘N), to the focused Window only (dropped when none is); a stream, not state. A new item is one `MenuAction` variant. Close Window is ⌘⇧W: ⌘W closes a Tab.
+- `SearchPatch { revision, run, seq, reset, ops }` to one Window as its search runs: ~50 ms batches, `reset` first; ops `upsert` · `remove` · `status`.
+- `MenuRequested { action }` from the native menu (`settings` ⌘,, `newWindow` ⌘N, Edit › Find's `searchAll` ⌘⇧F, `searchProject` ⌘⌥F, `goToFile` ⌘P), to the focused Window only (dropped when none is); a stream, not state. A new item is one `MenuAction` variant. Close Window is ⌘⇧W: ⌘W closes a Tab.
 
 **pnpm scripts:**
 - `pnpm tauri dev` — run the app (Vite on fixed port 1420).

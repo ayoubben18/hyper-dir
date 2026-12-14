@@ -66,6 +66,16 @@ const view: WindowView = {
   splits: [{ tab: null, top: 1, line: null, mode: "rendered" }],
   focused: 0,
   git: { open: false, worktree: null },
+  search: {
+    open: false,
+    query: "",
+    namesOnly: false,
+    regex: false,
+    matchCase: false,
+    wholeWord: false,
+    scope: { kind: "all" },
+    collapsed: [],
+  },
   visibility: { projects: { kind: "all", hidden: [] }, worktrees: { kind: "all", hidden: [] } },
   shown: [
     { path: "/code/api", worktrees: ["/code/api"] },

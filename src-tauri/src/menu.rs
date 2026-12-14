@@ -20,6 +20,12 @@ pub enum MenuAction {
     Settings,
     /// New Window (⌘N): open the New window popover.
     NewWindow,
+    /// Search All Projects (⌘⇧F): the Search panel, scope all.
+    SearchAll,
+    /// Search This Project (⌘⌥F): toggle the scope to the current Project.
+    SearchProject,
+    /// Go to File (⌘P): the Search panel, names only.
+    GoToFile,
 }
 
 /// The user chose a menu item; sent to the focused Window only, and dropped when no Window
@@ -57,6 +63,24 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .separator()
         .quit()
         .build()?;
+    let search_all = item(
+        app,
+        MenuAction::SearchAll,
+        "Search All Projects",
+        "CmdOrCtrl+Shift+F",
+    )?;
+    let search_project = item(
+        app,
+        MenuAction::SearchProject,
+        "Search This Project",
+        "CmdOrCtrl+Alt+F",
+    )?;
+    let go_to_file = item(app, MenuAction::GoToFile, "Go to File", "CmdOrCtrl+P")?;
+    let find = SubmenuBuilder::new(app, "Find")
+        .item(&search_all)
+        .item(&search_project)
+        .item(&go_to_file)
+        .build()?;
     let edit = SubmenuBuilder::new(app, "Edit")
         .undo()
         .redo()
@@ -65,6 +89,8 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .copy()
         .paste()
         .select_all()
+        .separator()
+        .item(&find)
         .build()?;
     let new_window = item(app, MenuAction::NewWindow, "New Window", "CmdOrCtrl+N")?;
     // ⌘W closes a Tab in the reader, so closing the Window moves to ⌘⇧W.

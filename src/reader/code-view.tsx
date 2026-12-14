@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, useMemo, useRef } from "react";
-import type { Split } from "../core";
-import { type Find, FindBar, findInLines, type Match, type SetFind, useCurrentMatch } from "./find";
+import { type LineMatch, type Split, useFoundInLines } from "../core";
+import { type Find, FindBar, findKey, NO_QUERY, type SetFind, useCurrentMatch } from "./find";
 import type { Language, Token } from "./highlight";
 import { useTopLine } from "./top-line";
 import { useHighlighting } from "./use-highlighting";
@@ -24,10 +24,10 @@ export function CodeView({ text, language, split, index, find, setFind }: CodeVi
   const highlighting = useHighlighting(text, language);
   const list = useRef<VirtualRowsHandle>(null);
   const scrolled = useTopLine(split, index, (top) => list.current?.showAtTop(top - 1));
-  const query = find?.query ?? "";
-  const matches = useMemo(() => findInLines(lines, query), [lines, query]);
+  const query = find ?? NO_QUERY;
+  const { matches, invalid } = useFoundInLines(lines, query);
   const onLine = useMemo(() => {
-    const byLine = new Map<number, Match[]>();
+    const byLine = new Map<number, LineMatch[]>();
     for (const match of matches) {
       const onIt = byLine.get(match.line);
       if (onIt) onIt.push(match);
@@ -35,7 +35,17 @@ export function CodeView({ text, language, split, index, find, setFind }: CodeVi
     }
     return byLine;
   }, [matches]);
-  const found = useCurrentMatch(matches, query, (match) => list.current?.reveal(match.line));
+  // Opened at a line (a search result): start at the first match from there.
+  const start = Math.max(
+    matches.findIndex((match) => match.line >= (split.line ?? 1) - 1),
+    0,
+  );
+  const found = useCurrentMatch(
+    matches,
+    findKey(query),
+    (match) => list.current?.reveal(match.line),
+    start,
+  );
 
   return (
     <>
@@ -44,6 +54,7 @@ export function CodeView({ text, language, split, index, find, setFind }: CodeVi
           find={find}
           setFind={setFind}
           count={matches.length}
+          invalid={invalid}
           index={found.index}
           step={found.step}
         />
@@ -81,9 +92,13 @@ export function CodeView({ text, language, split, index, find, setFind }: CodeVi
 }
 
 /** A line's Tokens as spans, with Find's matches on it cut out as `<mark>`s. */
-function marked(tokens: Token[], matches: Match[] = [], current: Match | null): ReactNode[] {
+function marked(
+  tokens: Token[],
+  matches: LineMatch[] = [],
+  current: LineMatch | null,
+): ReactNode[] {
   const out: ReactNode[] = [];
-  const add = (text: string, role: string, match?: Match) => {
+  const add = (text: string, role: string, match?: LineMatch) => {
     const Tag = match ? "mark" : "span";
     const found = match === current ? "found current" : "found";
     out.push(

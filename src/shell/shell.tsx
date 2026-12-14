@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { useCommand, useCoreEvent, useResource, windowView } from "../core";
+import {
+  type SearchChanges,
+  useCommand,
+  useCoreEvent,
+  useResource,
+  type WindowView,
+  windowView,
+} from "../core";
 import type { Reveal } from "../files/files-panel";
 import { Reader } from "../reader/reader";
 import { Tabs } from "../reader/tabs";
@@ -16,7 +23,11 @@ export function Shell() {
   const [adding, setAdding] = useState(false);
   const [popover, setPopover] = useState(false);
   const [reveal, setReveal] = useState<Reveal | null>(null);
+  const [searchAsked, setSearchAsked] = useState(0);
+  // The Project last picked in the rail: ⌘⌥F's fallback when no Split shows a file.
+  const [lastProject, setLastProject] = useState<string | null>(null);
   const view = useResource(windowView);
+  const setSearch = useCommand((c) => c.windowViewSetSearch);
   const setGit = useCommand((c) => c.windowViewGit);
   const git = view.status === "ready" ? view.data.git : null;
   const shown = view.status === "ready" ? (view.data.splits[view.data.focused]?.tab ?? null) : null;
@@ -29,9 +40,27 @@ export function Shell() {
     if (open) setMode("projects");
   };
 
+  useSearchOpen(view.status === "ready" ? view.data : null, mode, setMode);
+  const askSearch = (changes: SearchChanges) => {
+    setMode("search");
+    setSearchAsked((asked) => asked + 1);
+    void setSearch.run(changes);
+  };
+
+  // ⌘⇧F, ⌘⌥F and ⌘P reach the UI only as menu items, so a key never acts twice.
   useCoreEvent("menuRequested", ({ action }) => {
     if (action === "settings") setMode("settings");
     else if (action === "newWindow") setPopover(true);
+    else if (action === "searchAll") askSearch({ scope: { kind: "all" }, namesOnly: false });
+    else if (action === "goToFile") askSearch({ namesOnly: true });
+    else if (action === "searchProject" && view.status === "ready") {
+      const current = currentProject(view.data) ?? lastProject;
+      const { scope } = view.data.search;
+      const on = scope.kind === "project" && scope.path === current;
+      askSearch(
+        current && !on ? { scope: { kind: "project", path: current } } : { scope: { kind: "all" } },
+      );
+    }
   });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -64,6 +93,7 @@ export function Shell() {
           popover={popover}
           onPopover={() => setPopover((open) => !open)}
           onProject={(path) => {
+            setLastProject(path);
             setReveal({ path });
             setMode("files");
           }}
@@ -75,6 +105,7 @@ export function Shell() {
             adding={adding}
             onAdding={showAdding}
             reveal={reveal}
+            searchAsked={searchAsked}
           />
         )}
         <Reader />
@@ -89,4 +120,30 @@ export function Shell() {
       </main>
     </div>
   );
+}
+
+/** The Project of the file the focused Split shows. */
+function currentProject(view: WindowView): string | null {
+  const shown = view.splits[view.focused]?.tab;
+  return view.tabs.find((tab) => tab.file.worktree === shown?.worktree)?.project ?? null;
+}
+
+/**
+ * Keeps the view's `search.open` equal to whether the Search panel shows, so a relaunch runs
+ * the search again only when it was open; the first view read reopens it.
+ */
+function useSearchOpen(view: WindowView | null, mode: Mode | null, setMode: (mode: Mode) => void) {
+  const setSearch = useCommand((c) => c.windowViewSetSearch);
+  const adopted = useRef(false);
+  const open = view?.search.open ?? null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: follows the panel and the stored flag.
+  useEffect(() => {
+    if (open === null) return;
+    if (!adopted.current) {
+      adopted.current = true;
+      if (open) return setMode("search");
+    }
+    const showing = mode === "search";
+    if (open !== showing) void setSearch.run({ open: showing });
+  }, [open, mode]);
 }

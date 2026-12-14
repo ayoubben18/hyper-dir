@@ -6,8 +6,8 @@
 - `window_view::reach(app, Reach) -> CoreResult<Label>`, `Reach` = `show(Opening)` · `lastUsed`, for outside callers (`hd`, Finder, `always_on`). `show` focuses the Window showing exactly the target (never an `everything` view; `file` matches its Worktree or Project), else opens one, then lands (`folder` expanded, `file` a kept Tab). `lastUsed` focuses the last focused Window, or reopens every stored view.
 - Launch: `window_view::setup(app, Launch)` opens a **Window** per stored view, else one `everything`; `Launch::Quiet` opens none.
 - A view's visibility is `{ projects, worktrees }`, each `all { hidden }` or `only { shown }`. `everything` → both `all`; `project` / `group` → projects `only`, worktrees `all`; `worktree` / `folder` / `file` → both `only`. Newcomers show under `all`, stay hidden under `only`.
-- `window_view_hide` / `window_view_show(target)`; `window_view_adopt(project, hiddenWorktrees)` after `registry_add`. The UI never recomputes the payload's resolved `shown`.
-- Search state: `window_view_set_search(state)`.
+- `window_view_hide` / `window_view_show(target)`; `window_view_adopt(project, hiddenWorktrees)` after `registry_add`. The UI never recomputes the resolved `shown`.
+- `window_view_set_search(changes)`; `views(app)` lists every view.
 - Git panel `{ open, worktree }` (`window_view_git`): the picked Worktree while shown, else the focused Tab's.
 - `windows_get` / `WindowsChanged` (app-wide) list open Windows `{ label, title }`; `window_focus(label)` fronts one.
 

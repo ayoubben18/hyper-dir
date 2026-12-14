@@ -53,7 +53,6 @@ pub fn confine(app: &AppHandle, worktree: &Path, path: &Path) -> CoreResult<Conf
 /// Every file git lists for `worktree` (`Repository::files`), confined as by `confine`. A file
 /// a symlink takes out of the Worktree or into `.git`, a broken symlink and a second path to
 /// the same file are left out, not errors.
-#[expect(dead_code, reason = "search, the next mission, scans with it")]
 pub fn listed(app: &AppHandle, worktree: &Path) -> CoreResult<Vec<Confined>> {
     listed_in(&app.state::<RegistryState>().current(), worktree)
 }

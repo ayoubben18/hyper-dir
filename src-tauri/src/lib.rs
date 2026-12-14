@@ -7,6 +7,7 @@ mod git_status;
 mod menu;
 mod registry;
 mod revision;
+mod search;
 mod settings;
 mod store;
 mod themes;
@@ -49,6 +50,7 @@ pub fn run() {
             worktree_watch::setup(app.handle());
             git_status::setup(app.handle());
             window_view::setup(app.handle())?;
+            search::setup(app.handle());
             Ok(())
         })
         .run(tauri::generate_context!())

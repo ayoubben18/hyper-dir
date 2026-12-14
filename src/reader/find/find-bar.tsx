@@ -1,19 +1,29 @@
 import { useEffect, useRef, useState } from "react";
+import type { Query } from "../../core";
 import { Icon } from "../../shell/icons";
 
-/** A Split's open Find: the query, and how many times ⌘F asked for it (each ask refocuses). */
-export type Find = { query: string; asked: number };
+/** A Split's open Find: the query with its toggles, and how many times ⌘F asked for it (each ask refocuses). */
+export type Find = Query & { asked: number };
 
 /** Changes the Split's Find; null closes it. */
 export type SetFind = (find: Find | null) => void;
 
 /**
- * The match Find is on, and `step(±1)` to move it (wrapping). A new query starts at the first
- * match; `show` runs whenever the current match changes, to bring it into view.
+ * The match Find is on, and `step(±1)` to move it (wrapping). A new query (`key`) starts at
+ * `start`, the first match by default; `show` runs whenever the current match changes, to
+ * bring it into view.
  */
-export function useCurrentMatch<T>(matches: T[], query: string, show: (match: T) => void) {
-  const [at, setAt] = useState({ query, index: 0 });
-  const index = at.query === query ? Math.min(at.index, matches.length - 1) : 0;
+export function useCurrentMatch<T>(
+  matches: readonly T[],
+  key: string,
+  show: (match: T) => void,
+  start = 0,
+) {
+  const [at, setAt] = useState<{ key: string; index: number | null }>({ key, index: null });
+  const index = Math.min(
+    at.key === key && at.index !== null ? at.index : start,
+    matches.length - 1,
+  );
   const current = matches[index] ?? null;
   const latestShow = useRef(show);
   latestShow.current = show;
@@ -24,23 +34,32 @@ export function useCurrentMatch<T>(matches: T[], query: string, show: (match: T)
     current,
     index,
     step(by: 1 | -1) {
-      if (matches.length > 0)
-        setAt({ query, index: (index + by + matches.length) % matches.length });
+      if (matches.length > 0) setAt({ key, index: (index + by + matches.length) % matches.length });
     },
   };
+}
+
+/** Find while closed: matches nothing. */
+export const NO_QUERY: Query = { text: "", regex: false, matchCase: false, wholeWord: false };
+
+/** One string per query and toggles, for `useCurrentMatch`. */
+export function findKey({ text, regex, matchCase, wholeWord }: Query): string {
+  return JSON.stringify([text, regex, matchCase, wholeWord]);
 }
 
 type FindBarProps = {
   find: Find;
   setFind: SetFind;
   count: number;
+  /** Set when the Regex pattern does not compile. */
+  invalid: string | null;
   /** The current match's index, from 0. */
   index: number;
   step: (by: 1 | -1) => void;
 };
 
 /** The find bar at the top right of a Split's body: Enter / ⇧Enter step, Esc closes. */
-export function FindBar({ find, setFind, count, index, step }: FindBarProps) {
+export function FindBar({ find, setFind, count, invalid, index, step }: FindBarProps) {
   const input = useRef<HTMLInputElement>(null);
   // Where focus was when Find opened, to go back to on close.
   const before = useRef(document.activeElement);
@@ -58,12 +77,12 @@ export function FindBar({ find, setFind, count, index, step }: FindBarProps) {
     <search className="find">
       <input
         ref={input}
-        value={find.query}
+        value={find.text}
         placeholder="Find"
         aria-label="Find in file"
         spellCheck={false}
         autoComplete="off"
-        onChange={(event) => setFind({ ...find, query: event.target.value })}
+        onChange={(event) => setFind({ ...find, text: event.target.value })}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
           if (event.key === "Enter") step(event.shiftKey ? -1 : 1);
@@ -72,8 +91,19 @@ export function FindBar({ find, setFind, count, index, step }: FindBarProps) {
           event.preventDefault();
         }}
       />
-      <span className="count" aria-live="polite">
-        {count > 0 ? `${index + 1} of ${count}` : find.query ? "No results" : ""}
+      <Toggles query={find} onChange={(toggles) => setFind({ ...find, ...toggles })} />
+      <span
+        className={invalid ? "count bad" : "count"}
+        aria-live="polite"
+        title={invalid ?? undefined}
+      >
+        {invalid
+          ? "Invalid pattern"
+          : count > 0
+            ? `${index + 1} of ${count}`
+            : find.text
+              ? "No results"
+              : ""}
       </span>
       <button
         type="button"
@@ -105,5 +135,43 @@ export function FindBar({ find, setFind, count, index, step }: FindBarProps) {
         <Icon name="x" />
       </button>
     </search>
+  );
+}
+
+type Toggle = "matchCase" | "wholeWord" | "regex";
+
+const TOGGLES: [Toggle, string, string][] = [
+  ["matchCase", "Aa", "Match case"],
+  ["wholeWord", "ab", "Whole word"],
+  ["regex", ".*", "Regex"],
+];
+
+/** Match case, Whole word and Regex, as small pressed-or-not buttons; Find's and Search's. */
+export function Toggles({
+  query,
+  onChange,
+  disabled,
+}: {
+  query: Pick<Query, Toggle>;
+  onChange: (toggles: Partial<Pick<Query, Toggle>>) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <span className="toggles">
+      {TOGGLES.map(([toggle, glyph, label]) => (
+        <button
+          key={toggle}
+          type="button"
+          className="tgl"
+          aria-pressed={query[toggle]}
+          aria-label={label}
+          title={label}
+          disabled={disabled}
+          onClick={() => onChange({ [toggle]: !query[toggle] })}
+        >
+          {glyph}
+        </button>
+      ))}
+    </span>
   );
 }

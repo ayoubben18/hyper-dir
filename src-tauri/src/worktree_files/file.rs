@@ -58,10 +58,6 @@ pub enum FileContent {
 }
 
 /// A file opened for scanning, without reading it. Sizes are in bytes.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "search, the next mission, scans with it")
-)]
 #[derive(Debug)]
 pub enum Opened {
     File {
@@ -69,19 +65,13 @@ pub enum Opened {
         size: u64,
     },
     /// Over the text limit (10 MB).
-    TooLarge {
-        size: u64,
-    },
+    TooLarge,
     /// Gone from disk.
     Missing,
     /// Not a regular file (a folder, a FIFO), or the system refused it.
     Unreadable,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "search, the next mission, scans with it")
-)]
 pub fn open(file: &Confined) -> Opened {
     let failed = |error: io::Error| match error.kind() {
         io::ErrorKind::NotFound => Opened::Missing,
@@ -97,7 +87,7 @@ pub fn open(file: &Confined) -> Opened {
         return Opened::Unreadable;
     }
     if size > TEXT_LIMIT {
-        return Opened::TooLarge { size };
+        return Opened::TooLarge;
     }
     match fs::File::open(file.path()) {
         Ok(file) => Opened::File { file, size },
@@ -275,7 +265,7 @@ mod tests {
         let mut text = String::new();
         io::Read::read_to_string(&mut file, &mut text).unwrap();
         assert_eq!(text, "abc");
-        assert!(matches!(open_at("huge.log"), Opened::TooLarge { size } if size == TEXT_LIMIT + 1));
+        assert!(matches!(open_at("huge.log"), Opened::TooLarge));
         assert!(matches!(open_at("gone.txt"), Opened::Missing));
         assert!(matches!(open_at("folder"), Opened::Unreadable));
     }

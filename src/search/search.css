@@ -1,0 +1,343 @@
+/* The Search panel, ported from the Rail prototype's search view (`.s-field`, `.chips`,
+   `.wtchips`, `.seg.full`, `.s-sum`, `.sg-h`, `.r-file`, `.r-line`, `.wtl`, `.s-foot`).
+   Rows are virtualized, so a group header scrolls with its rows instead of sticking. */
+.s-top {
+  display: grid;
+  gap: 8px;
+  flex: none;
+  padding: 0 10px 8px;
+}
+.s-top .s-field {
+  height: 34px;
+  padding-right: 4px;
+}
+.s-field .s-q {
+  font: var(--ui-size) var(--font-ui);
+}
+.s-field input::-webkit-search-cancel-button {
+  display: none;
+}
+.s-field .clear {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-s);
+  color: var(--text-3);
+}
+.s-invalid {
+  margin: -4px 2px 0;
+  color: var(--danger);
+  font-size: var(--ui-size-xs);
+}
+.s-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+  color: var(--text-2);
+  font-size: var(--ui-size-xs);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--ui-size-s);
+}
+.chip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.chip:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.chip > .t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip .pdot {
+  border-radius: 2px;
+}
+.chip svg.i {
+  width: 12px;
+  height: 12px;
+  color: var(--text-3);
+}
+.chip .c {
+  color: var(--text-3);
+  font-size: var(--ui-size-2xs);
+  font-variant-numeric: tabular-nums;
+}
+.chip:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 500;
+}
+.chip:has(input:checked) .c {
+  color: var(--text-2);
+}
+.chip.zero,
+.chip:has(input:disabled) {
+  opacity: 0.55;
+}
+.wtchips {
+  display: grid;
+  gap: 6px;
+  padding: 6px 8px 8px;
+  border-radius: var(--radius-m);
+  background: color-mix(in srgb, var(--pc) 7%, var(--surface-2));
+}
+.s-top .seg kbd {
+  margin-left: 6px;
+}
+
+.s-res {
+  padding: 0 6px 6px;
+}
+.s-sum {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 14px 8px;
+  color: var(--text-2);
+  font-size: var(--ui-size-s);
+}
+.s-sum.scoped {
+  margin: 0 8px 8px;
+  padding: 6px 6px 6px 10px;
+  border-radius: var(--radius-m);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.hint.s-cap {
+  margin-top: 0;
+}
+
+.sub {
+  padding: 6px 10px 2px 26px;
+  color: var(--text-3);
+  font-size: var(--ui-size-2xs);
+}
+.r-err {
+  margin: 2px 0;
+  padding: 0 8px 0 26px;
+  color: var(--danger);
+  font-size: var(--ui-size-xs);
+}
+
+.r-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: var(--row-h);
+  padding: 2px 8px 2px 26px;
+  border-radius: var(--radius-s);
+  font-size: var(--ui-size-s);
+  white-space: nowrap;
+}
+.r-file svg.i {
+  width: 14px;
+  height: 14px;
+  color: var(--text-3);
+}
+.r-file .nm {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.r-file .dir-t {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: var(--ui-size-xs);
+  text-overflow: ellipsis;
+}
+.r-file.f2 {
+  color: var(--text-2);
+}
+.r-file .k {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: var(--ui-size-2xs);
+}
+.wtl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px 4px 26px;
+  color: var(--text-3);
+  font-size: var(--ui-size-2xs);
+}
+.wtc {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--ui-size-2xs);
+}
+.wtc span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wtc svg.i {
+  width: 11px;
+  height: 11px;
+  color: var(--text-3);
+}
+.wtc.first {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.r-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 2px 8px 2px 34px;
+  border-radius: var(--radius-s);
+  color: var(--text-2);
+  font: var(--code-size) / 1.6 var(--font-code);
+  text-align: left;
+}
+.r-line .ln {
+  flex: none;
+  min-width: 2.2ch;
+  color: var(--text-3);
+  font-size: 0.9em;
+  text-align: right;
+}
+.r-line .tx {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s-res mark {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: var(--found-bg);
+  color: inherit;
+}
+.r-file.sel,
+.r-line.sel {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .r-file:hover,
+  .r-line:hover,
+  .sg-h:hover {
+    background: var(--surface-3);
+  }
+  .chip:hover:not(:has(input:disabled)),
+  .wtc:hover {
+    border-color: var(--border-strong);
+  }
+}
+
+.s-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px 9px;
+  border-top: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: var(--ui-size-xs);
+}
+.s-foot > svg.i {
+  width: 14px;
+  height: 14px;
+  color: var(--text-3);
+}
+.s-foot > span {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.sg-h {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 30px;
+  margin-top: 6px;
+  padding: 0 8px 0 4px;
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+}
+.sg-h > svg.i {
+  width: 12px;
+  height: 12px;
+  color: var(--text-3);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.sg-h[aria-expanded="true"] > svg.i {
+  transform: rotate(90deg);
+}
+.sg-h b {
+  flex: none;
+  font-weight: 600;
+}
+.sg-h .wtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--ui-size-s);
+  white-space: nowrap;
+}
+.sg-h .wtn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sg-h .wtn svg.i {
+  width: 12px;
+  height: 12px;
+}
+.sg-h .n {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: var(--ui-size-xs);
+}
