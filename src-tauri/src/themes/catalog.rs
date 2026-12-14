@@ -14,7 +14,7 @@ pub const BUILTIN_DARK: &str = "builtin/dark";
 
 /// The other built-in Themes, listed after Light and Dark in this order. Their ids are
 /// `builtin/<stem>`; the `/` keeps them apart from every user file stem.
-const MORE_BUILTINS: [(&str, &str); 10] = [
+const OTHER_BUILTINS: [(&str, &str); 10] = [
     (
         "builtin/catppuccin-latte",
         include_str!("builtin/catppuccin-latte.json"),
@@ -145,7 +145,7 @@ pub struct Catalog {
     /// The fallback of each kind: what a missing key or an unusable id resolves to.
     light: Theme,
     dark: Theme,
-    more: Vec<Theme>,
+    others: Vec<Theme>,
     files: BTreeMap<String, UserFile>,
     /// The last name read for every id since launch, so a deleted Theme keeps its label.
     names: HashMap<String, String>,
@@ -160,7 +160,7 @@ impl Catalog {
             folder,
             light: builtin(BUILTIN_LIGHT, include_str!("builtin/light.json")),
             dark: builtin(BUILTIN_DARK, include_str!("builtin/dark.json")),
-            more: MORE_BUILTINS
+            others: OTHER_BUILTINS
                 .iter()
                 .map(|(id, json)| builtin(id, json))
                 .collect(),
@@ -181,7 +181,7 @@ impl Catalog {
         for (stem, path) in theme_files(&self.folder) {
             let read = fs::read_to_string(&path)
                 .map_err(|error| format!("{stem}.json: {error}"))
-                .and_then(|json| file::read(&stem, &json, |kind| self.builtin(kind).clone()));
+                .and_then(|json| file::read(&stem, &json, |kind| self.fallback(kind).clone()));
             let user_file = match read {
                 Ok(read) => {
                     self.names.insert(stem.clone(), read.theme.name.clone());
@@ -223,7 +223,7 @@ impl Catalog {
             entry(&self.dark, ThemeStatus::Ok, Vec::new()),
         ];
         entries.extend(
-            self.more
+            self.others
                 .iter()
                 .map(|theme| entry(theme, ThemeStatus::Ok, Vec::new())),
         );
@@ -245,18 +245,18 @@ impl Catalog {
         entries
     }
 
-    /// The Theme `id` names, or the built-in of `kind` when it has no usable Theme of that kind.
+    /// The Theme `id` names, or the fallback built-in of `kind` when it has no usable Theme of that kind.
     pub fn resolve(&self, id: &str, kind: ThemeKind) -> Theme {
-        let builtin = self.builtin(kind);
-        if id == builtin.id {
-            return builtin.clone();
+        let fallback = self.fallback(kind);
+        if id == fallback.id {
+            return fallback.clone();
         }
-        self.more
+        self.others
             .iter()
             .find(|theme| theme.id == id)
             .or_else(|| self.files.get(id).and_then(|file| file.last_good.as_ref()))
             .filter(|theme| theme.kind == kind)
-            .unwrap_or(builtin)
+            .unwrap_or(fallback)
             .clone()
     }
 
@@ -284,7 +284,7 @@ impl Catalog {
         }
     }
 
-    fn builtin(&self, kind: ThemeKind) -> &Theme {
+    fn fallback(&self, kind: ThemeKind) -> &Theme {
         match kind {
             ThemeKind::Light => &self.light,
             ThemeKind::Dark => &self.dark,
@@ -374,14 +374,14 @@ mod tests {
             .map(|e| e.id)
             .collect();
         assert_eq!(ids[..2], [BUILTIN_LIGHT, BUILTIN_DARK]);
-        assert_eq!(ids.len(), 2 + MORE_BUILTINS.len());
+        assert_eq!(ids.len(), 2 + OTHER_BUILTINS.len());
     }
 
     #[test]
     fn every_built_in_resolves_under_its_own_kind_only() {
-        let catalog = catalog_with("more-built-ins", &[]);
+        let catalog = catalog_with("other-built-ins", &[]);
 
-        for theme in &catalog.more {
+        for theme in &catalog.others {
             let other = match theme.kind {
                 ThemeKind::Light => ThemeKind::Dark,
                 ThemeKind::Dark => ThemeKind::Light,
@@ -397,7 +397,7 @@ mod tests {
         let catalog = catalog_with("readable", &[]);
         let all = [&catalog.light, &catalog.dark]
             .into_iter()
-            .chain(&catalog.more);
+            .chain(&catalog.others);
 
         for theme in all {
             let c = &theme.colors;
