@@ -11,7 +11,7 @@
 - `window_view_hide` / `window_view_show(target)`; `window_view_adopt(project, hiddenWorktrees)` after `registry_add`. The UI never derives `shown`.
 - Git panel `{ open, worktree }` (`window_view_git`): the picked Worktree, else the focused Tab's.
 - Files panel `sidebar { place, pins, recents, openGroups }`, `place` `projects` · `project(path)` · `worktree(path)`: `window_view_go(place)`, `window_view_pin(worktree, pinned)`, `window_view_open_group(id, open)`.
-- Going to a Worktree puts it first in `recents` (at most 8, none pinned). Landings go there: `reach`, an Opening, an `open` `here`. A gone or hidden place is `projects`; gone pins, recents and Groups drop. Old views load at `projects`.
+- Going to a Worktree puts it first in `recents` (at most 8, none pinned). Landings go there: `reach`, an Opening, an `open` `here`. A gone or hidden place is `projects`; gone pins, recents and Groups drop.
 - `windows_get` / `WindowsChanged` list open Windows; `window_focus(label)` fronts one.
 
 Invariants:
@@ -21,7 +21,7 @@ Invariants:
 - Hiding keeps Tabs and closes their Splits; a Project leaving the Registry deletes its Tabs.
 
 **Files:**
-- `src-tauri/src/window_view/` — `mod.rs` commands; `lifecycle.rs` native Windows
+- `src-tauri/src/window_view/` — `mod.rs` commands; `sidebar.rs` Files panel; `lifecycle.rs` native Windows
 **Callers never:** build a `WebviewWindowBuilder`, list Windows in `tauri.conf.json` or set the activation policy outside `window_view/lifecycle.rs`; open a Window from the UI's Tauri API.
 **Check:** `grep -rnE "WebviewWindowBuilder|set_activation_policy" src-tauri/src | grep -v 'window_view/lifecycle.rs'; grep -c '"label"\|"title"' src-tauri/tauri.conf.json`
 **Status:** settled
