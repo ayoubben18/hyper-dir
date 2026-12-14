@@ -9,11 +9,11 @@
 - `diff(worktree, path, from, against) -> Option<Diff { letter, from, hunks, binary, mode, submodule }>`: `against` `all` (HEAD → working tree) · `staged` · `notStaged`; `-U0` hunks; `None` when git lists no change. `from` pairs a staged rename; unmerged is HEAD → working tree, `U`.
 - `blob(worktree, Rev::Head | Rev::Index, path) -> Option<Blob>`: stored `Bytes`, or `TooLarge { size }` over `content::limit`, checked first.
 - `operation(worktree)`: `merging`, `rebasing { step, total }`, `cherryPicking`, `reverting`; `log(worktree, n) -> Vec<Commit { sha, subject, time, unpushed }>` (`unpushed` needs an Upstream).
-- `commit(worktree, rev) -> Option<CommitDetails { sha, author, email, time, message, files, total }>`: hex `rev` only; files against its first parent.
+- `commit(worktree, rev) -> Option<CommitDetails>`: message, author, files against the first parent; hex `rev` only.
 
 Invariants:
 - Read-only: no method writes to a repository; every run sets `GIT_OPTIONAL_LOCKS=0`.
-- A repository's config never runs a command: fsmonitor and filter drivers off (`run.rs`), `git diff` with `--no-ext-diff --no-textconv`, no blob textconv; `--ignore-submodules=dirty`, so nothing runs under a submodule's config.
+- A repository's config never runs a command: fsmonitor and filter drivers off (`run.rs`), `git diff` with `--no-ext-diff --no-textconv`, no blob textconv, no signature checks; `--ignore-submodules=dirty`, so nothing runs under a submodule's config.
 - Non-interactive: `LC_ALL=C`, no pager, no prompts.
 - Error kinds: `gitMissing`, `notARepository`, `bareRepository`, `folderMissing`, `gitFailed` (git's stderr, or a timeout).
 - `Worktree`, `Head`, `Against` are stored: new fields take serde defaults, none renamed.

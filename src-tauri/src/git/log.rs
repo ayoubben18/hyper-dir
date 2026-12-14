@@ -55,6 +55,8 @@ pub struct CommitDetails {
     pub files: Vec<CommitFile>,
     /// Files it changed, all of them.
     pub total: u32,
+    /// Lines added and removed over all of them; binary files count none.
+    pub lines: Lines,
 }
 
 /// One file a commit changed. `letter` is `M`, `A`, `D` or `R` (a copy is `A`, a type change
@@ -113,6 +115,16 @@ pub fn details(header: &[u8], names: &[u8], numstat: &Numstat) -> Option<CommitD
         message: (message.trim_end_matches(|c: char| c == '\0' || c.is_whitespace())).to_string(),
         files,
         total,
+        lines: (numstat.values().flatten()).fold(
+            Lines {
+                added: 0,
+                removed: 0,
+            },
+            |sum, l| Lines {
+                added: sum.added + l.added,
+                removed: sum.removed + l.removed,
+            },
+        ),
     })
 }
 
@@ -179,6 +191,13 @@ mod tests {
         assert_eq!(commit.time, 1_700_000_000.0);
         assert_eq!(commit.message, "fix: a thing\n\nWhy it was broken.");
         assert_eq!(commit.total, 3);
+        assert_eq!(
+            commit.lines,
+            Lines {
+                added: 4,
+                removed: 2
+            }
+        );
         let files: Vec<_> = (commit.files.iter())
             .map(|f| {
                 (

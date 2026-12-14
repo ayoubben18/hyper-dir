@@ -13,24 +13,15 @@ import {
   useResource,
   type Worktree,
 } from "../core";
-import { FileIcon } from "../file-icons";
 import { sameFile } from "../reader/labels";
 import { ProjectAvatar } from "../shell/avatar";
 import { Icon } from "../shell/icons";
 import { plural } from "../shell/plural";
 import { useShown } from "../shell/shown";
 import { BranchName } from "../shell/worktree-row";
-import { ChangeRow } from "./change-row";
-import { byWorktree, changeName, letterClass, unlisted } from "./changes";
-import {
-  AheadBehind,
-  ChangedPill,
-  CheckedLine,
-  LineCounts,
-  StatusLetter,
-  useNow,
-  WorktreeBadges,
-} from "./marks";
+import { ChangedFile, ChangeRow } from "./change-row";
+import { byWorktree, letterClass, unlisted } from "./changes";
+import { AheadBehind, ChangedPill, CheckedLine, LineCounts, useNow, WorktreeBadges } from "./marks";
 import { relativeTime } from "./relative-time";
 
 const EMPTY = "Open a file or pick a worktree in Files to see its git status.";
@@ -324,8 +315,6 @@ function CommitCard({ worktree, sha }: { worktree: string; sha: string }) {
 function CommitBody({ commit }: { commit: CommitDetails }) {
   const [subject, ...body] = commit.message.split("\n");
   const rest = body.join("\n").trim();
-  const added = commit.files.reduce((sum, f) => sum + (f.lines?.added ?? 0), 0);
-  const removed = commit.files.reduce((sum, f) => sum + (f.lines?.removed ?? 0), 0);
   return (
     <div className="cmd">
       <p className="cmd-s">{subject}</p>
@@ -347,24 +336,13 @@ function CommitBody({ commit }: { commit: CommitDetails }) {
       </div>
       <div className="cmd-f">
         {plural(commit.total, "file")} changed
-        <LineCounts lines={{ added, removed }} />
+        <LineCounts lines={commit.lines} />
       </div>
-      {commit.files.map((file) => {
-        const { name, folder } = changeName(file);
-        return (
-          <div key={file.path} className={`tr ${letterClass(file.letter)}`} title={file.path}>
-            <StatusLetter letter={file.letter} />
-            <FileIcon name={file.path.slice(file.path.lastIndexOf("/") + 1)} />
-            <span className="nm">{name}</span>
-            {folder && (
-              <span className="dir-t">
-                <span>{folder}</span>
-              </span>
-            )}
-            <LineCounts lines={file.lines} />
-          </div>
-        );
-      })}
+      {commit.files.map((file) => (
+        <div key={file.path} className={`tr ${letterClass(file.letter)}`} title={file.path}>
+          <ChangedFile change={file} letter={file.letter} lines={file.lines} />
+        </div>
+      ))}
       {commit.total > commit.files.length && (
         <p className="hint">and {commit.total - commit.files.length} more</p>
       )}

@@ -20,7 +20,6 @@ type ChangeRowProps = {
 /** One changed file. A click opens its Diff as a tree click opens a file: the Preview tab, kept on a double-click. */
 export function ChangeRow({ worktree, change, letter, lines, side, against, on }: ChangeRowProps) {
   const open = useCommand((c) => c.windowViewOpen);
-  const { name, folder } = changeName(change);
   const pick = (keep: boolean) =>
     void open.run({
       worktree,
@@ -39,8 +38,28 @@ export function ChangeRow({ worktree, change, letter, lines, side, against, on }
       onClick={() => pick(false)}
       onDoubleClick={() => pick(true)}
     >
+      <ChangedFile change={change} letter={letter} lines={lines} side={side} />
+    </button>
+  );
+}
+
+/** A changed file's letter, icon, name, folder hint and counts: a row's inside. */
+export function ChangedFile({
+  change,
+  letter,
+  lines,
+  side,
+}: {
+  change: Pick<Change, "path" | "from">;
+  letter: Letter;
+  lines: Lines | null;
+  side?: string;
+}) {
+  const { name, folder } = changeName(change);
+  return (
+    <>
       <StatusLetter letter={letter} side={side} />
-      <FileIcon name={name} />
+      <FileIcon name={change.path.slice(change.path.lastIndexOf("/") + 1)} />
       <span className="nm">{name}</span>
       {folder && (
         <span className="dir-t">
@@ -48,6 +67,6 @@ export function ChangeRow({ worktree, change, letter, lines, side, against, on }
         </span>
       )}
       <LineCounts lines={lines} />
-    </button>
+    </>
   );
 }

@@ -406,8 +406,8 @@ function Empty({
   const { status } = results;
   if (status.kind === "invalidQuery") {
     return (
-      <p className="spot-note spot-invalid" role="alert" title={status.message}>
-        Invalid pattern: {patternError(status.message)}
+      <p className="spot-note spot-invalid" role="alert">
+        Invalid pattern: {status.message}
       </p>
     );
   }
@@ -420,13 +420,6 @@ function Empty({
     );
   }
   return <p className="spot-note">Searching…</p>;
-}
-
-/** The regex crate's report ("regex parse error: … error: unclosed group") as its last line. */
-function patternError(message: string): string {
-  const lines = message.trim().split("\n");
-  const last = lines.at(-1) ?? message;
-  return last.startsWith("error: ") ? last.slice(7) : last;
 }
 
 /** The keys, how the run stands, and what it leaves out. */

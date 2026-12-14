@@ -359,6 +359,8 @@ export type CommitDetails_Deserialize = {
 	files: CommitFile_Deserialize[],
 	/**  Files it changed, all of them. */
 	total: number,
+	/**  Lines added and removed over all of them; binary files count none. */
+	lines: Lines,
 };
 
 /**  One commit in full, as the Git panel opens it. */
@@ -378,6 +380,8 @@ export type CommitDetails_Serialize = {
 	files: CommitFile_Serialize[],
 	/**  Files it changed, all of them. */
 	total: number,
+	/**  Lines added and removed over all of them; binary files count none. */
+	lines: Lines,
 };
 
 /**

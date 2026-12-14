@@ -21,7 +21,8 @@ const COMPILED_LIMIT: usize = 10 * 1024 * 1024;
 const SNIPPET: usize = 200;
 const LEAD: usize = 40;
 
-/// Literal unless `regex`; smart case unless `match_case`. Fails with the pattern's error.
+/// Literal unless `regex`; smart case unless `match_case`. Fails with the pattern's error,
+/// its cause alone ("unclosed group"), not the regex crate's multi-line report.
 pub fn content(query: &Query) -> Result<RegexMatcher, String> {
     RegexMatcherBuilder::new()
         .fixed_strings(!query.regex)
@@ -32,7 +33,13 @@ pub fn content(query: &Query) -> Result<RegexMatcher, String> {
         .size_limit(COMPILED_LIMIT)
         .dfa_size_limit(COMPILED_LIMIT)
         .build(&query.text)
-        .map_err(|error| error.to_string())
+        .map_err(|error| cause(&error.to_string()))
+}
+
+/// The last line of the regex crate's report, without its `error: ` lead.
+fn cause(report: &str) -> String {
+    let last = report.trim().lines().last().unwrap_or(report);
+    last.strip_prefix("error: ").unwrap_or(last).to_owned()
 }
 
 /// Every match on each line as `(line from 0, UTF-16 range)`, in reading order.
@@ -244,6 +251,15 @@ mod tests {
             match_case: false,
             whole_word: false,
         }
+    }
+
+    #[test]
+    fn a_bad_pattern_fails_with_its_cause_alone() {
+        let bad = Query {
+            regex: true,
+            ..query("foo(bar")
+        };
+        assert_eq!(content(&bad).err().as_deref(), Some("unclosed group"));
     }
 
     fn spans(found: &[(u32, Span)]) -> Vec<(u32, u32, u32)> {

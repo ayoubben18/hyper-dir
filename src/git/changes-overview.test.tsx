@@ -228,6 +228,7 @@ test("a recent commit opens in full: its message, author, hash and the files it 
                 { path: "logo.png", from: null, letter: "A", lines: null },
               ],
               total: 2,
+              lines: { added: 12, removed: 3 },
             },
           };
         },

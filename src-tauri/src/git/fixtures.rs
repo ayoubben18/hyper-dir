@@ -37,6 +37,13 @@ pub fn git(folder: &Path, args: &[&str]) {
     assert!(output.status.success(), "git {args:?}: {output:?}");
 }
 
+/// Like `git`, returning its stdout, trimmed.
+pub fn git_out(folder: &Path, args: &[&str]) -> String {
+    let output = run(folder, args);
+    assert!(output.status.success(), "git {args:?}: {output:?}");
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
 /// Like `git`, for a step that must fail, such as a merge that conflicts.
 pub fn git_fails(folder: &Path, args: &[&str]) {
     let output = run(folder, args);

@@ -424,6 +424,8 @@ impl Repository {
                 "-M",
                 "--diff-merges=first-parent",
                 "--no-color",
+                // `log.showSignature` would run the repository's `gpg.program`.
+                "--no-show-signature",
             ];
             args.extend_from_slice(&DIFF_SAFETY);
             args.extend([sha.as_str(), "--"]);
@@ -486,7 +488,7 @@ fn canonical_folder(path: &Path) -> CoreResult<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fixtures::{TempDir, git, git_fails};
+    use fixtures::{TempDir, git, git_fails, git_out};
 
     fn kind_of(result: CoreResult<Repository>) -> CoreErrorKind {
         match result {
@@ -576,6 +578,52 @@ mod tests {
             !ran.exists(),
             "git ran the repository's core.fsmonitor command"
         );
+    }
+
+    #[test]
+    fn reading_a_signed_commit_never_runs_the_repositorys_gpg_program() {
+        let temp = TempDir::new();
+        let app = temp.0.join("app");
+        fs::create_dir_all(&app).unwrap();
+        git(&app, &["init", "-q", "-b", "main"]);
+        fs::write(app.join("a.txt"), "a\n").unwrap();
+        git(&app, &["add", "."]);
+        git(&app, &["commit", "-q", "-m", "first"]);
+        // A commit carrying a signature, which `log.showSignature` would have git verify.
+        let tree = git_out(&app, &["rev-parse", "HEAD^{tree}"]);
+        let object = temp.0.join("commit");
+        fs::write(
+            &object,
+            format!(
+                "tree {tree}\nauthor T <t@x> 1700000000 +0000\ncommitter T <t@x> 1700000000 +0000\n\
+                 gpgsig -----BEGIN PGP SIGNATURE-----\n \n -----END PGP SIGNATURE-----\n\nsigned\n"
+            ),
+        )
+        .unwrap();
+        let sha = git_out(
+            &app,
+            &[
+                "hash-object",
+                "-t",
+                "commit",
+                "-w",
+                object.to_str().unwrap(),
+            ],
+        );
+        let ran = temp.0.join("ran");
+        let program = temp.0.join("gpg.sh");
+        fs::write(&program, format!("#!/bin/sh\ntouch '{}'\n", ran.display())).unwrap();
+        fs::set_permissions(
+            &program,
+            std::os::unix::fs::PermissionsExt::from_mode(0o755),
+        )
+        .unwrap();
+        git(&app, &["config", "gpg.program", program.to_str().unwrap()]);
+        git(&app, &["config", "log.showSignature", "true"]);
+
+        let repository = Repository::discover(&app).unwrap();
+        assert!(repository.commit(&app, &sha).unwrap().is_some());
+        assert!(!ran.exists(), "git ran the repository's gpg.program");
     }
 
     #[test]
