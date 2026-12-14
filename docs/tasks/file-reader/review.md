@@ -38,10 +38,11 @@ Applied in place (commit 44f79e6): tech-stack opener use, Highlighter → settle
 ## PR review
 PR #6. Applied (refactor(file-reader): PR review fixes): `file_read` returns `binary` for a non-regular file instead of blocking on a FIFO [security]; one `touches(path)` stale check for `file` and `filesExist` [rules]; `showHere` / `tabKey` in `labels.ts` replace three inline copies each [rules]; `search.md` records Find's UI-side matcher under **Exceptions** [seams].
 
-### ⬜ [rules] Two modules each ask git which paths it ignores
+### ✅ [rules] Two modules each ask git which paths it ignores
 - **Files**: src-tauri/src/worktree_files/folder.rs (`mark_ignored`), src-tauri/src/window_view/mod.rs (`follow`)
 - **Why it matters**: both know to discover the repository from the Project and query a Worktree; a change to how ignore marks resolve needs two edits.
 - **Suggested change**: one Worktree files function "ignored paths of a Worktree" that both call (changes that seam's interface).
+- **Resolved** in 7ea2543: `worktree_files::ignored(project, worktree, paths)`, called by `folder::list` and `window_view::follow`; seam doc updated.
 
 Seams: clean after the fix. Security: clean after the fix (confinement, `external_open` scheme check, sanitizer, CSP and capabilities verified).
 

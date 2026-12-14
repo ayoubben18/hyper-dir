@@ -10,7 +10,7 @@
 Invariants:
 - A path that escapes its Worktree (`..`, an absolute path, a symlink pointing outside, anything under `.git/`) fails as `outsideWorktree`; an unregistered Worktree fails as `notRegistered`.
 - Limits live in `content.rs` (`classify(name, bytes) -> FileContent`, `limit(name)`), shared with git blobs: text up to 10 MB (`plain` above ~1 MB: shown uncoloured), images up to 20 MB, binary = a NUL byte in the first 8 KB, invalid UTF-8 decoded with `lossy: true`. `read` checks `limit` before reading.
-- Ignored marks come from the Git seam (`Repository::ignored`); this module never parses ignore files.
+- Ignored marks come from the Git seam (`Repository::ignored`), through `ignored(project, worktree, paths)`, which `window_view` also calls; this module never parses ignore files.
 - Every read runs off the main thread and carries a fresh `revision` (Core bridge, `stale` resources).
 
 **Files:**

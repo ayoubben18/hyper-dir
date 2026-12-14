@@ -30,12 +30,40 @@ pub use status::{Letter, Lines, WorktreeStatus};
 pub use worktree::Worktree;
 
 /// Every `git diff` runs with these, so a repository's config never runs an external diff
-/// (`diff.external`, `diff.<driver>.command`) or a textconv command.
-const DIFF_SAFETY: [&str; 2] = ["--no-ext-diff", "--no-textconv"];
+/// (`diff.external`, `diff.<driver>.command`) or a textconv command, and a submodule's
+/// config never runs at all (`SUBMODULES_UNREAD`).
+const DIFF_SAFETY: [&str; 3] = ["--no-ext-diff", "--no-textconv", SUBMODULES_UNREAD];
+
+/// `status` and `diff` check a submodule's working tree by running git inside it, under the
+/// submodule's own config, whose filter drivers `run.rs` never sees. With this a submodule
+/// counts as changed only when it points at another commit, never for edits inside it.
+const SUBMODULES_UNREAD: &str = "--ignore-submodules=dirty";
 
 /// A non-bare repository, held by its Main worktree.
 pub struct Repository {
     main_worktree: PathBuf,
+}
+
+/// What one look at a folder learned: its repository, every Worktree, and where in them the
+/// folder sits.
+pub struct Located {
+    pub repository: Repository,
+    /// As `worktrees()` lists them.
+    pub worktrees: Vec<Worktree>,
+    /// The folder, canonical.
+    pub folder: PathBuf,
+    /// The Worktree holding the folder: the deepest, when one is nested in another.
+    pub worktree: PathBuf,
+    pub place: Place,
+}
+
+/// Where a located folder sits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    MainWorktree,
+    LinkedWorktree,
+    /// Any other folder inside a Worktree, its git dir included.
+    Subfolder,
 }
 
 impl Repository {
@@ -44,8 +72,14 @@ impl Repository {
     /// `folderMissing`, `notARepository` (also for a file), `bareRepository` (also for a
     /// linked worktree of a bare repository), `gitMissing` or `gitFailed`.
     pub fn discover(path: &Path) -> CoreResult<Self> {
-        let main = list(path)?
-            .into_iter()
+        Ok(Self::locate(path)?.repository)
+    }
+
+    /// `discover`, keeping what git said on the way: one git run. Fails as `discover`.
+    pub fn locate(path: &Path) -> CoreResult<Located> {
+        let folder = canonical_folder(path)?;
+        let worktrees = list(&folder)?;
+        let main = (worktrees.iter())
             .find(|worktree| worktree.main)
             .ok_or_else(|| {
                 CoreError::new(
@@ -53,13 +87,30 @@ impl Repository {
                     format!("{} is in a bare repository", path.display()),
                 )
             })?;
-        Ok(Self {
-            main_worktree: canonical_folder(&main.path)?,
+        let main_worktree = canonical_folder(&main.path)?;
+        let worktree = (worktrees.iter())
+            .map(|worktree| &worktree.path)
+            .filter(|worktree| folder.starts_with(worktree))
+            .max_by_key(|worktree| worktree.components().count())
+            .cloned()
+            .unwrap_or_else(|| main_worktree.clone());
+        let place = if folder == main_worktree {
+            Place::MainWorktree
+        } else if folder == worktree {
+            Place::LinkedWorktree
+        } else {
+            Place::Subfolder
+        };
+        Ok(Located {
+            repository: Self { main_worktree },
+            worktrees,
+            folder,
+            worktree,
+            place,
         })
     }
 
-    /// Canonical, so it can be compared with a canonicalized input to tell whether
-    /// `discover` resolved away from the folder it was given.
+    /// Canonical.
     pub fn main_worktree(&self) -> &Path {
         &self.main_worktree
     }
@@ -67,7 +118,7 @@ impl Repository {
     /// The Main worktree first, then linked ones in git's order. `folderMissing` once the
     /// Main worktree's folder is gone.
     pub fn worktrees(&self) -> CoreResult<Vec<Worktree>> {
-        list(&self.main_worktree)
+        list(&canonical_folder(&self.main_worktree)?)
     }
 
     /// Where git keeps the repository's state, to tell what a change under a git dir means.
@@ -140,7 +191,14 @@ impl Repository {
     pub fn status(&self, worktree: &Path) -> CoreResult<WorktreeStatus> {
         let output = run::git(
             worktree,
-            &["status", "--porcelain=v2", "-z", "--branch", "-uall"],
+            &[
+                "status",
+                "--porcelain=v2",
+                "-z",
+                "--branch",
+                "-uall",
+                SUBMODULES_UNREAD,
+            ],
         )?;
         let status::Parsed { mut status, born } = status::parse(&output);
         if status
@@ -365,9 +423,9 @@ fn git_dir(folder: &Path, which: &str) -> CoreResult<PathBuf> {
     canonical_folder(Path::new(String::from_utf8_lossy(&output).trim()))
 }
 
+/// `folder` canonical.
 fn list(folder: &Path) -> CoreResult<Vec<Worktree>> {
-    let folder = canonical_folder(folder)?;
-    let output = run::git(&folder, &["worktree", "list", "--porcelain", "-z"])?;
+    let output = run::git(folder, &["worktree", "list", "--porcelain", "-z"])?;
     Ok(worktree::parse(&output))
 }
 
@@ -421,7 +479,20 @@ mod tests {
 
         let worktrees = Repository::discover(&linked).unwrap().worktrees().unwrap();
         let listed: Vec<_> = worktrees.iter().map(|w| (w.path.clone(), w.main)).collect();
-        assert_eq!(listed, [(app.clone(), true), (linked, false)]);
+        assert_eq!(listed, [(app.clone(), true), (linked.clone(), false)]);
+
+        let place = |folder: &Path| {
+            let located = Repository::locate(folder).unwrap();
+            assert_eq!(located.worktrees, worktrees, "from {}", folder.display());
+            (located.place, located.worktree)
+        };
+        assert_eq!(place(&app), (Place::MainWorktree, app.clone()));
+        assert_eq!(place(&linked), (Place::LinkedWorktree, linked.clone()));
+        assert_eq!(
+            place(&app.join("src/deep")),
+            (Place::Subfolder, app.clone())
+        );
+        assert_eq!(place(&app.join(".git")), (Place::Subfolder, app));
     }
 
     #[test]
@@ -566,6 +637,63 @@ mod tests {
                 removed: 0
             })
         );
+    }
+
+    #[test]
+    fn status_and_diff_never_run_a_filter_driver_from_a_submodules_config() {
+        let temp = TempDir::new();
+        let lib = temp.0.join("lib");
+        let app = temp.0.join("app");
+        let ran = temp.0.join("filter ran");
+        for folder in [&lib, &app] {
+            fs::create_dir_all(folder).unwrap();
+            git(folder, &["init", "-q", "-b", "main"]);
+            fs::write(folder.join("f.txt"), "a\n").unwrap();
+            git(folder, &["add", "."]);
+            git(folder, &["commit", "-q", "-m", "first"]);
+        }
+        git(
+            &app,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "add",
+                "-q",
+                lib.to_str().unwrap(),
+                "sub",
+            ],
+        );
+        git(&app, &["commit", "-q", "-m", "sub"]);
+        let sub = app.join("sub");
+        let clean = format!("touch '{}'; cat", ran.display());
+        git(&sub, &["config", "filter.y.clean", &clean]);
+        git(&sub, &["config", "filter.y.required", "true"]);
+        fs::write(sub.join(".gitattributes"), "* filter=y\n").unwrap();
+        // Same size, new content: git has to re-read the file, through its clean filter.
+        fs::write(sub.join("f.txt"), "b\n").unwrap();
+        fs::write(app.join("f.txt"), "a\nb\n").unwrap();
+
+        let repository = Repository::discover(&app).unwrap();
+        let listed = |repository: &Repository| {
+            let status = repository.status(&app).unwrap();
+            (status.changes.iter())
+                .map(|change| change.path.to_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            listed(&repository),
+            ["f.txt"],
+            "edits inside it don't count"
+        );
+        repository
+            .diff(&app, Path::new("sub"), None, Against::All)
+            .unwrap();
+        assert!(!ran.exists(), "a submodule's clean filter ran");
+
+        fs::remove_file(sub.join(".gitattributes")).unwrap();
+        git(&sub, &["commit", "-q", "-am", "b"]);
+        assert_eq!(listed(&repository), ["f.txt", "sub"], "a new commit does");
     }
 
     #[test]

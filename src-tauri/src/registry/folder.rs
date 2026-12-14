@@ -1,13 +1,10 @@
 use serde::Serialize;
 use specta::Type;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 use super::project::Refreshed;
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
-use crate::git::{Repository, Worktree};
+use crate::git::{Place, Repository, Worktree};
 
 /// Set when the chosen folder is not the Main worktree it resolved to.
 #[derive(Debug, Clone, Serialize, Type)]
@@ -51,35 +48,25 @@ pub fn typed_folder(typed: &str, home: &Path) -> CoreResult<PathBuf> {
 
 /// Blocks on git.
 pub fn discover(folder: &Path) -> CoreResult<Discovered> {
-    let repository = Repository::discover(folder)?;
-    let worktrees = repository.worktrees()?;
-    let main_worktree = repository.main_worktree().to_path_buf();
-    let chosen = fs::canonicalize(folder)?;
-    let worktree = (worktrees.iter())
-        .map(|worktree| &worktree.path)
-        .filter(|path| chosen.starts_with(path))
-        .max_by_key(|path| path.components().count())
-        .cloned()
-        .unwrap_or_else(|| main_worktree.clone());
-    let resolved_from = (chosen != main_worktree).then(|| {
-        if chosen == worktree {
-            ResolvedFrom::LinkedWorktree { folder: chosen }
-        } else {
-            ResolvedFrom::Subfolder { folder: chosen }
-        }
-    });
+    let located = Repository::locate(folder)?;
+    let chosen = located.folder;
+    let resolved_from = match located.place {
+        Place::MainWorktree => None,
+        Place::LinkedWorktree => Some(ResolvedFrom::LinkedWorktree { folder: chosen }),
+        Place::Subfolder => Some(ResolvedFrom::Subfolder { folder: chosen }),
+    };
     Ok(Discovered {
-        main_worktree,
-        worktrees,
-        worktree,
+        main_worktree: located.repository.main_worktree().to_path_buf(),
+        worktrees: located.worktrees,
+        worktree: located.worktree,
         resolved_from,
     })
 }
 
 /// Blocks on git. `None` when git failed for another reason than the folder being gone.
 pub fn refresh(project: &Path) -> Option<Refreshed> {
-    match Repository::discover(project).and_then(|repository| repository.worktrees()) {
-        Ok(worktrees) => Some(Refreshed::Worktrees(worktrees)),
+    match Repository::locate(project) {
+        Ok(located) => Some(Refreshed::Worktrees(located.worktrees)),
         Err(error) if matches!(error.kind, CoreErrorKind::FolderMissing) => {
             Some(Refreshed::Missing)
         }
@@ -90,6 +77,7 @@ pub fn refresh(project: &Path) -> Option<Refreshed> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn a_typed_path_has_its_tilde_expanded_and_trailing_slashes_trimmed() {

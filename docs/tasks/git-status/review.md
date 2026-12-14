@@ -48,7 +48,8 @@ Applied ✅ (refactor commit after 873ef00):
 Fixed ✅ (873ef00, `fix(git-status)`):
 - [security] `git status` / `git diff` ran a file's clean filter, so a driver in a folder's `.git/config` executed a command at launch and on every change. The runner (`git/run.rs`) now passes `-c filter.<n>.{clean,smudge,process}=` and `required=false` for every driver from local or worktree config; global drivers (Git LFS) stay. Test `status_never_runs_a_filter_driver_from_the_repository_config`: red with the override removed ("the repository's clean filter ran"), green restored.
 
-### ⬜ [security, needs-judgment] submodules' own filter drivers
+### ✅ [security] submodules' own filter drivers
 - **Where**: `Repository::status` (`status` and `diff` recurse into populated submodules to check them dirty).
 - **Why it matters**: the override lists only the parent repository's drivers; a filter defined in a submodule's config (`.git/modules/<name>/config`) can still run.
 - **Suggested change**: pass `--ignore-submodules=dirty` to `status` and the numstat diffs (a submodule then shows M only for a new commit, not for edits inside it), or list drivers per submodule.
+- **Resolved** in 35b301f: `status` and every diff pass `--ignore-submodules=dirty`; test `status_and_diff_never_run_a_filter_driver_from_a_submodules_config` (red before, green after).

@@ -18,11 +18,14 @@ export const commands = {
 	registryGet: (options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_get", undefined, options)),
 	/** The native folder picker, as a sheet on the calling Window. `null` when cancelled. */
 	registryPickFolder: (options?: InvokeOptions) => typedError<string | null, CoreError>(__TAURI_INVOKE("registry_pick_folder", undefined, options)),
-	/** Resolves a typed or picked folder to the Project it would add. */
+	/**
+	 * Resolves a typed or picked folder to the Project it would add. Fails as `registry_add`,
+	 * `alreadyRegistered` included, without saving anything.
+	 */
 	registryInspect: (path: string, options?: InvokeOptions) => typedError<Candidate_Serialize, CoreError>(__TAURI_INVOKE("registry_inspect", { path }, options)),
 	/**
 	 * Discovers the folder again rather than trusting an earlier `registry_inspect`.
-	 * `alreadyRegistered` when its Project is one already.
+	 * `alreadyRegistered` when its Project is one already, saving nothing.
 	 */
 	registryAdd: (path: string, options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_add", { path }, options)),
 	/** Takes the Project off the list; its files are never touched. */
@@ -251,8 +254,6 @@ export type Candidate_Deserialize = {
 	name: string,
 	worktrees: Worktree[],
 	resolvedFrom?: ResolvedFrom | null,
-	/**  `name` is then the registered Project's name. */
-	alreadyRegistered: boolean,
 };
 
 /**  A folder as it would be added; nothing is saved until `registry_add`. */
@@ -262,8 +263,6 @@ export type Candidate_Serialize = {
 	name: string,
 	worktrees: Worktree[],
 	resolvedFrom: ResolvedFrom | null,
-	/**  `name` is then the registered Project's name. */
-	alreadyRegistered: boolean,
 };
 
 /**  A limit on one run's results; past it, the rest are left out. */

@@ -15,7 +15,7 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 - **Word diff:** `diff` 9.0.0 (`diffWordsWithSpace`), only in `src/reader/diff/words.ts`; line diffs come from git.
 - **Markdown:** `react-markdown` 10.1.0, `remark-gfm` 4.0.1, `rehype-raw` 7.0.0, `rehype-sanitize` 6.0.0 (+ `@types/hast` 3.0.5, dev), only in `src/reader/markdown/` (GitHub schema, `style` stripped; heading slugs built there).
 - **UI:** `@tanstack/react-virtual` 3.14.34 (only in `src/reader/virtual-rows.tsx`); React 19.3.1, TypeScript 7.0.2 (typecheck only), Vite 8.4.2 + `@vitejs/plugin-react` 6.3.1, build target `safari16`.
-- **File icons:** `material-icon-theme` 5.41.0 (MIT), its SVGs only, in `src/file-icons/`.
+- **File icons:** `material-icon-theme` 5.41.0 (MIT) SVGs, `src/file-icons/`.
 - **Fonts:** `@fontsource/geist-sans`, `@fontsource/geist-mono` 5.3.1 (`Geist Sans`, `Geist Mono`).
 - **Lint/format:** Biome 2.6.10, `rustfmt`, `clippy`.
 - **Tooling:** pnpm, Node 24 (Vitest requires `^24`).
@@ -26,8 +26,8 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 - `settings_get` → `Settings`; `settings_update(changes)` → `Settings` (fields optional). `terminalApp` (empty = Terminal); `diffStyle` (`unified` · `sideBySide`) clears every Split's override; `searchHotkey` (`Ctrl+Alt+Space`; `null` = off); `launchAtLogin`.
 - `themes_get` → `Themes { revision, entries, light, dark }`; entries carry `status` (`ok` · `invalid` · `missing`), its `problems` lines, and `kind: null` for a file broken since launch.
 - `theme_create_from_current(kind)` writes the shown Theme to a new file, revealed; `themes_open_folder`.
-- `registry_get` → `Registry`; `registry_pick_folder` → folder path or `null` (native sheet); `registry_inspect(path)` → `Candidate` (Main worktree, name, Worktrees, how the path resolved, `alreadyRegistered`).
-- `registry_add(path)`, `registry_remove(path)`, `registry_refresh` → `Registry`; `registry_add` refuses a registered folder as `alreadyRegistered` (`registry::register`, shared with `open_paths`).
+- `registry_get` → `Registry`; `registry_pick_folder` → folder path or `null` (native sheet); `registry_inspect(path)` → `Candidate` (Main worktree, name, Worktrees, how the path resolved).
+- `registry_add(path)`, `registry_remove(path)`, `registry_refresh` → `Registry`; inspect/add refuse a registered folder (`alreadyRegistered`), saving nothing; `open_paths`'s `registry::register` refreshes it.
 - `folder_list(worktree, folder)` → `Folder { revision, entries }` (`name`, `kind`, `ignored`; folders first, `.git` left out); paths confined, else `outsideWorktree` / `notRegistered`.
 - `file_read(worktree, path)` → `ReadFile { revision, content }`, `content` `text { text, lossy, plain }` · `image { mime, base64 }` · `binary { size }` · `tooLarge { size }` · `missing`; a gone Worktree fails as `folderMissing` / `notRegistered`.
 - `file_reveal(worktree, path)` reveals it in Finder; `files_exist(worktree, paths)` → `FilesExist { revision, exist }` (per path: a file inside the Worktree).

@@ -23,7 +23,6 @@ use tauri_specta::Event;
 
 use crate::blocking::{detach, off_main};
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
-use crate::git::Repository;
 use crate::registry::{Project, Registry, RegistryChanged, RegistryState};
 use crate::settings::{DiffStyle, SettingsChanged, SettingsState};
 use crate::store::Store;
@@ -450,12 +449,7 @@ fn follow(app: &AppHandle, window: &WebviewWindow, project: &Path, worktree: &Pa
     let state = app.state::<WindowViewState>();
     let _following = state.following.lock().unwrap();
     let paths = current_view(app, window.label()).read_paths(project, worktree);
-    let ignored = if paths.is_empty() {
-        Ok(Vec::new())
-    } else {
-        Repository::discover(project).and_then(|repository| repository.ignored(worktree, &paths))
-    };
-    if let Ok(ignored) = ignored {
+    if let Ok(ignored) = worktree_files::ignored(project, worktree, &paths) {
         app.state::<WorktreeWatchState>()
             .follow(window, worktree, ignored);
     }
