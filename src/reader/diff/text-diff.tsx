@@ -28,6 +28,7 @@ import {
   type UnifiedRow,
   unifiedRows,
 } from "./rows";
+import { DIFF_STYLES } from "./style";
 import type { Unfolded } from "./unfolded";
 import { type WordMarks, wordMarks } from "./words";
 
@@ -235,11 +236,6 @@ export function TextDiff({
   );
 }
 
-const STYLES: [DiffStyle, string][] = [
-  ["unified", "Unified"],
-  ["sideBySide", "Side by side"],
-];
-
 /** Unified / Side by side, overriding the Setting in this Split. */
 function StyleSwitch({ split, index, style }: { split: Split; index: number; style: DiffStyle }) {
   const setView = useCommand((c) => c.windowViewSplitView);
@@ -248,7 +244,7 @@ function StyleSwitch({ split, index, style }: { split: Split; index: number; sty
       label="Diff style"
       name={`style-${index}`}
       value={style}
-      options={STYLES}
+      options={DIFF_STYLES}
       onChange={(next) => void setView.run(index, split.view, split.against, next)}
     />
   );

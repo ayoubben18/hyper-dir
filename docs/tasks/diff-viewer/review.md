@@ -25,8 +25,18 @@
 - [reusability-inspector] `useNarrow`, `useChangeKeys`, `verified`, `head_or_empty_tree`: no existing helper to reuse
 
 ## Architecture sync
-Applied in place: **Diff style** term and its place in **Settings** — CONTEXT.md (commit "docs(diff-viewer): sync architecture docs"). Seam docs, tech-stack Entry Points and dependencies were already in sync; every seam Check grep is empty.
+Applied in place: **Diff style** term and its place in **Settings** — CONTEXT.md (commit "docs(diff-viewer): sync architecture docs"). Seam docs, tech-stack Entry Points and dependencies were already in sync; every seam Check the diff touches is empty (theme-tokens' Check matches `src/search/search.css:243`, already on main, outside this diff).
 
 ### ⬜ "Changes" also labels a Split's Diff view on screen → `/domain-model`
 - **Where**: `src/reader/split.tsx` header switch `File | Changes +a −d`; in CONTEXT.md **Changes** is a Worktree's uncommitted differences.
 - **Proposed**: a Flagged ambiguities line in CONTEXT.md — the label stays, the language calls the view the **Diff**. The task decided "a label only"; recording it in the glossary is a domain call.
+
+## PR review
+PR #10 — seams: clean · rules: 1 finding, applied · security: clean (every changed file in the ledger).
+
+### Applied ✅ (commit "refactor(diff-viewer): PR review fixes")
+- [rules] the Diff style options and the 620 px side-by-side minimum were copied into the Settings panel; both now live in `src/reader/diff/style.ts`, used by the Diff bar, the narrow check and the Settings row
+
+### Open ⬜
+- none new; the open post-implementation finding (`window_view_split_view` resends every field) stands
+- [seams, outside this diff] the theme-tokens Check matches `src/search/search.css:243` (`font-size: 0.9em`) while the seam says `settled` — from cross-project-search, on main

@@ -13,6 +13,7 @@ import {
   useCommand,
   useResource,
 } from "../core";
+import { DIFF_STYLES, SIDE_BY_SIDE_MIN } from "../reader/diff/style";
 
 export function SettingsPanel() {
   const state = useResource(settings);
@@ -73,12 +74,9 @@ export function SettingsPanel() {
       <Segmented<DiffStyle>
         label="Diff style"
         value={current.diffStyle}
-        options={[
-          ["unified", "Unified"],
-          ["sideBySide", "Side by side"],
-        ]}
+        options={DIFF_STYLES}
         onChange={(diffStyle) => change({ diffStyle })}
-        note="Side by side needs a split at least 620 pixels wide; narrower splits show unified."
+        note={`Side by side needs a split at least ${SIDE_BY_SIDE_MIN} pixels wide; narrower splits show unified.`}
       />
       <TerminalApp
         value={current.terminalApp}

@@ -20,14 +20,12 @@ import { Note, sizeText } from "../file-view";
 import type { Find, SetFind } from "../find";
 import { languageOf } from "../highlight";
 import { Seg } from "../seg";
+import { SIDE_BY_SIDE_MIN } from "./style";
 import { TextDiff } from "./text-diff";
 import type { Unfolded } from "./unfolded";
 import "./diff.css";
 
 export { type Unfolded, useUnfolded } from "./unfolded";
-
-/** Narrower than this, a Split shows side by side as unified. */
-const SIDE_BY_SIDE_MIN = 620;
 
 type DiffViewProps = {
   file: TabFile;
