@@ -9,9 +9,7 @@ use tauri::{AppHandle, Manager};
 
 use super::view::{OpenTarget, Place, WindowView};
 use super::visibility::Visibility;
-use super::{
-    change, follow, lifecycle, not_registered, registered_owner, registered_project, views,
-};
+use super::{change, lifecycle, not_registered, registered_owner, registered_project, views};
 use crate::error::CoreResult;
 use crate::registry::{Registry, RegistryState};
 use crate::worktree_files;
@@ -73,9 +71,6 @@ fn show(app: &AppHandle, opening: Opening) -> CoreResult<String> {
     lifecycle::front(app, &label)?;
     if let Some(land) = &target.land {
         change(app, &label, |view| land.apply(view))?;
-        if let Some(window) = app.get_webview_window(&label) {
-            follow(app, &window, &land.project, &land.worktree);
-        }
     }
     Ok(label)
 }

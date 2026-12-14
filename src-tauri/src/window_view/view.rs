@@ -341,6 +341,16 @@ impl WindowView {
         folders.chain(files).cloned().collect()
     }
 
+    /// Every (Project, Worktree) of `worktrees` with its read paths.
+    fn read_paths_by_worktree(&self) -> BTreeMap<(PathBuf, PathBuf), BTreeSet<PathBuf>> {
+        (self.worktrees().into_iter())
+            .map(|(project, worktree)| {
+                let paths = self.read_paths(&project, &worktree).into_iter().collect();
+                ((project, worktree), paths)
+            })
+            .collect()
+    }
+
     /// Shows `target` (confined to `project`): in the Split already showing its Tab, which
     /// takes focus, else in the Split `target.place` picks, then switches that Split to
     /// `target.view`. A new Tab that is not kept replaces the Preview tab, unless another
@@ -616,18 +626,21 @@ impl WindowViews {
 
     /// Changes the stored view of `label`, inside `Store::update`, which then bumps the
     /// file's revision to the one the view takes here. A label without one (its Window
-    /// closed) is left alone, so a late command never brings a closed Window back.
+    /// closed) is left alone, so a late command never brings a closed Window back. Returns
+    /// each (Project, Worktree) whose read paths the change added, removed or released:
+    /// the Worktrees whose Followed paths must be handed over again.
     pub fn change(
         &mut self,
         label: &str,
         registry: &Registry,
         change: impl FnOnce(&mut WindowView),
-    ) {
+    ) -> BTreeSet<(PathBuf, PathBuf)> {
         let revision = self.revision + 1;
         let Some(view) = self.views.get_mut(label) else {
-            return;
+            return BTreeSet::new();
         };
         let focused = view.focused_tab().cloned();
+        let before = view.read_paths_by_worktree();
         change(view);
         view.resolve(registry);
         // The Git panel follows focus to another Tab.
@@ -637,6 +650,11 @@ impl WindowViews {
             view.git.worktree = Some(now.worktree.clone());
         }
         view.revision = revision;
+        let after = view.read_paths_by_worktree();
+        (before.keys().chain(after.keys()))
+            .filter(|worktree| before.get(*worktree) != after.get(*worktree))
+            .cloned()
+            .collect()
     }
 
     /// Clears every Split's Diff style override, inside `Store::update`; returns the labels
@@ -1026,6 +1044,41 @@ mod tests {
             against: None,
         };
         view.open(PROJECT.into(), target);
+    }
+
+    fn preview_in(view: &mut WindowView, worktree: &str, path: &str) {
+        let target = OpenTarget {
+            worktree: worktree.into(),
+            path: path.into(),
+            line: None,
+            place: Place::Here,
+            keep: false,
+            view: None,
+            against: None,
+        };
+        view.open(PROJECT.into(), target);
+    }
+
+    #[test]
+    fn a_change_names_every_worktree_whose_read_paths_it_changed_released_ones_too() {
+        let registry = app_with_feat();
+        let mut views = WindowViews::default();
+        views.insert("main", WindowView::default(), &registry);
+        let worktree = |path: &str| (PathBuf::from(PROJECT), PathBuf::from(path));
+
+        let opened = views.change("main", &registry, |view| preview_in(view, PROJECT, "a.log"));
+        assert_eq!(opened, [worktree(PROJECT)].into());
+
+        let replaced = views.change("main", &registry, |view| preview_in(view, FEAT, "b.log"));
+        assert_eq!(replaced, [worktree(PROJECT), worktree(FEAT)].into());
+        let view = views.view("main", &registry);
+        assert!(
+            view.read_paths(Path::new(PROJECT), Path::new(PROJECT))
+                .is_empty()
+        );
+
+        let focused = views.change("main", &registry, |view| view.focus(0));
+        assert!(focused.is_empty());
     }
 
     fn hide_feat(view: &mut WindowView, registry: &Registry) {
