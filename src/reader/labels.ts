@@ -34,7 +34,7 @@ export function drawnTabs(view: WindowView): Tab[] {
 }
 
 /** Sets `--pc` to the Project's identity colour, for a dot or bar. */
-export function identityStyle({ colour }: FileLabel): CSSProperties {
+export function identityStyle({ colour }: { colour: FileLabel["colour"] }): CSSProperties {
   return { "--pc": colour ? `var(--p${colour})` : "var(--text-3)" } as CSSProperties;
 }
 

@@ -18,6 +18,7 @@ import {
   useResource,
 } from "../core";
 import { askFind, Toggles } from "../reader/find";
+import { identityStyle } from "../reader/labels";
 import { VirtualRows, type VirtualRowsHandle } from "../reader/virtual-rows";
 import { ProjectAvatar } from "../shell/avatar";
 import { Icon } from "../shell/icons";
@@ -315,7 +316,7 @@ function ProjectChips({
           key={project.path}
           checked={scoped.project === project.path}
           count={counted && (all || scoped.project === project.path) ? countOf(project.path) : null}
-          style={{ "--pc": `var(--p${project.colour})` } as CSSProperties}
+          style={identityStyle(project)}
           disabled={project.missing}
           onClick={() => onScope({ scope: { kind: "project", path: project.path } })}
         >
@@ -343,7 +344,7 @@ function WorktreeChips({
   const total =
     groupsOf(results, [project], { project: project.path, worktree: null })[0]?.count ?? 0;
   return (
-    <div className="wtchips" style={{ "--pc": `var(--p${project.colour})` } as CSSProperties}>
+    <div className="wtchips" style={identityStyle(project)}>
       <div className="s-row">
         <span>Worktrees in {project.name}</span>
       </div>
@@ -486,7 +487,7 @@ function ResultRow({ row, projects, first, selected, onOpen, onChip, onGroup }: 
           type="button"
           className="sg-h"
           aria-expanded={row.open}
-          style={{ "--pc": `var(--p${project.colour})` } as CSSProperties}
+          style={identityStyle(project)}
           onClick={() => onGroup(project.path)}
         >
           <Icon name="chev" />
