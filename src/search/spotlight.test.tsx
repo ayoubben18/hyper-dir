@@ -304,12 +304,19 @@ test("a bad pattern says so", async () => {
       ...idle,
       run: 1,
       entries: [],
-      status: { kind: "invalidQuery", message: "unclosed group" },
+      // As the core words it: the regex crate's whole report.
+      status: {
+        kind: "invalidQuery",
+        message: "regex parse error:\n    (?:foo(bar)\n    ^\nerror: unclosed group",
+      },
     }),
   });
   show(core);
 
-  expect(await screen.findByText("Invalid pattern: unclosed group")).toBeTruthy();
+  // Where the results would be, in place of "Searching…", with the full report on hover.
+  const note = await screen.findByText("Invalid pattern: unclosed group");
+  expect(note.getAttribute("title")).toContain("(?:foo(bar)");
+  expect(screen.queryByText("Searching…")).toBeNull();
   expect(screen.getByRole("searchbox", { name: "Search text" }).getAttribute("aria-invalid")).toBe(
     "true",
   );

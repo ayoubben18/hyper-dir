@@ -180,11 +180,17 @@
   opacity: 0.55;
 }
 
-.spot-invalid,
 .spot .error {
   margin: 8px 16px 0;
   color: var(--danger);
   font-size: var(--ui-size-xs);
+}
+.spot-note.spot-invalid {
+  color: var(--danger);
+}
+.spot-q[aria-invalid="true"] {
+  text-decoration: underline wavy var(--danger);
+  text-underline-offset: 4px;
 }
 .spot-note {
   margin: 0;

@@ -224,11 +224,6 @@ function Panel({ shown, results, asked, onClose }: PanelProps) {
         <Toggles query={search} disabled={search.namesOnly} onChange={change} />
         <ScopeChips shown={shown} results={results} scoped={scoped} onScope={change} />
       </div>
-      {results.status.kind === "invalidQuery" && (
-        <p className="spot-invalid" title={results.status.message}>
-          Invalid pattern: {results.status.message}
-        </p>
-      )}
       {setSearch.error && <p className="error">Not changed: {setSearch.error.message}</p>}
       {query === "" ? (
         <p className="spot-note">
@@ -409,7 +404,14 @@ function Empty({
   where: string;
 }) {
   const { status } = results;
-  if (rows > 0 || status.kind === "invalidQuery") return null;
+  if (status.kind === "invalidQuery") {
+    return (
+      <p className="spot-note spot-invalid" role="alert" title={status.message}>
+        Invalid pattern: {patternError(status.message)}
+      </p>
+    );
+  }
+  if (rows > 0) return null;
   if (status.kind === "done") {
     return (
       <p className="spot-note">
@@ -418,6 +420,13 @@ function Empty({
     );
   }
   return <p className="spot-note">Searching…</p>;
+}
+
+/** The regex crate's report ("regex parse error: … error: unclosed group") as its last line. */
+function patternError(message: string): string {
+  const lines = message.trim().split("\n");
+  const last = lines.at(-1) ?? message;
+  return last.startsWith("error: ") ? last.slice(7) : last;
 }
 
 /** The keys, how the run stands, and what it leaves out. */
