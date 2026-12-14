@@ -1,4 +1,4 @@
-import type { Element, ElementContent, Root } from "hast";
+import type { Element, ElementContent, Root, Text } from "hast";
 import { defaultSchema } from "rehype-sanitize";
 import { codeCandidates, linkCandidates } from "./links";
 
@@ -12,6 +12,15 @@ export const SANITIZE_SCHEMA = {
   tagNames: defaultSchema.tagNames?.filter((tag) => tag !== "source"),
   strip: [...(defaultSchema.strip ?? []), "style"],
 };
+
+/** Text that is code or already a link keeps its `@path`s as written. */
+const LITERAL = new Set(["a", "code", "pre"]);
+
+/**
+ * An `@path` reference, as CLAUDE.md's `@AGENTS.md`: `@` after a space, a bracket or the
+ * start, then a path; trailing sentence punctuation is not part of it.
+ */
+const AT_REFERENCE = /(^|[\s([{])@([\w~./-]*[\w~/-])/g;
 
 const HEADINGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 const BLOCKS = new Set([
@@ -37,14 +46,15 @@ export type ReaderTreeOptions = {
   file: string;
   /** The line an open landed on (from 1): the deepest block holding it is marked. */
   line: number | null;
-  /** Filled with every path a link or backticked path may name. */
+  /** Filled with every path a link, a backticked path or an `@path` reference may name. */
   paths: Set<string>;
 };
 
 /**
  * A rehype plugin, run after sanitizing: gives headings GitHub-style ids (deduplicated with
  * `-1`, `-2`), gives blocks `data-line` / `data-end` (source lines, from 1), marks the block
- * holding `line`, and collects the paths links may name.
+ * holding `line`, wraps `@path` references in a `span` with `data-at-path`, and collects the
+ * paths links and references may name.
  */
 export function readerTree({ file, line, paths }: ReaderTreeOptions) {
   return (tree: Root) => {
@@ -67,6 +77,11 @@ export function readerTree({ file, line, paths }: ReaderTreeOptions) {
             ? codeCandidates(textOf(node), file)
             : null;
       for (const path of found?.paths ?? []) paths.add(path);
+      if (!LITERAL.has(tagName) && properties.dataAtPath === undefined) {
+        node.children = node.children.flatMap((child) =>
+          child.type === "text" ? atReferences(child, file, paths) : [child],
+        );
+      }
       for (const child of node.children) if (child.type === "element") visit(child, node);
     };
     for (const child of tree.children) if (child.type === "element") visit(child, tree);
@@ -75,6 +90,30 @@ export function readerTree({ file, line, paths }: ReaderTreeOptions) {
     if (deepest)
       deepest.properties.className = [...classesOf(deepest.properties.className), "mark"];
   };
+}
+
+/** `text` split around its `@path` references, each a `span` whose candidates join `paths`. */
+function atReferences(text: Text, file: string, paths: Set<string>): ElementContent[] {
+  const out: ElementContent[] = [];
+  let at = 0;
+  for (const match of text.value.matchAll(AT_REFERENCE)) {
+    const [, before, path] = match;
+    const candidates = codeCandidates(path, file);
+    if (!candidates) continue;
+    const start = match.index + before.length;
+    if (start > at) out.push({ type: "text", value: text.value.slice(at, start) });
+    out.push({
+      type: "element",
+      tagName: "span",
+      properties: { dataAtPath: path },
+      children: [{ type: "text", value: `@${path}` }],
+    });
+    for (const candidate of candidates.paths) paths.add(candidate);
+    at = start + 1 + path.length;
+  }
+  if (at === 0) return [text];
+  if (at < text.value.length) out.push({ type: "text", value: text.value.slice(at) });
+  return out;
 }
 
 export function textOf(node: Element | ElementContent): string {

@@ -123,3 +123,17 @@ test("Find counts the matches in the rendered text, not the source, and steps th
   fireEvent.keyDown(screen.getByRole("textbox", { name: "Find in file" }), { key: "Enter" });
   await waitFor(() => expect(count.textContent).toBe("2 of 3"));
 });
+
+test("an @path reference to a file in the Worktree opens it; others stay text", async () => {
+  const { opened, article } = renderMarkdown(
+    "Read @docs/x.md. Not @gone.md, me@docs/x.md or `@docs/x.md`.",
+  );
+
+  fireEvent.click(await screen.findByRole("link", { name: "@docs/x.md" }));
+  expect(opened).toEqual([
+    { worktree: "/code/app", path: "docs/x.md", line: null, where: "beside", keep: true },
+  ]);
+  expect(screen.getAllByRole("link")).toHaveLength(1);
+  expect(article.textContent).toBe("Read @docs/x.md. Not @gone.md, me@docs/x.md or @docs/x.md.");
+  expect(article.querySelector(".missing")).toBeNull();
+});

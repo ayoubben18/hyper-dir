@@ -29,7 +29,7 @@ type MarkdownContextValue = {
   scrollTo(id: string): void;
 };
 
-type Props<Tag extends "a" | "code" | "pre" | "img"> = ComponentProps<Tag> & ExtraProps;
+type Props<Tag extends "a" | "code" | "pre" | "img" | "span"> = ComponentProps<Tag> & ExtraProps;
 
 export const MarkdownContext = createContext<MarkdownContextValue | null>(null);
 
@@ -45,6 +45,7 @@ export const ELEMENTS: Components = {
   code: InlineCode,
   pre: CodeBlock,
   img: Image,
+  span: Span,
   table: ({ node: _, ...props }) => (
     <div className="tbl">
       <table {...props} />
@@ -90,6 +91,16 @@ function Link({ node: _, href, children, ...props }: Props<"a">) {
   }
   if (!target) return <span {...props}>{children}</span>;
   return <FileLink target={target}>{children}</FileLink>;
+}
+
+/** An `@path` reference (`readerTree` marks it) links its file when it exists; else plain text. */
+function Span({ node, children, ...props }: Props<"span">) {
+  const { file, exist } = useMarkdown();
+  const path = node?.properties.dataAtPath;
+  if (typeof path !== "string") return <span {...props}>{children}</span>;
+  const candidates = codeCandidates(path, file.path);
+  const target = candidates && resolved(candidates, exist);
+  return target ? <FileLink target={target}>{children}</FileLink> : children;
 }
 
 function InlineCode({ node, children, ...props }: Props<"code">) {
