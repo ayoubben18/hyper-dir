@@ -263,6 +263,13 @@ export type Candidate_Serialize = {
 	alreadyRegistered: boolean,
 };
 
+/**  A limit on one run's results; past it, the rest are left out. */
+export type Cap = 
+/**  Only the best `limit` names. */
+{ kind: "names"; limit: number } | 
+/**  Only the first `limit` matching lines, across every file. */
+{ kind: "hits"; limit: number };
+
 /**
  *  One path git reports as changed. A path deleted in the index but present on disk is two
  *  Changes with the same `path`: a staged `D` and an untracked `?`.
@@ -1163,8 +1170,8 @@ export type Status =
 { kind: "idle" } | 
 /**  `files` searched so far. */
 { kind: "running"; files: number } | 
-/**  `capped`: past 20 000 hits or 500 names, the rest left out. */
-{ kind: "done"; capped: boolean } | { kind: "invalidQuery"; message: string };
+/**  `capped`: each cap that left results out, names before hits; empty when none did. */
+{ kind: "done"; capped: Cap[] } | { kind: "invalidQuery"; message: string };
 
 export type Tab = {
 	/**  The Project's Main worktree: the Tab closes when the Project leaves the Registry. */

@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import {
+  type Cap,
   type Project,
   type Query,
   type Search,
@@ -445,8 +446,8 @@ function Foot({
           (status.kind === "running"
             ? `Searching… ${plural(status.files, "file")}`
             : status.kind === "done"
-              ? status.capped
-                ? `First ${plural(total, "result")}: narrow the search`
+              ? status.capped.length > 0
+                ? `${capNote(status.capped)}: narrow the search`
                 : plural(total, "result")
               : null)}
         {left.length > 0 &&
@@ -454,6 +455,16 @@ function Foot({
       </span>
     </div>
   );
+}
+
+/** "Showing the best 500 names and the first 20,000 matches". */
+function capNote(capped: Cap[]): string {
+  const limits = capped.map((cap) =>
+    cap.kind === "names"
+      ? `the best ${cap.limit.toLocaleString("en-US")} names`
+      : `the first ${cap.limit.toLocaleString("en-US")} matches`,
+  );
+  return `Showing ${limits.join(" and ")}`;
 }
 
 type ResultRowProps = {

@@ -41,6 +41,7 @@ export {
 } from "./registry";
 export { defineResource, type ResourceState, useResource, useResources } from "./resource";
 export {
+  type Cap,
   type FoundInLines,
   type Hit,
   type LineMatch,

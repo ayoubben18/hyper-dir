@@ -102,7 +102,7 @@ impl Worker {
             if change.files.is_empty() {
                 continue;
             }
-            let number = run.held.lock().unwrap().run;
+            let number = run.held.lock().unwrap().run();
             let pending = self.pending.entry(label.clone()).or_default();
             if pending.run != number {
                 *pending = Pending {
@@ -131,7 +131,7 @@ impl Worker {
             let number = self.pending[&label].run;
             let status = {
                 let held = held.lock().unwrap();
-                (held.run == number).then(|| held.status.clone())
+                held.is_run(number).then(|| held.status().clone())
             };
             match (plan, status) {
                 (Some(_), Some(Status::Running { .. })) => continue,
@@ -185,11 +185,11 @@ impl Worker {
                 return;
             };
             let mut held = held.lock().unwrap();
-            if held.run != number {
+            if !held.is_run(number) {
                 return;
             }
             let ops = held.replace(rescanned);
-            runs::patch(&self.app, label, &mut held, ops);
+            runs::send(&self.app, label, held.commit(ops));
         }
     }
 }

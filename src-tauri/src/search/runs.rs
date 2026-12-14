@@ -19,9 +19,8 @@ use super::engine::{self, Plan, Scoped};
 use super::held::Held;
 use super::live;
 use super::source::WorktreeFiles;
-use super::{Op, Query, SearchPatch, SearchResults, Status};
+use super::{Query, SearchPatch, SearchResults, Status};
 use crate::registry::{Registry, RegistryChanged, RegistryState};
-use crate::revision;
 use crate::window_view::{self, WindowView, WindowViewChanged};
 
 pub struct SearchState {
@@ -66,22 +65,9 @@ pub fn setup(app: &AppHandle) {
 pub fn results(app: &AppHandle, label: &str) -> SearchResults {
     let state = app.state::<SearchState>();
     let runs = state.runs();
-    let held = runs.get(label).map(|run| run.held.lock().unwrap());
-    let (run, seq, entries, status) = match held.as_deref() {
-        Some(held) => (
-            held.run,
-            held.seq,
-            held.entries.values().cloned().collect(),
-            held.status.clone(),
-        ),
-        None => (0, 0, Vec::new(), Status::Idle),
-    };
-    SearchResults {
-        revision: revision::next(),
-        run,
-        seq,
-        entries,
-        status,
+    match runs.get(label) {
+        Some(run) => run.held.lock().unwrap().results(),
+        None => Held::default().results(),
     }
 }
 
@@ -113,7 +99,7 @@ fn follow_views(app: &AppHandle) {
 }
 
 fn running(run: &WindowRun) -> bool {
-    matches!(run.held.lock().unwrap().status, Status::Running { .. })
+    matches!(run.held.lock().unwrap().status(), Status::Running { .. })
 }
 
 /// Keeps the Window's finished results, minus what `plan` no longer searches.
@@ -121,7 +107,7 @@ fn narrow(app: &AppHandle, label: &str, run: &mut WindowRun, plan: Plan) {
     let mut held = run.held.lock().unwrap();
     let ops = held.retain(&plan);
     run.plan = Some(plan);
-    patch(app, label, &mut held, ops);
+    send(app, label, held.commit(ops));
 }
 
 /// What the view asks to search: nothing while the panel is closed or the query blank.
@@ -158,19 +144,16 @@ pub(super) fn restart(app: &AppHandle, label: String, run: &mut WindowRun, plan:
     let cancel = Arc::new(AtomicBool::new(false));
     run.cancel = cancel.clone();
     run.plan = plan.clone();
+    let status = match plan {
+        Some(_) => Status::Running { files: 0 },
+        None => Status::Idle,
+    };
     let number = {
         let mut held = run.held.lock().unwrap();
-        held.run += 1;
-        held.seq = 0;
-        held.entries.clear();
-        let status = match plan {
-            Some(_) => Status::Running { files: 0 },
-            None => Status::Idle,
-        };
-        let ops = vec![Op::Status { status }];
-        held.apply(&ops);
-        send(app, &label, &held, true, ops);
-        held.run
+        let reset = held.restart(status);
+        let number = reset.run;
+        send(app, &label, Some(reset));
+        number
     };
     let Some(plan) = plan else {
         return;
@@ -182,34 +165,20 @@ pub(super) fn restart(app: &AppHandle, label: String, run: &mut WindowRun, plan:
         let source = WorktreeFiles(app.clone());
         engine::scan(&source, &plan, &cancel, |ops| {
             let mut held = held.lock().unwrap();
-            if cancel.load(Relaxed) || held.run != number {
+            if cancel.load(Relaxed) || !held.is_run(number) {
                 return;
             }
-            patch(&app, &label, &mut held, ops);
+            send(&app, &label, held.commit(ops));
         });
         // Changes that arrived while it scanned apply now.
         let _ = live.send(live::Message::Settled);
     });
 }
 
-/// Folds `ops` into the Window's held results and sends them, unless there are none.
-pub(super) fn patch(app: &AppHandle, label: &str, held: &mut Held, ops: Vec<Op>) {
-    if ops.is_empty() {
-        return;
+/// Sends `patch` to the Window. Call it under the Window's lock, as `Held` made it, so
+/// patches leave in `seq` order.
+pub(super) fn send(app: &AppHandle, label: &str, patch: Option<SearchPatch>) {
+    if let Some(patch) = patch {
+        let _ = patch.emit_to(app, label);
     }
-    held.seq += 1;
-    held.apply(&ops);
-    send(app, label, held, false, ops);
-}
-
-// Sent under the Window's lock, so patches leave in `seq` order.
-fn send(app: &AppHandle, label: &str, held: &Held, reset: bool, ops: Vec<Op>) {
-    let patch = SearchPatch {
-        revision: revision::next(),
-        run: held.run,
-        seq: held.seq,
-        reset,
-        ops,
-    };
-    let _ = patch.emit_to(app, label);
 }

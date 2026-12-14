@@ -1,17 +1,20 @@
 //! One Window's results as its UI holds them after the last patch, and the patches that
-//! change them in place: a re-scan's entries, and the drop of what a narrower plan leaves
-//! out. No Tauri: tests drive it directly.
+//! change them: `restart` begins a run with its reset, `commit` folds ops in and numbers the
+//! patch that carries them, so patches go out in `seq` order, reset first. `replace` and
+//! `retain` work out the ops of a re-scan and of a narrower plan. No Tauri: tests drive it
+//! directly.
 
 use std::collections::{BTreeMap, HashSet};
 
 use super::engine::{NAMES, Plan, Rescanned, TOTAL_HITS, near_best};
-use super::{Op, SearchEntry, Status};
+use super::{Cap, Op, SearchEntry, SearchPatch, SearchResults, Status};
+use crate::revision;
 
 pub struct Held {
-    pub run: u32,
-    pub seq: u32,
-    pub entries: BTreeMap<String, SearchEntry>,
-    pub status: Status,
+    run: u32,
+    seq: u32,
+    entries: BTreeMap<String, SearchEntry>,
+    status: Status,
 }
 
 impl Default for Held {
@@ -26,7 +29,63 @@ impl Default for Held {
 }
 
 impl Held {
-    pub fn apply(&mut self, ops: &[Op]) {
+    /// Starts the next run: clears the entries and returns the reset patch (`seq` 0) that
+    /// says so, with `status`. Its `run` is the one later `is_run` checks name.
+    pub fn restart(&mut self, status: Status) -> SearchPatch {
+        self.run += 1;
+        self.seq = 0;
+        self.entries.clear();
+        let ops = vec![Op::Status { status }];
+        self.apply(&ops);
+        self.patch(true, ops)
+    }
+
+    /// Folds `ops` into the results and returns the patch that carries them, numbered after
+    /// the last one; none when there are no ops. Send it before the next commit.
+    pub fn commit(&mut self, ops: Vec<Op>) -> Option<SearchPatch> {
+        if ops.is_empty() {
+            return None;
+        }
+        self.seq += 1;
+        self.apply(&ops);
+        Some(self.patch(false, ops))
+    }
+
+    /// Whether the results still belong to run `number`, as `restart` returned it.
+    pub fn is_run(&self, number: u32) -> bool {
+        self.run == number
+    }
+
+    pub fn run(&self) -> u32 {
+        self.run
+    }
+
+    pub fn status(&self) -> &Status {
+        &self.status
+    }
+
+    /// The snapshot a UI builds on: every entry, and the last patch it includes.
+    pub fn results(&self) -> SearchResults {
+        SearchResults {
+            revision: revision::next(),
+            run: self.run,
+            seq: self.seq,
+            entries: self.entries.values().cloned().collect(),
+            status: self.status.clone(),
+        }
+    }
+
+    fn patch(&self, reset: bool, ops: Vec<Op>) -> SearchPatch {
+        SearchPatch {
+            revision: revision::next(),
+            run: self.run,
+            seq: self.seq,
+            reset,
+            ops,
+        }
+    }
+
+    fn apply(&mut self, ops: &[Op]) {
         for op in ops {
             match op {
                 Op::Upsert { entry } => {
@@ -110,7 +169,7 @@ impl Held {
     }
 
     /// `ops` with each upsert cut to what the caps leave: hits past `TOTAL_HITS` and names
-    /// past `NAMES` are left out, and a `done` status turns `capped` when any was. A name not
+    /// past `NAMES` are left out, and a `done` status names each cap that left any out. A name not
     /// `near_best` the best one left after `ops` is dropped too, new or held, as a scan
     /// leaves it out.
     fn within_caps(&self, ops: Vec<Op>) -> Vec<Op> {
@@ -145,7 +204,7 @@ impl Held {
         let is_name = |entry: Option<&SearchEntry>| matches!(entry, Some(SearchEntry::Name { .. }));
         let mut total: usize = self.entries.values().map(|entry| hits(Some(entry))).sum();
         let mut names = self.entries.values().filter(|e| is_name(Some(e))).count();
-        let mut capped = false;
+        let (mut hits_cut, mut names_cut) = (false, false);
         let mut kept = Vec::new();
         for op in ops {
             let key = match &op {
@@ -174,11 +233,11 @@ impl Held {
             }
             match &mut entry {
                 SearchEntry::Content { hits, .. } if total + hits.len() > TOTAL_HITS => {
-                    capped = true;
+                    hits_cut = true;
                     hits.truncate(TOTAL_HITS - total);
                 }
                 SearchEntry::Name { .. } if names >= NAMES => {
-                    capped = true;
+                    names_cut = true;
                     if before.is_some() {
                         kept.push(Op::Remove {
                             key: entry.key().to_owned(),
@@ -201,10 +260,19 @@ impl Held {
             names += usize::from(is_name(Some(&entry)));
             kept.push(Op::Upsert { entry });
         }
-        if capped && matches!(self.status, Status::Done { capped: false }) {
-            kept.push(Op::Status {
-                status: Status::Done { capped: true },
-            });
+        if let Status::Done { capped: before } = &self.status {
+            let cut = |cap: &Cap| match cap {
+                Cap::Names { .. } => names_cut,
+                Cap::Hits { .. } => hits_cut,
+            };
+            let capped: Vec<Cap> = (Cap::all().into_iter())
+                .filter(|cap| before.contains(cap) || cut(cap))
+                .collect();
+            if capped != *before {
+                kept.push(Op::Status {
+                    status: Status::Done { capped },
+                });
+            }
         }
         kept
     }
@@ -241,10 +309,46 @@ mod tests {
 
     fn scanned(source: &MemSource, plan: &Plan) -> Held {
         let mut held = Held::default();
+        held.restart(Status::Running { files: 0 });
         scan(source, plan, &AtomicBool::new(false), |ops| {
-            held.apply(&ops)
+            held.commit(ops);
         });
         held
+    }
+
+    /// The Window's view of the results: the patches applied as the UI applies them.
+    fn received(patches: &[SearchPatch]) -> (u32, u32, Vec<String>) {
+        let (mut run, mut seq) = (0, 0);
+        let mut keys = BTreeMap::new();
+        for patch in patches {
+            assert!(
+                (patch.run, patch.seq) > (run, seq) || patch.reset,
+                "patch {}.{} after {run}.{seq}",
+                patch.run,
+                patch.seq
+            );
+            assert_eq!(
+                patch.reset,
+                patch.seq == 0,
+                "only a run's first patch resets"
+            );
+            if patch.reset {
+                keys.clear();
+            }
+            (run, seq) = (patch.run, patch.seq);
+            for op in &patch.ops {
+                match op {
+                    Op::Upsert { entry } => {
+                        keys.insert(entry.key().to_owned(), ());
+                    }
+                    Op::Remove { key } => {
+                        keys.remove(key);
+                    }
+                    Op::Status { .. } => {}
+                }
+            }
+        }
+        (run, seq, keys.into_keys().collect())
     }
 
     /// What a Window sees after the live re-scan of `changed` paths in every planned Worktree.
@@ -264,7 +368,7 @@ mod tests {
         )
         .unwrap();
         let ops = held.replace(rescanned);
-        held.apply(&ops);
+        held.commit(ops);
     }
 
     /// Each entry's key with the Worktrees it stands for.
@@ -336,7 +440,7 @@ mod tests {
             .collect();
         let plan = plan(&[APP]);
         let mut held = scanned(&MemSource::default().with(APP, &files), &plan);
-        assert!(matches!(held.status, Status::Done { capped: false }));
+        assert_eq!(held.status, Status::Done { capped: vec![] });
 
         let mut grown = files.clone();
         grown.push(("new.txt", "one more needle"));
@@ -348,7 +452,14 @@ mod tests {
         );
 
         assert!(!held.entries.contains_key(&content("new.txt", 0)));
-        assert!(matches!(held.status, Status::Done { capped: true }));
+        assert_eq!(
+            held.status,
+            Status::Done {
+                capped: vec![Cap::Hits {
+                    limit: TOTAL_HITS as u32
+                }]
+            }
+        );
     }
 
     #[test]
@@ -420,8 +531,96 @@ mod tests {
         assert!(narrow.narrows(&wide));
 
         let ops = held.retain(&narrow);
-        held.apply(&ops);
+        held.commit(ops);
 
         assert_eq!(copies(&held), [(content("a.rs", 0), vec![APP])]);
+    }
+
+    #[test]
+    fn patches_go_out_in_seq_order_reset_first_and_the_snapshot_names_the_last() {
+        let source = MemSource::default().with(APP, &[("a.rs", "needle"), ("b.rs", "needle")]);
+        let plan = plan(&[APP]);
+        let mut held = Held::default();
+        let mut patches = vec![held.restart(Status::Running { files: 0 })];
+        scan(&source, &plan, &AtomicBool::new(false), |ops| {
+            patches.extend(held.commit(ops));
+        });
+        patches.extend(held.commit(vec![Op::Remove {
+            key: content("b.rs", 0),
+        }]));
+
+        let (run, seq, keys) = received(&patches);
+        let snapshot = held.results();
+        assert_eq!((snapshot.run, snapshot.seq), (run, seq));
+        let held_keys: Vec<&str> = snapshot.entries.iter().map(SearchEntry::key).collect();
+        assert_eq!(keys, held_keys);
+        assert_eq!(keys, [content("a.rs", 0)]);
+    }
+
+    #[test]
+    fn a_restart_clears_the_results_and_starts_a_newer_run() {
+        let plan = plan(&[APP]);
+        let mut held = scanned(
+            &MemSource::default().with(APP, &[("a.rs", "needle")]),
+            &plan,
+        );
+        let before = held.run();
+
+        let reset = held.restart(Status::Idle);
+
+        assert!((reset.run, reset.seq, reset.reset) == (before + 1, 0, true));
+        assert!(held.is_run(reset.run) && !held.is_run(before));
+        assert!(held.results().entries.is_empty());
+        assert_eq!(held.status(), &Status::Idle);
+    }
+
+    #[test]
+    fn no_ops_make_no_patch_and_keep_the_seq() {
+        let mut held = Held::default();
+        let reset = held.restart(Status::Idle);
+
+        assert!(held.commit(Vec::new()).is_none());
+        assert_eq!(held.results().seq, reset.seq);
+    }
+
+    #[test]
+    fn a_live_cap_adds_to_the_caps_a_done_status_names() {
+        let names = Cap::Names {
+            limit: NAMES as u32,
+        };
+        let mut held = Held::default();
+        held.restart(Status::Running { files: 0 });
+        held.commit(vec![Op::Status {
+            status: Status::Done {
+                capped: vec![names.clone()],
+            },
+        }]);
+        let full = SearchEntry::Content {
+            key: content("full.txt", 0),
+            project: APP.into(),
+            path: "full.txt".into(),
+            worktrees: vec![APP.into()],
+            hits: vec![
+                crate::search::Hit {
+                    line: 1,
+                    text: "needle".into(),
+                    ranges: Vec::new(),
+                };
+                TOTAL_HITS + 1
+            ],
+        };
+
+        let ops = held.within_caps(vec![Op::Upsert { entry: full }]);
+        held.commit(ops);
+
+        let hits = Cap::Hits {
+            limit: TOTAL_HITS as u32,
+        };
+        assert_eq!(
+            held.status,
+            Status::Done {
+                capped: vec![names, hits]
+            }
+        );
     }
 }

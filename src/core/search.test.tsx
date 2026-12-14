@@ -10,7 +10,7 @@ import {
   searchResults,
   useResource,
 } from ".";
-import type { SearchPatch } from "./search";
+import type { SearchPatch, Status } from "./search";
 
 afterEach(cleanup);
 
@@ -66,7 +66,7 @@ test("search results fold patches in run order: an older one is dropped, a reset
   act(() => core.emit("searchPatch", patch(2, 3, [{ op: "upsert", entry: b }])));
   expect(held(result.current).paths).toEqual(["a.rs"]);
 
-  const done = { kind: "done", capped: false } as const;
+  const done: Status = { kind: "done", capped: [] };
   act(() =>
     core.emit(
       "searchPatch",

@@ -96,7 +96,7 @@ const done = (entries: SearchEntry[]) => () => ({
   ...idle,
   run: 1,
   entries,
-  status: { kind: "done" as const, capped: false },
+  status: { kind: "done" as const, capped: [] },
 });
 
 const name = (project: string, path: string, score: number, positions: number[]): SearchEntry => ({
@@ -163,7 +163,7 @@ test("typing searches after a pause, and a content hit shows its file, marked li
           hits: [{ line: 12, text: "let needle = 1;", ranges: [{ start: 4, end: 10 }] }],
         },
       },
-      { op: "status", status: { kind: "done", capped: false } },
+      { op: "status", status: { kind: "done", capped: [] } },
     ],
   };
   act(() => core.emit("windowViewChanged", viewWith(2, "needle")));
@@ -195,6 +195,30 @@ test("names rank by score across Projects, each run of matched letters one mark"
     "apiRoutes",
   ]);
   expect(best?.querySelector(".pchip")?.textContent).toBe("hub");
+});
+
+test.each([
+  [[{ kind: "hits", limit: 20000 }], "Showing the first 20,000 matches: narrow the search"],
+  [[{ kind: "names", limit: 500 }], "Showing the best 500 names: narrow the search"],
+  [
+    [
+      { kind: "names", limit: 500 },
+      { kind: "hits", limit: 20000 },
+    ],
+    "Showing the best 500 names and the first 20,000 matches: narrow the search",
+  ],
+] as const)("a capped run names the limit it hit: %j", async (capped, note) => {
+  const core = fakeCore({
+    registryGet: () => registered,
+    windowViewGet: () => viewWith(1, "apiroutes", true),
+    searchResults: () => ({
+      ...done(ranked)(),
+      status: { kind: "done" as const, capped: [...capped] },
+    }),
+  });
+  show(core);
+
+  expect(await screen.findByText(note)).toBeTruthy();
 });
 
 test("↑ and ↓ move the selection, Enter opens it at its line and closes, ⌘Enter opens it kept beside", async () => {
