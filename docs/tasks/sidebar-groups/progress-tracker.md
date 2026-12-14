@@ -1,6 +1,6 @@
 # Task: Sidebar drill-down and project Groups
 
-**Status**: In dev
+**Status**: Completed — PR #30
 **Type**: Full-stack
 **Created**: 2026-12-14
 
