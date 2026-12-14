@@ -177,7 +177,7 @@ function DiffBar({
     diff.kind.kind === "conflicted" && "Conflict",
     !both && split.against !== "all" && AGAINST.find(([a]) => a === split.against)?.[1],
   ].filter(Boolean);
-  const letter = letterOf(diff.kind);
+  const letter = LETTERS[diff.kind.kind];
   return (
     <div className="diff-sum">
       {letter && <StatusLetter letter={letter} />}
@@ -250,10 +250,6 @@ const LETTERS: Partial<Record<DiffKind["kind"], Letter>> = {
   renamed: "R",
   conflicted: "U",
 };
-
-function letterOf(kind: DiffKind): Letter | undefined {
-  return LETTERS[kind.kind];
-}
 
 function short(sha: string | null): string {
   return sha ? sha.slice(0, 7) : "none";

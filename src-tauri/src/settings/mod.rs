@@ -65,11 +65,10 @@ pub enum TextSize {
     Large,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum DiffStyle {
     /// Removed lines above added ones, in one column.
-    #[default]
     Unified,
     /// The old version left, the new right.
     SideBySide,

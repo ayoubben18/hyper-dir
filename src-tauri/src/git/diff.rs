@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::{ffi::OsStr, os::unix::ffi::OsStrExt, path::PathBuf};
 
-use super::status::Letter;
+use super::status::{self, Letter};
 
 /// Which two versions of a file a Diff compares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
@@ -185,13 +185,7 @@ pub fn file(raw: &Raw, patch: &[u8]) -> Diff {
             old: raw.old_mode.clone(),
             new: raw.new_mode.clone(),
         });
-    let letter = match raw.status {
-        b'A' | b'C' => Letter::Added,
-        b'D' => Letter::Deleted,
-        b'R' => Letter::Renamed,
-        b'U' => Letter::Conflicted,
-        _ => Letter::Modified,
-    };
+    let letter = status::letter(raw.status).unwrap_or(Letter::Modified);
     Diff {
         letter,
         from: raw.from.clone(),
