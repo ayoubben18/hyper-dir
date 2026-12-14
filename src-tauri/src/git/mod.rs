@@ -44,14 +44,42 @@ pub struct Repository {
     main_worktree: PathBuf,
 }
 
+/// What one look at a folder learned: its repository, every Worktree, and where in them the
+/// folder sits.
+pub struct Located {
+    pub repository: Repository,
+    /// As `worktrees()` lists them.
+    pub worktrees: Vec<Worktree>,
+    /// The folder, canonical.
+    pub folder: PathBuf,
+    /// The Worktree holding the folder: the deepest, when one is nested in another.
+    pub worktree: PathBuf,
+    pub place: Place,
+}
+
+/// Where a located folder sits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    MainWorktree,
+    LinkedWorktree,
+    /// Any other folder inside a Worktree, its git dir included.
+    Subfolder,
+}
+
 impl Repository {
     /// Resolves any folder inside a repository (the Main worktree, a subfolder, a linked
     /// worktree, its `.git` folder) to the repository's Main worktree. Fails with
     /// `folderMissing`, `notARepository` (also for a file), `bareRepository` (also for a
     /// linked worktree of a bare repository), `gitMissing` or `gitFailed`.
     pub fn discover(path: &Path) -> CoreResult<Self> {
-        let main = list(path)?
-            .into_iter()
+        Ok(Self::locate(path)?.repository)
+    }
+
+    /// `discover`, keeping what git said on the way: one git run. Fails as `discover`.
+    pub fn locate(path: &Path) -> CoreResult<Located> {
+        let folder = canonical_folder(path)?;
+        let worktrees = list(&folder)?;
+        let main = (worktrees.iter())
             .find(|worktree| worktree.main)
             .ok_or_else(|| {
                 CoreError::new(
@@ -59,13 +87,30 @@ impl Repository {
                     format!("{} is in a bare repository", path.display()),
                 )
             })?;
-        Ok(Self {
-            main_worktree: canonical_folder(&main.path)?,
+        let main_worktree = canonical_folder(&main.path)?;
+        let worktree = (worktrees.iter())
+            .map(|worktree| &worktree.path)
+            .filter(|worktree| folder.starts_with(worktree))
+            .max_by_key(|worktree| worktree.components().count())
+            .cloned()
+            .unwrap_or_else(|| main_worktree.clone());
+        let place = if folder == main_worktree {
+            Place::MainWorktree
+        } else if folder == worktree {
+            Place::LinkedWorktree
+        } else {
+            Place::Subfolder
+        };
+        Ok(Located {
+            repository: Self { main_worktree },
+            worktrees,
+            folder,
+            worktree,
+            place,
         })
     }
 
-    /// Canonical, so it can be compared with a canonicalized input to tell whether
-    /// `discover` resolved away from the folder it was given.
+    /// Canonical.
     pub fn main_worktree(&self) -> &Path {
         &self.main_worktree
     }
@@ -73,7 +118,7 @@ impl Repository {
     /// The Main worktree first, then linked ones in git's order. `folderMissing` once the
     /// Main worktree's folder is gone.
     pub fn worktrees(&self) -> CoreResult<Vec<Worktree>> {
-        list(&self.main_worktree)
+        list(&canonical_folder(&self.main_worktree)?)
     }
 
     /// Where git keeps the repository's state, to tell what a change under a git dir means.
@@ -378,9 +423,9 @@ fn git_dir(folder: &Path, which: &str) -> CoreResult<PathBuf> {
     canonical_folder(Path::new(String::from_utf8_lossy(&output).trim()))
 }
 
+/// `folder` canonical.
 fn list(folder: &Path) -> CoreResult<Vec<Worktree>> {
-    let folder = canonical_folder(folder)?;
-    let output = run::git(&folder, &["worktree", "list", "--porcelain", "-z"])?;
+    let output = run::git(folder, &["worktree", "list", "--porcelain", "-z"])?;
     Ok(worktree::parse(&output))
 }
 
@@ -434,7 +479,20 @@ mod tests {
 
         let worktrees = Repository::discover(&linked).unwrap().worktrees().unwrap();
         let listed: Vec<_> = worktrees.iter().map(|w| (w.path.clone(), w.main)).collect();
-        assert_eq!(listed, [(app.clone(), true), (linked, false)]);
+        assert_eq!(listed, [(app.clone(), true), (linked.clone(), false)]);
+
+        let place = |folder: &Path| {
+            let located = Repository::locate(folder).unwrap();
+            assert_eq!(located.worktrees, worktrees, "from {}", folder.display());
+            (located.place, located.worktree)
+        };
+        assert_eq!(place(&app), (Place::MainWorktree, app.clone()));
+        assert_eq!(place(&linked), (Place::LinkedWorktree, linked.clone()));
+        assert_eq!(
+            place(&app.join("src/deep")),
+            (Place::Subfolder, app.clone())
+        );
+        assert_eq!(place(&app.join(".git")), (Place::Subfolder, app));
     }
 
     #[test]
