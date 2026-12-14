@@ -1,6 +1,6 @@
 # Task: Diff viewer
 
-**Status**: Validated
+**Status**: In dev
 **Type**: Full-stack
 **Created**: 2026-12-13
 **Roadmap**: mac-daily-driver (depends on file-reader, git-status)
@@ -65,7 +65,7 @@ Checked 2026-12-13.
 Design supplied: `docs/prototypes/rail-git.html` (prototype step skipped). Copy markup and styles, not code: Split header switch (`paneHead`, `.seg sm` File / Changes `+a −d`), Diff bar (`.diff-sum`, `.what`, Unified / Side by side seg), unified rows (`uniHTML`, `.code.diff .l.add/.del`, two `.n` columns, `.m` marker), side by side (`sbsHTML`, `.sbs`, `.sc.add/.del/.emp`), narrow fallback (`.sbs-note`, container query 619 px), Settings row "Diff style". Not in the prototype: fold bar as a full-width `.hint`-styled row "N unchanged lines"; word marks as a stronger `--add-bg` / `--del-bg` mix (new tokens `--add-bg`, `--del-bg`, derived from `--ok` / `--danger`, plus `--add-word-bg`, `--del-word-bg` in `tokens.css`); "change 2 of 7" and All / Staged / Not staged seg in the Diff bar; Before | After images in two columns with sizes under each; notes (binary, too large, submodule, mode, no changes left) as `.hint` blocks.
 
 ## Missions
-- [ ] Mission 1: Content classification shared — extract `content.rs` from Worktree files — verify: build
+- [x] Mission 1: Content classification shared — extract `content.rs` from Worktree files — verify: build
   - `src-tauri/src/content.rs`: `classify(name, bytes) -> FileContent` with the limits (10 MB text, ~1 MB plain, 20 MB images, NUL in first 8 KB, lossy UTF-8, image MIME)
   - `worktree_files::read` reads bytes and calls `classify`; worktree-files seam doc points its limits at `content.rs`
 - [ ] Mission 2: Read a changed file's Diff in a Split, end to end — verify: build
@@ -78,7 +78,13 @@ Design supplied: `docs/prototypes/rail-git.html` (prototype step skipped). Copy 
   - docs: tech-stack (command, Settings field, `diff` dependency); `--add-bg` / `--del-bg` (from `--ok` / `--danger`) and `--add-word-bg` / `--del-word-bg` in `tokens.css`
 
 ## Mission Summaries
-_Filled in as each mission completes._
+### Mission 1: Content classification shared
+- **Files**: `src-tauri/src/content.rs` (new), `src-tauri/src/worktree_files/file.rs`, `src-tauri/src/lib.rs`, `docs/seams/worktree-files.md`
+- **Built**: `content.rs` owns `FileContent` and the limits (10 MB text, ~1 MB plain, 20 MB images, NUL in first 8 KB, lossy UTF-8, image MIME by extension); `worktree_files::read` checks `content::limit` on the file's size, then reads and calls `content::classify`. `line_count` and `open` use `content::{PLAIN_LIMIT, TEXT_LIMIT, binary}`. Bindings unchanged.
+- **Verified**: `build` — `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (83 passed), `pnpm bindings` (no diff), `pnpm typecheck`, `pnpm lint`, `check-docs.js`
+- **Tests changed**: `a_file_reads_as_text_lossy_text_plain_text_binary_or_an_image_by_its_bytes` moved to `content.rs`; its `read_back` helper now calls `classify` instead of writing to disk, assertions unchanged
+- **Integrates with**: `content::limit(name: &Path) -> u64` (check `git cat-file -s` against it before reading a blob; over it build `FileContent::TooLarge { size }`), `content::classify(name: &Path, bytes: Vec<u8>) -> FileContent` (also returns `tooLarge` for bytes over the limit), `content::FileContent`, `content::{TEXT_LIMIT, PLAIN_LIMIT}`, `content::binary(&[u8]) -> bool`
+- **Gotchas**: `FileContent::Missing`'s doc says "gone from disk"; a Diff side that does not exist may want its own wording or variant
 
 ## Protected
 _Filled in by the protect step after the last mission._

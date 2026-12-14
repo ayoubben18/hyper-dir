@@ -1,20 +1,11 @@
-use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 use specta::Type;
 use std::{fs, io, path::Path};
 
 use super::Confined;
+use crate::content::{self, FileContent, PLAIN_LIMIT, TEXT_LIMIT};
 use crate::error::CoreResult;
 use crate::revision;
-
-/// Text over this many bytes is not read.
-const TEXT_LIMIT: u64 = 10 * 1024 * 1024;
-/// Text over this many bytes is shown uncoloured.
-const PLAIN_LIMIT: u64 = 1024 * 1024;
-/// Images over this many bytes are not read.
-const IMAGE_LIMIT: u64 = 20 * 1024 * 1024;
-/// A NUL byte this early marks a file binary.
-const BINARY_PROBE: usize = 8 * 1024;
 
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct ReadFile {
@@ -29,32 +20,6 @@ pub struct FilesExist {
     pub revision: u32,
     /// One per path asked about, in order.
     pub exist: Vec<bool>,
-}
-
-/// Sizes are in bytes.
-#[derive(Debug, Clone, Serialize, Type)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum FileContent {
-    /// `lossy`: the file was not valid UTF-8 and was decoded with replacement characters.
-    /// `plain`: too large to colour.
-    Text {
-        text: String,
-        lossy: bool,
-        plain: bool,
-    },
-    /// The file's bytes, for a `data:` URL.
-    Image {
-        mime: String,
-        base64: String,
-    },
-    Binary {
-        size: f64,
-    },
-    TooLarge {
-        size: f64,
-    },
-    /// Gone from disk (the Worktree itself is still there).
-    Missing,
 }
 
 /// A file opened for scanning, without reading it. Sizes are in bytes.
@@ -98,7 +63,7 @@ pub fn open(file: &Confined) -> Opened {
 pub fn read(file: &Confined) -> CoreResult<ReadFile> {
     // Taken before reading, so a read that started later always carries a newer one.
     let revision = revision::next();
-    let content = match content(file.path()) {
+    let content = match read_content(file.path()) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => FileContent::Missing,
         content => content?,
     };
@@ -118,7 +83,7 @@ pub fn line_count(file: &Confined) -> Option<u32> {
         return None;
     }
     let bytes = fs::read(file.path()).ok()?;
-    if binary(&bytes) {
+    if content::binary(&bytes) {
         return None;
     }
     let newlines = bytes.iter().filter(|byte| **byte == b'\n').count();
@@ -126,61 +91,17 @@ pub fn line_count(file: &Confined) -> Option<u32> {
     Some((newlines + usize::from(unterminated)) as u32)
 }
 
-fn binary(bytes: &[u8]) -> bool {
-    bytes[..bytes.len().min(BINARY_PROBE)].contains(&0)
-}
-
-fn content(path: &Path) -> io::Result<FileContent> {
+fn read_content(path: &Path) -> io::Result<FileContent> {
     let metadata = fs::metadata(path)?;
     let size = metadata.len();
     // A FIFO or device would block `fs::read` forever.
     if !metadata.is_file() {
         return Ok(FileContent::Binary { size: size as f64 });
     }
-    if let Some(mime) = image_mime(path) {
-        if size > IMAGE_LIMIT {
-            return Ok(FileContent::TooLarge { size: size as f64 });
-        }
-        return Ok(FileContent::Image {
-            mime: mime.to_owned(),
-            base64: STANDARD.encode(fs::read(path)?),
-        });
-    }
-    if size > TEXT_LIMIT {
+    if size > content::limit(path) {
         return Ok(FileContent::TooLarge { size: size as f64 });
     }
-    let bytes = fs::read(path)?;
-    if binary(&bytes) {
-        return Ok(FileContent::Binary { size: size as f64 });
-    }
-    let plain = bytes.len() as u64 > PLAIN_LIMIT;
-    Ok(match String::from_utf8(bytes) {
-        Ok(text) => FileContent::Text {
-            text,
-            lossy: false,
-            plain,
-        },
-        Err(error) => FileContent::Text {
-            text: String::from_utf8_lossy(error.as_bytes()).into_owned(),
-            lossy: true,
-            plain,
-        },
-    })
-}
-
-fn image_mime(path: &Path) -> Option<&'static str> {
-    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
-    Some(match extension.as_str() {
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "svg" => "image/svg+xml",
-        "ico" => "image/x-icon",
-        "bmp" => "image/bmp",
-        "avif" => "image/avif",
-        _ => return None,
-    })
+    Ok(content::classify(path, fs::read(path)?))
 }
 
 #[cfg(test)]
@@ -188,48 +109,6 @@ mod tests {
     use super::*;
     use crate::git::fixtures::TempDir;
     use crate::worktree_files::confine::confined_in;
-
-    fn read_back(bytes: &[u8], name: &str) -> FileContent {
-        let temp = TempDir::new();
-        fs::write(temp.0.join(name), bytes).unwrap();
-        read(&confined_in(&temp.0, name)).unwrap().content
-    }
-
-    #[test]
-    fn a_file_reads_as_text_lossy_text_plain_text_binary_or_an_image_by_its_bytes() {
-        let FileContent::Text { text, lossy, plain } = read_back("héllo\n".as_bytes(), "a.rs")
-        else {
-            panic!("not text");
-        };
-        assert_eq!((text.as_str(), lossy, plain), ("héllo\n", false, false));
-
-        let FileContent::Text { text, lossy, .. } = read_back(b"a\xffb", "latin.txt") else {
-            panic!("not text");
-        };
-        assert_eq!((text.as_str(), lossy), ("a\u{fffd}b", true));
-
-        let large = vec![b'a'; PLAIN_LIMIT as usize + 1];
-        let FileContent::Text { plain, .. } = read_back(&large, "big.txt") else {
-            panic!("not text");
-        };
-        assert!(plain);
-
-        let mut nul_late = vec![b'a'; BINARY_PROBE + 10];
-        nul_late[BINARY_PROBE + 5] = 0;
-        assert!(matches!(
-            read_back(&nul_late, "late.txt"),
-            FileContent::Text { .. }
-        ));
-        assert!(matches!(
-            read_back(b"PK\x03\x04\0\0", "a.zip"),
-            FileContent::Binary { size: 6.0 }
-        ));
-
-        let FileContent::Image { mime, base64 } = read_back(b"\x89PNG", "logo.PNG") else {
-            panic!("not an image");
-        };
-        assert_eq!((mime.as_str(), base64.as_str()), ("image/png", "iVBORw=="));
-    }
 
     #[test]
     fn a_text_file_counts_its_lines_as_git_does_and_a_binary_or_large_one_has_no_count() {
