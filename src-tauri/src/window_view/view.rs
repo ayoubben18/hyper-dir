@@ -279,7 +279,7 @@ pub enum SplitMode {
 pub struct OpenTarget {
     pub worktree: PathBuf,
     pub path: PathBuf,
-    /// From 1: scrolled into view (a few lines below the top) and marked.
+    /// From 1: shown with `LEAD_LINES` of context above it, and marked.
     pub line: Option<u32>,
     #[serde(rename = "where")]
     pub place: Place,
@@ -307,7 +307,7 @@ pub enum Place {
 /// Most Splits a Window view holds.
 const SPLITS: usize = 3;
 
-/// Lines kept in view above the line an open asks for, so it never lands under the Find bar.
+/// Context lines shown above a line an open asks for, as an editor jumping to a line does.
 const LEAD_LINES: u32 = 8;
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Type)]
