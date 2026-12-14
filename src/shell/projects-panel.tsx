@@ -157,7 +157,7 @@ function ProjectCard({ project, shown, visibility, revealed }: ProjectCardProps)
         <div className="confirm" role="alert">
           <p>
             Remove <b>{project.name}</b> from the list? Its files stay in{" "}
-            <span className="cmd">{project.path}</span>.
+            <code className="folder-path">{project.path}</code>.
           </p>
           <div className="row">
             <button
