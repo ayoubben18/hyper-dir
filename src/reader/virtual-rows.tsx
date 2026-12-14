@@ -31,6 +31,8 @@ type VirtualRowsProps = {
   className: string;
   /** Called as the list scrolls, with the index of the first row in view. */
   onTop?: (index: number) => void;
+  /** The list takes focus when clicked, so Home, End and the page keys scroll it. */
+  focusable?: boolean;
   /** A key pressed inside the row at `index`. */
   onRowKeyDown?: (event: KeyboardEvent, index: number) => void;
   ref?: Ref<VirtualRowsHandle>;
@@ -44,6 +46,7 @@ export function VirtualRows({
   row,
   className,
   onTop,
+  focusable,
   onRowKeyDown,
   ref,
 }: VirtualRowsProps) {
@@ -83,6 +86,7 @@ export function VirtualRows({
     <div
       ref={scroller}
       className={className}
+      tabIndex={focusable ? 0 : undefined}
       onScroll={onScroll}
       onKeyDown={
         onRowKeyDown &&
