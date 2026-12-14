@@ -72,7 +72,16 @@ export function Spotlight({ asked, onClose }: SpotlightProps) {
 
   useEffect(() => {
     const before = document.activeElement;
+    // On the document, not the field: WebKit does not focus a clicked button, so after a
+    // press on an option focus sits on the body, outside the Spotlight.
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.preventDefault();
+      latestClose.current();
+    };
+    document.addEventListener("keydown", onKey);
     return () => {
+      document.removeEventListener("keydown", onKey);
       if (before instanceof HTMLElement && before.isConnected) before.focus();
     };
   }, []);
@@ -164,10 +173,7 @@ function Panel({ shown, results, asked, onClose }: PanelProps) {
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.nativeEvent.isComposing) return;
-    if (event.key === "Escape") onClose();
-    else if (event.target !== field.current) return;
-    else if (event.key === "ArrowDown" && picks.length > 0)
-      select(Math.min(at + 1, picks.length - 1));
+    if (event.key === "ArrowDown" && picks.length > 0) select(Math.min(at + 1, picks.length - 1));
     else if (event.key === "ArrowUp" && picks.length > 0) select(Math.max(at - 1, 0));
     else if (event.key === "Enter" && picks[at]) {
       openRow(picks[at], { keep: event.metaKey, beside: event.metaKey });
@@ -177,8 +183,7 @@ function Panel({ shown, results, asked, onClose }: PanelProps) {
   };
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: keys reach it from the field and the options inside.
-    <div className="spot-in" onKeyDown={onKeyDown}>
+    <div className="spot-in">
       <div className="spot-field">
         <Icon name="search" />
         <input
@@ -191,6 +196,7 @@ function Panel({ shown, results, asked, onClose }: PanelProps) {
           aria-invalid={results.status.kind === "invalidQuery"}
           spellCheck={false}
           autoComplete="off"
+          onKeyDown={onKeyDown}
           onChange={(event) => {
             setText(event.target.value);
             setSelected(0);

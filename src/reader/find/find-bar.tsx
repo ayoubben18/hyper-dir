@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Query } from "../../core";
 import { Icon } from "../../shell/icons";
 
@@ -47,8 +47,27 @@ export function findKey({ text, regex, matchCase, wholeWord }: Query): string {
   return JSON.stringify([text, regex, matchCase, wholeWord]);
 }
 
+/** Air between the Find bar and a match revealed below it. */
+const BELOW_BAR = 8;
+
+/**
+ * The find bar while `find` is open, and `inset`: the room it covers at the top of its view,
+ * measured as it lays out (a narrow Split wraps it onto two lines), with a little air. The
+ * view leaves that room clear so a revealed match never sits under the bar; 0 while closed.
+ */
+export function useFindBar(
+  find: Find | null,
+  props: Omit<FindBarProps, "find" | "onRoom">,
+): { bar: ReactNode; inset: number } {
+  const [room, setRoom] = useState(0);
+  const bar = find && <FindBar find={find} onRoom={setRoom} {...props} />;
+  return { bar, inset: find ? room : 0 };
+}
+
 type FindBarProps = {
   find: Find;
+  /** Called with the room the bar covers at the top of its view, whenever that changes. */
+  onRoom: (px: number) => void;
   setFind: SetFind;
   count: number;
   /** Set when the Regex pattern does not compile. */
@@ -59,8 +78,18 @@ type FindBarProps = {
 };
 
 /** The find bar at the top right of a Split's body: Enter / ⇧Enter step, Esc closes. */
-export function FindBar({ find, setFind, count, invalid, index, step }: FindBarProps) {
+function FindBar({ find, onRoom, setFind, count, invalid, index, step }: FindBarProps) {
+  const root = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    const at = root.current;
+    if (!at) return;
+    const measure = () => onRoom(at.offsetTop + at.offsetHeight + BELOW_BAR);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(at);
+    return () => observer.disconnect();
+  }, [onRoom]);
   // Where focus was when Find opened, to go back to on close.
   const before = useRef(document.activeElement);
   // biome-ignore lint/correctness/useExhaustiveDependencies: each ⌘F (a new `asked`) refocuses.
@@ -74,7 +103,7 @@ export function FindBar({ find, setFind, count, invalid, index, step }: FindBarP
   };
 
   return (
-    <search className="find">
+    <search ref={root} className="find">
       <input
         ref={input}
         value={find.text}

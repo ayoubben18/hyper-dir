@@ -7,6 +7,7 @@ import remarkGfm from "remark-gfm";
 import { filesExist, type Split, type TabFile, useResources } from "../../core";
 import { type Find, type SetFind, useFindRendered } from "../find";
 import { languageOf } from "../highlight";
+import { useTopInset } from "../top-inset";
 import { useTopLine } from "../top-line";
 import { ELEMENTS, MarkdownContext } from "./elements";
 import { readerTree, SANITIZE_SCHEMA } from "./tree";
@@ -77,9 +78,11 @@ export function MarkdownView({ text, file, split, index, find, setFind }: Markdo
   );
 
   const article = useRef<HTMLElement>(null);
-  const findBar = useFindRendered(find, setFind, article, (range) =>
-    reveal(scroller.current, range),
+  // Called after the render, once `inset` is set.
+  const { bar: findBar, inset } = useFindRendered(find, setFind, article, (range) =>
+    reveal(scroller.current, range, inset),
   );
+  useTopInset(scroller, inset);
 
   return (
     <>
@@ -87,6 +90,7 @@ export function MarkdownView({ text, file, split, index, find, setFind }: Markdo
       <div
         ref={scroller}
         className="md-scroll"
+        style={{ paddingTop: inset }}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: focused by a click, so Home, End and the page keys scroll it
         tabIndex={0}
         onScroll={() => scrolled(() => topLineOf(scroller.current))}
@@ -126,13 +130,17 @@ function topLineOf(scroller: HTMLElement | null): number {
   return line;
 }
 
-/** Scrolls `range` into the upper third of the view, unless it is in view already. */
-function reveal(scroller: HTMLElement | null, range: Range) {
+/**
+ * Scrolls `range` into the upper third of the view below `inset`, unless it is in view there
+ * already.
+ */
+function reveal(scroller: HTMLElement | null, range: Range, inset: number) {
   if (!scroller) return;
   const at = range.getBoundingClientRect();
   const view = scroller.getBoundingClientRect();
-  if (at.top >= view.top && at.bottom <= view.bottom) return;
-  scroller.scrollTop += at.top - view.top - view.height / 3;
+  const top = view.top + inset;
+  if (at.top >= top && at.bottom <= view.bottom) return;
+  scroller.scrollTop += at.top - top - (view.bottom - top) / 3;
 }
 
 /** Where `element` sits in the scroller's content, less a little air above it. */

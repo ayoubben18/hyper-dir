@@ -81,7 +81,7 @@
   color: color-mix(in srgb, var(--warn) 70%, var(--text));
   border-color: color-mix(in srgb, var(--warn) 45%, var(--border));
 }
-.cmd {
+.folder-path {
   font: var(--ui-size-xs) var(--font-code);
   color: var(--text-2);
   background: var(--surface-2);

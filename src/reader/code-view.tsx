@@ -40,6 +40,7 @@ export function CodeView({ text, language, split, index, find, setFind }: CodeVi
         ref={list}
         className="code"
         focusable
+        inset={found.inset}
         count={lines.length}
         estimate={20}
         rowKey={(row) => row}

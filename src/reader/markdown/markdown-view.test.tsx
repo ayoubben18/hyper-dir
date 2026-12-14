@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { CoreProvider, fakeCore, type OpenTarget, type Split } from "../../core";
 import type { Find } from "../find";
 import { MarkdownView } from ".";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const file = { worktree: "/code/app", path: "README.md" };
 const split: Split = {
@@ -122,6 +125,34 @@ test("Find counts the matches in the rendered text, not the source, and steps th
   const count = await screen.findByText("1 of 3");
   fireEvent.keyDown(screen.getByRole("textbox", { name: "Find in file" }), { key: "Enter" });
   await waitFor(() => expect(count.textContent).toBe("2 of 3"));
+});
+
+test("Find brings a match that sits under the Find bar out from under it", async () => {
+  // The view is 400px tall; the match is in it, but in the top 40px the Find bar covers.
+  const bar = (element: HTMLElement, px: number) => (element.classList.contains("find") ? px : 0);
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return bar(this, 8);
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return bar(this, 32);
+  });
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
+    DOMRect.fromRect({ x: 0, y: 0, width: 300, height: 400 }),
+  );
+  vi.spyOn(Range.prototype, "getBoundingClientRect").mockReturnValue(
+    DOMRect.fromRect({ x: 20, y: 10, width: 60, height: 20 }),
+  );
+  const scrolled = vi.spyOn(Element.prototype, "scrollTop", "set");
+  const find: Find = { text: "Value", regex: false, matchCase: false, wholeWord: false, asked: 1 };
+  renderMarkdown("# Value Score\n\nText.", find);
+
+  await screen.findByText("1 of 1");
+  // Scrolled up, so the match moves down past the bar.
+  await waitFor(() => expect(scrolled.mock.calls.some(([top]) => top < 0)).toBe(true));
 });
 
 test("an @path reference to a file in the Worktree opens it; others stay text", async () => {

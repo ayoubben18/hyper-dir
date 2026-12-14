@@ -201,6 +201,7 @@ export function TextDiff({
           ref={list}
           className="code diff"
           focusable
+          inset={found.inset}
           count={rows.length}
           estimate={20}
           rowKey={(at) => keyOf(rows[at])}
