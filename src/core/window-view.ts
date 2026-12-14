@@ -19,11 +19,11 @@ export type {
   MenuRequest,
   Place,
   ShownProject,
+  SplitChoice,
   SplitMode,
   SplitView,
   Tab,
   TabFile,
-  Where,
 } from "./bindings";
 export { MOST_SPLITS } from "./bindings";
 

@@ -90,12 +90,12 @@ function ChangedWorktree({ worktree, status, shown }: Entry & { shown: TabFile |
   const more = unlisted(status);
   const readSideBySide = async () => {
     for (const [i, change] of readable.entries()) {
-      const where = i === 0 ? "here" : "beside";
+      const split = i === 0 ? "here" : "beside";
       await open.run({
         worktree: worktree.path,
         path: change.path,
         line: null,
-        where,
+        split,
         keep: true,
         view: "diff",
         against: "all",

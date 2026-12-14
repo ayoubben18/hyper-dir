@@ -13,7 +13,7 @@ use tauri::{AppHandle, Manager};
 
 use super::WindowViewState;
 use super::sidebar::Place;
-use super::view::{OpenTarget, Where, WindowView};
+use super::view::{OpenTarget, SplitChoice, WindowView};
 use super::visibility::Visibility;
 use super::{change, lifecycle, not_registered, registered_owner, registered_project, views};
 use crate::error::CoreResult;
@@ -254,7 +254,7 @@ impl Land {
                 worktree: self.worktree.clone(),
                 path: self.path.clone(),
                 line: None,
-                r#where: Where::Here,
+                split: SplitChoice::Here,
                 keep: true,
                 view: None,
                 against: None,

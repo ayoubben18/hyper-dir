@@ -287,7 +287,7 @@ function useOpen(search: Search): OpenResult {
   return (entry, worktree, line, how) => {
     const file = { worktree, path: entry.path };
     if (entry.kind === "content") askFind(file, queryOf(search));
-    void open.run({ ...file, line, where: how.beside ? "beside" : "here", keep: how.keep });
+    void open.run({ ...file, line, split: how.beside ? "beside" : "here", keep: how.keep });
   };
 }
 

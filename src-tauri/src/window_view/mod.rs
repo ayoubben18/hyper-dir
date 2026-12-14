@@ -163,7 +163,7 @@ pub fn window_view_open_group(
     open: bool,
 ) -> CoreResult<WindowView> {
     let registry = app.state::<RegistryState>().current();
-    if open && !registry.groups.iter().any(|group| group.id == id) {
+    if open && !registry.has_group(id) {
         return Err(not_registered(format!("group {id} is not in the Registry")));
     }
     change(&app, window.label(), |view| {

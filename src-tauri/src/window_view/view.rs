@@ -295,8 +295,7 @@ pub struct OpenTarget {
     pub path: PathBuf,
     /// From 1: shown with `LEAD_LINES` of context above it, and marked.
     pub line: Option<u32>,
-    #[serde(rename = "where")]
-    pub r#where: Where,
+    pub split: SplitChoice,
     /// Keep the Tab; otherwise a new Tab is the Preview tab, replacing the old one.
     pub keep: bool,
     /// Absent: `file`. The Split showing the Tab switches to it, even one already shown.
@@ -312,7 +311,7 @@ pub struct OpenTarget {
 /// Which Split `window_view_open` shows a file in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub enum Where {
+pub enum SplitChoice {
     /// The focused Split.
     Here,
     /// A new Split right of the focused one, or the next Split when three are open.
@@ -369,7 +368,7 @@ impl WindowView {
     /// Split shows that one: it is kept there instead. An open `here` is a landing: the
     /// Files panel goes to the file's Worktree.
     pub fn open(&mut self, project: PathBuf, target: OpenTarget) {
-        if target.r#where == Where::Here {
+        if target.split == SplitChoice::Here {
             self.go(Place::Worktree {
                 path: target.worktree.clone(),
             });
@@ -378,7 +377,7 @@ impl WindowView {
             worktree: target.worktree,
             path: target.path,
         };
-        let split = self.split_for(&file, target.r#where);
+        let split = self.split_for(&file, target.split);
         match self.tabs.iter_mut().position(|tab| tab.file == file) {
             Some(found) => self.tabs[found].preview &= !target.keep,
             None => {
@@ -420,17 +419,17 @@ impl WindowView {
         }
     }
 
-    /// The Split `open` shows `file` in: the one already showing it, else the one `r#where`
+    /// The Split `open` shows `file` in: the one already showing it, else the one `split`
     /// picks, adding it when `beside` has room.
-    fn split_for(&mut self, file: &TabFile, r#where: Where) -> usize {
+    fn split_for(&mut self, file: &TabFile, choice: SplitChoice) -> usize {
         let focused = self.focused as usize;
         match self.showing(file) {
             Some(split) => split,
-            None if r#where == Where::Beside && self.splits.len() < MOST_SPLITS => {
+            None if choice == SplitChoice::Beside && self.splits.len() < MOST_SPLITS => {
                 self.splits.insert(focused + 1, Split::default());
                 focused + 1
             }
-            None if r#where == Where::Beside => (focused + 1) % self.splits.len(),
+            None if choice == SplitChoice::Beside => (focused + 1) % self.splits.len(),
             None => focused,
         }
     }
@@ -774,12 +773,12 @@ mod tests {
         }
     }
 
-    fn open(view: &mut WindowView, path: &str, r#where: Where, keep: bool) {
+    fn open(view: &mut WindowView, path: &str, split: SplitChoice, keep: bool) {
         let target = OpenTarget {
             worktree: PROJECT.into(),
             path: path.into(),
             line: None,
-            r#where,
+            split,
             keep,
             view: None,
             against: None,
@@ -802,20 +801,20 @@ mod tests {
     #[test]
     fn a_single_click_replaces_the_preview_tab_until_it_is_kept_and_an_open_file_reuses_its_tab() {
         let mut view = WindowView::default();
-        open(&mut view, "a.rs", Where::Here, false);
-        open(&mut view, "b.rs", Where::Here, false);
+        open(&mut view, "a.rs", SplitChoice::Here, false);
+        open(&mut view, "b.rs", SplitChoice::Here, false);
         assert_eq!(tabs(&view), [("b.rs", true)]);
         assert_eq!(shown(&view), [Some("b.rs")]);
 
         view.keep(&file("b.rs"));
-        open(&mut view, "c.rs", Where::Here, false);
-        open(&mut view, "d.rs", Where::Here, true);
+        open(&mut view, "c.rs", SplitChoice::Here, false);
+        open(&mut view, "d.rs", SplitChoice::Here, true);
         assert_eq!(
             tabs(&view),
             [("b.rs", false), ("c.rs", true), ("d.rs", false)]
         );
 
-        open(&mut view, "c.rs", Where::Here, true);
+        open(&mut view, "c.rs", SplitChoice::Here, true);
         assert_eq!(
             tabs(&view),
             [("b.rs", false), ("c.rs", false), ("d.rs", false)]
@@ -831,7 +830,7 @@ mod tests {
                 worktree: PROJECT.into(),
                 path: "a.rs".into(),
                 line: Some(line),
-                r#where: Where::Here,
+                split: SplitChoice::Here,
                 keep: false,
                 view: None,
                 against: None,
@@ -844,13 +843,13 @@ mod tests {
     #[test]
     fn a_single_click_keeps_a_preview_tab_another_split_shows() {
         let mut view = WindowView::default();
-        open(&mut view, "a.rs", Where::Here, false);
+        open(&mut view, "a.rs", SplitChoice::Here, false);
         view.split();
-        open(&mut view, "b.rs", Where::Here, false);
+        open(&mut view, "b.rs", SplitChoice::Here, false);
         assert_eq!(tabs(&view), [("a.rs", false), ("b.rs", true)]);
         assert_eq!(shown(&view), [Some("a.rs"), Some("b.rs")]);
 
-        open(&mut view, "c.rs", Where::Here, false);
+        open(&mut view, "c.rs", SplitChoice::Here, false);
         assert_eq!(tabs(&view), [("a.rs", false), ("c.rs", true)]);
         assert_eq!(shown(&view), [Some("a.rs"), Some("c.rs")]);
     }
@@ -858,17 +857,17 @@ mod tests {
     #[test]
     fn beside_adds_splits_up_to_three_then_uses_the_next_and_closing_a_tab_closes_its_split() {
         let mut view = WindowView::default();
-        open(&mut view, "a.rs", Where::Here, true);
-        open(&mut view, "b.rs", Where::Beside, true);
-        open(&mut view, "c.rs", Where::Beside, true);
+        open(&mut view, "a.rs", SplitChoice::Here, true);
+        open(&mut view, "b.rs", SplitChoice::Beside, true);
+        open(&mut view, "c.rs", SplitChoice::Beside, true);
         assert_eq!(shown(&view), [Some("a.rs"), Some("b.rs"), Some("c.rs")]);
         assert_eq!(view.focused, 2);
 
-        open(&mut view, "d.rs", Where::Beside, true);
+        open(&mut view, "d.rs", SplitChoice::Beside, true);
         assert_eq!(shown(&view), [Some("d.rs"), Some("b.rs"), Some("c.rs")]);
         assert_eq!(view.focused, 0);
 
-        open(&mut view, "b.rs", Where::Here, true);
+        open(&mut view, "b.rs", SplitChoice::Here, true);
         assert_eq!(view.focused, 1);
         assert_eq!(view.tabs.len(), 4);
 
@@ -883,9 +882,9 @@ mod tests {
     #[test]
     fn closing_several_tabs_keeps_the_rest_and_their_splits() {
         let mut view = WindowView::default();
-        open(&mut view, "a.rs", Where::Here, true);
-        open(&mut view, "b.rs", Where::Beside, true);
-        open(&mut view, "c.rs", Where::Here, true);
+        open(&mut view, "a.rs", SplitChoice::Here, true);
+        open(&mut view, "b.rs", SplitChoice::Beside, true);
+        open(&mut view, "c.rs", SplitChoice::Here, true);
         assert_eq!(shown(&view), [Some("a.rs"), Some("c.rs")]);
 
         view.close_tabs(&[file("a.rs"), file("b.rs")]);
@@ -900,7 +899,7 @@ mod tests {
     #[test]
     fn opening_a_shown_tab_from_a_changes_row_flips_its_split_to_that_diff() {
         let mut view = WindowView::default();
-        open(&mut view, "a.rs", Where::Here, true);
+        open(&mut view, "a.rs", SplitChoice::Here, true);
         view.set_view(
             0,
             SplitViewChanges {
@@ -914,7 +913,7 @@ mod tests {
                 worktree: PROJECT.into(),
                 path: "a.rs".into(),
                 line: None,
-                r#where: Where::Beside,
+                split: SplitChoice::Beside,
                 keep: true,
                 view: Some(SplitView::Diff),
                 against: Some(Against::Staged),
@@ -931,9 +930,9 @@ mod tests {
             )
         );
 
-        open(&mut view, "a.rs", Where::Here, true);
+        open(&mut view, "a.rs", SplitChoice::Here, true);
         assert_eq!(view.splits[0].view, SplitView::File);
-        open(&mut view, "b.rs", Where::Here, true);
+        open(&mut view, "b.rs", SplitChoice::Here, true);
         assert_eq!(
             view.splits[0],
             Split {
@@ -982,7 +981,7 @@ mod tests {
     #[test]
     fn switching_a_split_to_its_diff_reads_all_changes_and_an_absent_field_keeps_its_value() {
         let mut view = WindowView::default();
-        open(&mut view, "a.rs", Where::Here, true);
+        open(&mut view, "a.rs", SplitChoice::Here, true);
         let change = |view: &mut WindowView, changes| view.set_view(0, changes);
         change(
             &mut view,
@@ -1031,12 +1030,12 @@ mod tests {
     #[test]
     fn markdown_mode_goes_back_to_rendered_when_another_file_shows() {
         let mut view = WindowView::default();
-        open(&mut view, "README.md", Where::Here, true);
+        open(&mut view, "README.md", SplitChoice::Here, true);
         view.set_mode(0, SplitMode::Source);
-        open(&mut view, "README.md", Where::Here, true);
+        open(&mut view, "README.md", SplitChoice::Here, true);
         assert_eq!(view.splits[0].mode, SplitMode::Source);
 
-        open(&mut view, "docs/x.md", Where::Here, true);
+        open(&mut view, "docs/x.md", SplitChoice::Here, true);
         assert_eq!(view.splits[0].mode, SplitMode::Rendered);
     }
 
@@ -1064,14 +1063,14 @@ mod tests {
         let mut views = WindowViews::default();
         views.insert("main", WindowView::default(), &app_and_api());
         views.change("main", &app_and_api(), |view| {
-            open(view, "a.rs", Where::Here, true);
+            open(view, "a.rs", SplitChoice::Here, true);
             view.open(
                 "/code/api".into(),
                 OpenTarget {
                     worktree: "/code/api".into(),
                     path: "lib.rs".into(),
                     line: None,
-                    r#where: Where::Beside,
+                    split: SplitChoice::Beside,
                     keep: true,
                     view: None,
                     against: None,
@@ -1102,7 +1101,7 @@ mod tests {
         let mut views = WindowViews::default();
         views.insert("main", WindowView::default(), &registry);
         views.change("main", &registry, |view| {
-            open(view, "a.rs", Where::Here, true)
+            open(view, "a.rs", SplitChoice::Here, true)
         });
         let mut saved = serde_json::to_value(&views).unwrap();
         let main = saved["views"]["main"].as_object_mut().unwrap();
@@ -1148,14 +1147,14 @@ mod tests {
         let mut views = WindowViews::default();
         views.insert("main", WindowView::default(), &registry);
         views.change("main", &registry, |view| {
-            open_in(view, FEAT, "a.rs", Where::Beside)
+            open_in(view, FEAT, "a.rs", SplitChoice::Beside)
         });
         let view = views.view("main", &registry);
         assert_eq!(view.sidebar.place, Place::Projects);
         assert!(view.sidebar.recents.is_empty());
 
         views.change("main", &registry, |view| {
-            open_in(view, FEAT, "b.rs", Where::Here)
+            open_in(view, FEAT, "b.rs", SplitChoice::Here)
         });
         let view = views.view("main", &registry);
         assert_eq!(view.sidebar.place, Place::Worktree { path: FEAT.into() });
@@ -1209,12 +1208,12 @@ mod tests {
         assert_eq!(labels, ["main", "other"]);
     }
 
-    fn open_in(view: &mut WindowView, worktree: &str, path: &str, r#where: Where) {
+    fn open_in(view: &mut WindowView, worktree: &str, path: &str, split: SplitChoice) {
         let target = OpenTarget {
             worktree: worktree.into(),
             path: path.into(),
             line: None,
-            r#where,
+            split,
             keep: true,
             view: None,
             against: None,
@@ -1227,7 +1226,7 @@ mod tests {
             worktree: worktree.into(),
             path: path.into(),
             line: None,
-            r#where: Where::Here,
+            split: SplitChoice::Here,
             keep: false,
             view: None,
             against: None,
@@ -1275,11 +1274,11 @@ mod tests {
             views.insert(label, WindowView::default(), &registry);
         }
         views.change("split", &registry, |view| {
-            open_in(view, PROJECT, "a.rs", Where::Here);
-            open_in(view, FEAT, "b.rs", Where::Beside);
+            open_in(view, PROJECT, "a.rs", SplitChoice::Here);
+            open_in(view, FEAT, "b.rs", SplitChoice::Beside);
         });
         views.change("single", &registry, |view| {
-            open_in(view, FEAT, "b.rs", Where::Here)
+            open_in(view, FEAT, "b.rs", SplitChoice::Here)
         });
 
         for label in ["split", "single"] {
@@ -1309,7 +1308,7 @@ mod tests {
         let mut views = WindowViews::default();
         views.insert("main", WindowView::default(), &registry);
         views.change("main", &registry, |view| {
-            open_in(view, PROJECT, "a.rs", Where::Here)
+            open_in(view, PROJECT, "a.rs", SplitChoice::Here)
         });
         views.change("main", &registry, |view| {
             view.git = GitPanel {

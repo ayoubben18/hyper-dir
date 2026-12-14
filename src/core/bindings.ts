@@ -914,7 +914,7 @@ export type OpenTarget_Deserialize = {
 	path: string,
 	/**  From 1: shown with `LEAD_LINES` of context above it, and marked. */
 	line?: number | null,
-	where: Where,
+	split: SplitChoice,
 	/**  Keep the Tab; otherwise a new Tab is the Preview tab, replacing the old one. */
 	keep: boolean,
 	/**  Absent: `file`. The Split showing the Tab switches to it, even one already shown. */
@@ -929,7 +929,7 @@ export type OpenTarget_Serialize = {
 	path: string,
 	/**  From 1: shown with `LEAD_LINES` of context above it, and marked. */
 	line: number | null,
-	where: Where,
+	split: SplitChoice,
 	/**  Keep the Tab; otherwise a new Tab is the Preview tab, replacing the old one. */
 	keep: boolean,
 	/**  Absent: `file`. The Split showing the Tab switches to it, even one already shown. */
@@ -1318,6 +1318,13 @@ export type Span = {
 
 export type Split = Split_Serialize | Split_Deserialize;
 
+/**  Which Split `window_view_open` shows a file in. */
+export type SplitChoice = 
+/**  The focused Split. */
+"here" | 
+/**  A new Split right of the focused one, or the next Split when three are open. */
+"beside";
+
 export type SplitMode = "rendered" | 
 /**  The text, as code. */
 "source";
@@ -1563,13 +1570,6 @@ export type Visibility_Serialize = {
 	projects: Showing,
 	worktrees: Showing,
 };
-
-/**  Which Split `window_view_open` shows a file in. */
-export type Where = 
-/**  The focused Split. */
-"here" | 
-/**  A new Split right of the focused one, or the next Split when three are open. */
-"beside";
 
 /**  What one Window shows. */
 export type WindowView = WindowView_Serialize | WindowView_Deserialize;

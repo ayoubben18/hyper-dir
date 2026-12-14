@@ -25,7 +25,7 @@ export function ChangeRow({ worktree, change, letter, lines, side, against, on }
       worktree,
       path: change.path,
       line: null,
-      where: "here",
+      split: "here",
       keep,
       view: "diff",
       against,

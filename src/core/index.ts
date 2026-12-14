@@ -97,11 +97,11 @@ export {
   type ShownProject,
   type Sidebar,
   type Split,
+  type SplitChoice,
   type SplitMode,
   type SplitView,
   type Tab,
   type TabFile,
-  type Where,
   type WindowView,
   windowView,
 } from "./window-view";

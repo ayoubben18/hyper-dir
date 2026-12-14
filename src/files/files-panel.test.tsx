@@ -246,7 +246,7 @@ test("drilling from the Projects into a Worktree opens a clicked file in the Pre
       worktree: "/code/app",
       path: "README.md",
       line: null,
-      where: "here",
+      split: "here",
       keep: false,
     }),
   );

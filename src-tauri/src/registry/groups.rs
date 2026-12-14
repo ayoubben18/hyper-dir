@@ -42,6 +42,11 @@ pub enum Destination {
 }
 
 impl Registry {
+    /// Whether a Group with this id exists.
+    pub fn has_group(&self, id: GroupId) -> bool {
+        self.groups.iter().any(|group| group.id == id)
+    }
+
     /// Makes a Group of `projects` (at least one), taking them out of any Group they were in.
     /// The Group stands where the first listed Project's top-level entry is (after it, when
     /// that entry is a Group keeping other Projects), the rest following in listed order.

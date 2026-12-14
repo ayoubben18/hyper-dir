@@ -221,8 +221,8 @@ test("a link to a file in the Worktree opens it beside, at its line, and a missi
   fireEvent.click(await screen.findByRole("link", { name: "the plan" }));
   fireEvent.click(screen.getByText("line twelve"), { metaKey: true });
   expect(opened).toEqual([
-    { worktree: "/code/app", path: "docs/x.md", line: null, where: "beside", keep: true },
-    { worktree: "/code/app", path: "docs/x.md", line: 12, where: "here", keep: true },
+    { worktree: "/code/app", path: "docs/x.md", line: null, split: "beside", keep: true },
+    { worktree: "/code/app", path: "docs/x.md", line: 12, split: "here", keep: true },
   ]);
 
   const gone = screen.getByText("gone");
@@ -274,7 +274,7 @@ test("an @path reference to a file in the Worktree opens it; others stay text", 
 
   fireEvent.click(await screen.findByRole("link", { name: "@docs/x.md" }));
   expect(opened).toEqual([
-    { worktree: "/code/app", path: "docs/x.md", line: null, where: "beside", keep: true },
+    { worktree: "/code/app", path: "docs/x.md", line: null, split: "beside", keep: true },
   ]);
   expect(screen.getAllByRole("link")).toHaveLength(1);
   expect(article.textContent).toBe("Read @docs/x.md. Not @gone.md, me@docs/x.md or @docs/x.md.");

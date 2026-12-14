@@ -121,7 +121,7 @@ function FileLink({ target, children }: { target: LinkTarget; children: ReactNod
       worktree: file.worktree,
       path: target.path,
       line: target.line,
-      where: event.metaKey ? "here" : "beside",
+      split: event.metaKey ? "here" : "beside",
       keep: true,
     });
   };

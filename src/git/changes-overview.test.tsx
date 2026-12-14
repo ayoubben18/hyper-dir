@@ -135,7 +135,7 @@ test("clicking a change opens its whole Diff as a tree click opens a file, a del
   fireEvent.click(await screen.findByRole("button", { name: /a\.ts/ }));
   fireEvent.click(screen.getByRole("button", { name: /gone\.ts/ }));
 
-  const diff = { line: null, where: "here", keep: false, view: "diff", against: "all" };
+  const diff = { line: null, split: "here", keep: false, view: "diff", against: "all" };
   await waitFor(() =>
     expect(opened).toEqual([
       { worktree: "/code/app", path: "src/a.ts", ...diff },

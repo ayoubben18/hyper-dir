@@ -253,14 +253,14 @@ test("↑ and ↓ move the selection, Enter opens it at its line and closes, ⌘
     worktree: "/code/app",
     path: "lib/apr.ts",
     line: null,
-    where: "here",
+    split: "here",
     keep: false,
   });
   expect(onClose).toHaveBeenCalledTimes(1);
 
   fireEvent.keyDown(field, { key: "Enter", metaKey: true });
   expect(windowViewOpen).toHaveBeenLastCalledWith(
-    expect.objectContaining({ path: "lib/apr.ts", where: "beside", keep: true }),
+    expect.objectContaining({ path: "lib/apr.ts", split: "beside", keep: true }),
   );
 });
 

@@ -29,3 +29,12 @@ Applied: `docs/seams/window-view.md` Files line names `sidebar.rs` (commit follo
 ### ⬜ "Files panel" is undefined in CONTEXT.md, and the code calls it `Sidebar`
 - **Files**: CONTEXT.md (Window view, Pinned worktree, Recent worktrees), src-tauri/src/window_view/sidebar.rs, src/core/window-view.ts
 - **Suggested change**: add a **Files panel** term, then either rename the `Sidebar` type or accept "Sidebar" as its synonym. Route to `/domain-model`.
+
+## PR review
+Seams: 1 (applied) · Rules: 3 (2 applied, 1 open) · Security: clean.
+Applied: `window-view.md` again names `focused(app)`, every file in `window_view/` and the Opening → Visibility mapping; `Registry::has_group` replaces two outside lookups into `groups`; `Where` / `r#where` became `SplitChoice` / `split`.
+
+### ⬜ [rules] the rail derives its entries twice
+- **Files**: src/shell/rail.tsx (`RailProjects`: `entries` and the render loop)
+- **Why it matters**: the drag model and the drawn buttons repeat the open-Group rule; if they drift, `measure` skips unmatched keys and drops land wrong with no error.
+- **Suggested change**: build one `{ item, isOpen, entry }` list, render from it and flatten it for `useRailDrag`.

@@ -89,7 +89,7 @@ impl Sidebar {
         let registered = |worktree: &PathBuf| registry.owner_of(worktree).is_some();
         self.pins.retain(registered);
         self.recents.retain(registered);
-        (self.open_groups).retain(|id| registry.groups.iter().any(|group| group.id == *id));
+        (self.open_groups).retain(|id| registry.has_group(*id));
         if !self.place.shown_in(shown) {
             self.place = Place::Projects;
         }
