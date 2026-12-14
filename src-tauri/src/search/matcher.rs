@@ -300,6 +300,11 @@ mod tests {
         binary.extend_from_slice(&b"x\n".repeat(100_000));
         binary.push(b'\0');
         assert!(search(&matcher, &binary).is_none());
+        // The searcher stops reading at the per-file hit cap, well before this NUL.
+        let mut capped = b"needle\n".repeat(FILE_HITS as usize + 1);
+        capped.extend_from_slice(&b"x\n".repeat(100_000));
+        capped.push(b'\0');
+        assert!(search(&matcher, &capped).is_none());
 
         let long = format!(
             "    {}needle{}\nno\nneedle",

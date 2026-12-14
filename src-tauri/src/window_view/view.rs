@@ -860,4 +860,47 @@ mod tests {
         assert_eq!(views.unused_label(&["w2".into()]), "w1");
         assert_eq!(views.labels().collect::<Vec<_>>(), ["main", "w3"]);
     }
+
+    fn set_search(views: &mut WindowViews, registry: &Registry, changes: SearchChanges) {
+        views.change("main", registry, |view| view.search.apply(changes));
+    }
+
+    #[test]
+    fn a_search_change_keeps_what_it_leaves_out_and_a_scope_falls_back_to_all_once_gone() {
+        let registry = app_with_feat_and_api();
+        let mut views = WindowViews::default();
+        views.insert("main", WindowView::default(), &registry);
+        let toggles = SearchChanges {
+            query: Some("nee".into()),
+            regex: Some(true),
+            whole_word: Some(true),
+            scope: Some(SearchScope::Worktree(FEAT.into())),
+            ..SearchChanges::default()
+        };
+        set_search(&mut views, &registry, toggles);
+
+        let typed = SearchChanges {
+            query: Some("needle".into()),
+            ..SearchChanges::default()
+        };
+        set_search(&mut views, &registry, typed);
+        let search = views.view("main", &registry).search;
+        assert_eq!(search.query, "needle");
+        assert!(search.regex && search.whole_word && !search.match_case);
+        assert_eq!(search.scope, SearchScope::Worktree(FEAT.into()));
+
+        views.change("main", &registry, |view| hide_feat(view, &registry));
+        assert_eq!(views.view("main", &registry).search.scope, SearchScope::All);
+
+        let api = SearchChanges {
+            scope: Some(SearchScope::Project(API.into())),
+            ..SearchChanges::default()
+        };
+        set_search(&mut views, &registry, api);
+        let without_api = app_with_feat();
+        views.follow_registry(&without_api);
+        let search = views.view("main", &without_api).search;
+        assert_eq!(search.scope, SearchScope::All);
+        assert_eq!(search.query, "needle");
+    }
 }
