@@ -1,5 +1,6 @@
 //! What a Window opens on (`Opening`), and `reach`: how a caller outside the app's Windows
-//! (`hd`, Finder) gets a Window showing a target without opening a duplicate.
+//! (`hd`, Finder) gets a Window showing a target without opening a duplicate, or a Window
+//! asked to add a folder it could not open.
 
 use serde::Deserialize;
 use specta::Type;
@@ -33,20 +34,29 @@ pub enum Opening {
 }
 
 /// What a caller outside the app's Windows asks `reach` for.
-#[expect(dead_code, reason = "built by open_paths, mission 2 of open-from-cli")]
 pub enum Reach {
     /// The Window showing exactly the Opening's target, else a new one; then land on it.
     Show(Opening),
+    /// The focused Window (else any), with the Projects panel's add card inspecting
+    /// `folder`: a folder the caller could not open, for the card to show why.
+    AddProject { folder: PathBuf },
 }
 
-/// Fronts the Window showing exactly the target, else opens one, then lands on it: a
-/// `folder` expanded and scrolled into view, a `file` a kept Tab. An `everything` Window
+/// `show`: fronts the Window showing exactly the target, else opens one, then lands on it:
+/// a `folder` expanded and scrolled into view, a `file` a kept Tab. An `everything` Window
 /// never matches; a `file` matches its Worktree's or its Project's Window, a `folder` its
-/// Worktree's. Errors as `window_open` (`notRegistered`, or the path's confinement). Builds
-/// a native Window, so call it off the main thread.
-#[expect(dead_code, reason = "called by open_paths, mission 2 of open-from-cli")]
+/// Worktree's. Errors as `window_open` (`notRegistered`, or the path's confinement).
+/// `addProject`: fronts the focused Window, any open one, or the last Window (closed, its
+/// view kept), and sets its view's `addRequest`. Builds native Windows, so call it off the
+/// main thread.
 pub fn reach(app: &AppHandle, reach: Reach) -> CoreResult<String> {
-    let Reach::Show(opening) = reach;
+    match reach {
+        Reach::Show(opening) => show(app, opening),
+        Reach::AddProject { folder } => add_project(app, folder),
+    }
+}
+
+fn show(app: &AppHandle, opening: Opening) -> CoreResult<String> {
     let target = Target::resolve(app, opening)?;
     let found = views(app)
         .into_iter()
@@ -54,13 +64,24 @@ pub fn reach(app: &AppHandle, reach: Reach) -> CoreResult<String> {
     let Some((label, _)) = found else {
         return lifecycle::open(app, target.seed());
     };
-    lifecycle::focus(app, &label);
+    lifecycle::front(app, &label)?;
     if let Some(land) = &target.land {
         change(app, &label, |view| land.apply(view))?;
         if let Some(window) = app.get_webview_window(&label) {
             follow(app, &window, &land.project, &land.worktree);
         }
     }
+    Ok(label)
+}
+
+fn add_project(app: &AppHandle, folder: PathBuf) -> CoreResult<String> {
+    let Some(label) = lifecycle::frontmost(app) else {
+        let mut view = WindowView::default();
+        view.request_add(folder);
+        return lifecycle::open(app, view);
+    };
+    lifecycle::front(app, &label)?;
+    change(app, &label, |view| view.request_add(folder))?;
     Ok(label)
 }
 

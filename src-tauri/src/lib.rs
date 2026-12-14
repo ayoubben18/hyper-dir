@@ -7,6 +7,7 @@ mod file_diff;
 mod git;
 mod git_status;
 mod menu;
+mod open_paths;
 mod registry;
 mod revision;
 mod search;
@@ -42,6 +43,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .menu(menu::build)
         .on_menu_event(menu::on_event)
+        .manage(open_paths::OpenPathsState::default())
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app)?;
@@ -53,8 +55,16 @@ pub fn run() {
             git_status::setup(app.handle());
             window_view::setup(app.handle())?;
             search::setup(app.handle());
+            open_paths::setup(app.handle());
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("run hyper-dir");
+        .build(tauri::generate_context!())
+        .expect("build hyper-dir")
+        .run(|app, event| {
+            // At a cold launch Opened may come before setup; `open_paths` holds it until then.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = event {
+                open_paths::opened(app, urls);
+            }
+        });
 }

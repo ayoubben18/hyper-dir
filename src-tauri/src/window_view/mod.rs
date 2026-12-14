@@ -30,12 +30,7 @@ use crate::store::Store;
 use crate::worktree_files;
 use crate::worktree_watch::WorktreeWatchState;
 pub use lifecycle::{OpenWindow, Windows, WindowsChanged};
-pub use reach::Opening;
-#[expect(
-    unused_imports,
-    reason = "used by open_paths, mission 2 of open-from-cli"
-)]
-pub use reach::{Reach, reach};
+pub use reach::{Opening, Reach, reach};
 use view::WindowViews;
 pub use view::{
     OpenTarget, SearchChanges, SearchScope, SplitMode, SplitView, TabFile, WindowView,

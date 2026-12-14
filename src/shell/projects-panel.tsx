@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { type Hideable, type Project, useCommand } from "../core";
+import { type AddRequest, type Hideable, type Project, useCommand } from "../core";
 import type { Reveal } from "../files/files-panel";
 import { AddProject } from "./add-project";
 import { ProjectAvatar } from "./avatar";
@@ -11,10 +11,12 @@ import { headName, WorktreeRow } from "./worktree-row";
 type ProjectsPanelProps = {
   adding: boolean;
   onAdding: (adding: boolean) => void;
+  /** The folder the core last asked the add card to inspect. */
+  addRequest?: AddRequest | null;
   reveal: Reveal | null;
 };
 
-export function ProjectsPanel({ adding, onAdding, reveal }: ProjectsPanelProps) {
+export function ProjectsPanel({ adding, onAdding, addRequest, reveal }: ProjectsPanelProps) {
   const state = useShown();
   const refresh = useCommand((c) => c.registryRefresh);
   const hide = useCommand((c) => c.windowViewHide);
@@ -64,7 +66,13 @@ export function ProjectsPanel({ adding, onAdding, reveal }: ProjectsPanelProps) 
           </p>
         )}
       </div>
-      {adding && <AddProject onClose={() => onAdding(false)} />}
+      {adding && (
+        <AddProject
+          key={addRequest?.at}
+          folder={addRequest?.folder}
+          onClose={() => onAdding(false)}
+        />
+      )}
       {projects.map((project) => (
         <ProjectCard
           key={project.path}

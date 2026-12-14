@@ -39,6 +39,11 @@ pub struct WindowView {
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub landing: Option<Landing>,
+    /// A folder the core could not open (`reach`'s `addProject`), for the Projects panel's
+    /// add card to inspect. Never read back from disk, so a relaunch does not ask again.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub add_request: Option<AddRequest>,
 }
 
 /// A folder `reach` (or a `folder` Opening) landed on.
@@ -49,6 +54,15 @@ pub struct Landing {
     /// Relative; `""` is the Worktree's own row.
     pub folder: PathBuf,
     /// New for every landing, so landing on the same folder again scrolls again.
+    pub at: u32,
+}
+
+/// A folder the add card is asked to inspect.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AddRequest {
+    pub folder: PathBuf,
+    /// New for every request, so asking for the same folder again inspects it again.
     pub at: u32,
 }
 
@@ -65,6 +79,7 @@ impl Default for WindowView {
             shown: Vec::new(),
             search: Search::default(),
             landing: None,
+            add_request: None,
         }
     }
 }
@@ -375,6 +390,14 @@ impl WindowView {
             .extend(folder.ancestors().map(PathBuf::from));
         self.landing = Some(Landing {
             worktree,
+            folder,
+            at: revision::next(),
+        });
+    }
+
+    /// Asks the add card to inspect `folder`.
+    pub fn request_add(&mut self, folder: PathBuf) {
+        self.add_request = Some(AddRequest {
             folder,
             at: revision::next(),
         });

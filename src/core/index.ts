@@ -68,6 +68,7 @@ export {
   themes,
 } from "./themes";
 export {
+  type AddRequest,
   type ExpandedProject,
   type GitPanel,
   type Hideable,

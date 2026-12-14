@@ -26,7 +26,7 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 - `themes_get` → `Themes { revision, entries, light, dark }`; each entry carries `status` (`ok` · `invalid` · `missing`), its `problems` lines, and `kind: null` for a file broken since launch.
 - `theme_create_from_current(kind)` → writes the shown Theme of that kind to a new file and reveals it in Finder; `themes_open_folder` opens the themes folder.
 - `registry_get` → `Registry`; `registry_pick_folder` → folder path or `null` (native sheet); `registry_inspect(path)` → `Candidate` (Main worktree, name, Worktrees, how the path resolved, `alreadyRegistered`).
-- `registry_add(path)`, `registry_remove(path)`, `registry_refresh` → `Registry`; `registry_add` refuses a registered folder as `alreadyRegistered`.
+- `registry_add(path)`, `registry_remove(path)`, `registry_refresh` → `Registry`; `registry_add` refuses a registered folder as `alreadyRegistered` (`registry::register`, shared with `open_paths`).
 - `folder_list(worktree, folder)` → `Folder { revision, entries }` (`name`, `kind`, `ignored`; folders first, `.git` left out); paths confined, else `outsideWorktree` / `notRegistered`.
 - `file_read(worktree, path)` → `ReadFile { revision, content }`, `content` `text { text, lossy, plain }` · `image { mime, base64 }` · `binary { size }` · `tooLarge { size }` · `missing`; a gone Worktree fails as `folderMissing` / `notRegistered`.
 - `file_reveal(worktree, path)` reveals it in Finder; `files_exist(worktree, paths)` → `FilesExist { revision, exist }` (one boolean per path: a file inside the Worktree).
@@ -35,9 +35,9 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 - `file_diff_get(worktree, path, from, against)` → `FileDiff { revision, kind, old, new, hunks, added, removed, mode }`: `against` `all` · `staged` · `notStaged`; sides are `FileContent` or `null`; `kind` `changed` · `added` · `untracked` · `deleted` · `renamed { from }` · `conflicted` · `submodule { old, new }` · `modeOnly` · `noChanges`.
 - `git_status_get` → `GitStatuses { revision, worktrees }`, every computed Worktree's `GitStatus { project, worktree, revision, checked, status, operation, commits }`; `git_status_refresh` recomputes every Worktree (answers arrive as events).
 - `window_view_get` → the calling Window's `WindowView` (expanded folders, Tabs, Splits, focused Split, `visibility`, resolved `shown: [{ path, worktrees }]`, `landing?`); `window_view_expand_project(project, open)`, `window_view_expand(worktree, folder, open)`, `window_view_open(target)`, `window_view_keep(file)`, `window_view_close_tab(file)`, `window_view_split`, `window_view_close_split(split)`, `window_view_focus(split)`, `window_view_scrolled(split, top)`, `window_view_set_mode(split, mode)` (`rendered` · `source`, for Markdown), `window_view_split_view(split, view, against, style)` (`file` · `diff`; `style` `null` follows Settings), `window_view_git(open?, worktree?)` (the Git panel) → `WindowView`.
-- `landing?: { worktree, folder, at }`: the folder `reach` landed on, scrolled into view once per `at`; never read back from disk.
+- `landing?: { worktree, folder, at }` (scrolled to), `addRequest?: { folder, at }` (inspected by the add card): set by `reach`, acted on once per `at`.
 - `window_view_set_search(changes)` → `WindowView`: the Search panel's `open`, `query`, `namesOnly`, `regex`, `matchCase`, `wholeWord`, `scope` (`all` · `project(path)` · `worktree(path)`) and `collapsed`, each optional.
-- `window_view_hide(target)` / `window_view_show(target)` (`{ kind: project | worktree, path }`), `window_view_adopt(project, hiddenWorktrees)` (after `registry_add`) → `WindowView`.
+- `window_view_hide(target)` / `window_view_show(target)` (`{ kind: project | worktree, path }`), `window_view_adopt(project, hiddenWorktrees)` → `WindowView`.
 - `search_results` → the calling Window's `SearchResults { revision, run, seq, entries, status }`; `search_in_lines(lines, query)` → `found { matches }` · `invalidQuery { message }` (`query` is `{ text, regex, matchCase, wholeWord }`; offsets in UTF-16 units).
 - `window_open(opening)` → the new Window's label; `opening` is `{ kind: everything | project(path) | worktree(path) | folder(worktree, folder) | file(worktree, path) | group(paths) }`, checked against the Registry. `window_focus(label)` fronts a Window; `windows_get` → `Windows { revision, windows: [{ label, title }] }`.
 
@@ -50,11 +50,13 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 - `SearchPatch { revision, run, seq, reset, ops }` to one Window as its search runs: ~50 ms batches, `reset` first; ops `upsert` · `remove` · `status`.
 - `MenuRequested { action }` from the native menu (`settings` ⌘,, `newWindow` ⌘N, Edit › Find's `searchAll` ⌘⇧F, `searchProject` ⌘⌥F, `goToFile` ⌘P), to the focused Window only (dropped when none is); a stream, not state. A new item is one `MenuAction` variant. Close Window is ⌘⇧W: ⌘W closes a Tab.
 
+**Opened paths:** `RunEvent::Opened` (`hd`, Open With, Dock drops; `src-tauri/Info.plist` document types) → `open_paths`, held until setup: registers, then `window_view::reach` (refusals: `addProject`).
+
 **pnpm scripts:**
-- `pnpm tauri dev` — run the app (Vite on fixed port 1420).
+- `pnpm tauri dev` — run the app (Vite, port 1420).
 - `pnpm app:install` — build the unsigned `.app` and copy it to `/Applications/hyper-dir.app`.
-- `pnpm bindings` — regenerate `src/core/bindings.ts` (any debug launch also does).
-- `pnpm format` — Biome write + `cargo fmt`.
+- `pnpm bindings` — regenerate `src/core/bindings.ts` (debug launches too).
+- `pnpm format` — Biome + `cargo fmt`.
 
 ## External Services
 

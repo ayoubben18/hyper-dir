@@ -1,14 +1,15 @@
 # Window view
 
 **Interface:**
-- One **Window view** per **Window**: visibility, expanded folders, Tabs, Splits, Git panel, search. `window_view_get` reads the caller's; each change saves it and emits `WindowViewChanged` to it only. Ignored paths expanded or opened become Followed paths.
+- One **Window view** per **Window**. `window_view_get` reads the caller's; each change saves it and emits `WindowViewChanged` to it only. Ignored paths expanded or opened become Followed paths.
 - Split `view` (`file` · `diff`), `against`, `style` (`null` follows `diffStyle`; a `diffStyle` change clears every `style`): set by `window_view_split_view`, and by `window_view_open`'s `view` (absent: `file`) and `against`; another file resets them.
 - `window_open(opening)` → a new Window's label. `Opening`: `everything` · `project(path)` · `worktree(path)` · `folder(worktree, folder)` · `file(worktree, path)` · `group(paths)`.
-- `window_view::reach(app, Reach) -> CoreResult<Label>` (`hd`, Finder, `always_on`): `show(Opening)` focuses the Window showing exactly the target (never `everything`; `file` matches its Worktree or Project), else opens one, then lands (`folder` expanded as `landing`, scrolled to once per `at`; `file` a kept Tab); `lastUsed` fronts the last focused Window, else reopens every stored view.
+- `window_view::reach(app, Reach) -> CoreResult<Label>` (`open_paths`, `always_on`): `show(Opening)` fronts the Window showing exactly the target (never `everything`; `file` matches its Worktree or Project), else opens one, then lands (`folder` as `landing`; `file` a kept Tab); `lastUsed` fronts the last focused Window, else reopens every view.
+- `addProject(folder)` fronts the focused Window, setting `addRequest`. `landing` and `addRequest` act once per `at`; never read from disk.
 - Launch: `window_view::setup(app, Launch)` opens a **Window** per stored view, else one `everything`; `Launch::Quiet` opens none.
 - Visibility is `{ projects, worktrees }`, each `all { hidden }` or `only { shown }`. `everything` → both `all`; `project` / `group` → projects `only`; `worktree` / `folder` / `file` → both `only`. Newcomers show under `all`, not `only`.
 - `window_view_hide` / `window_view_show(target)`; `window_view_adopt(project, hiddenWorktrees)` after `registry_add`. The UI never recomputes `shown`.
-- `window_view_set_search(changes)`; `views(app)` lists every view.
+- `window_view_set_search(changes)`; `views(app)`: every view.
 - Git panel `{ open, worktree }` (`window_view_git`): the picked Worktree, else the focused Tab's.
 - `windows_get` / `WindowsChanged` (app-wide) list open Windows `{ label, title }`; `window_focus(label)` fronts one.
 

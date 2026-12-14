@@ -13,6 +13,7 @@ export type Split = Split_Serialize;
 export type GitPanel = GitPanel_Serialize;
 export type OpenTarget = OpenTarget_Deserialize;
 export type {
+  AddRequest,
   Hideable,
   Place,
   ShownProject,

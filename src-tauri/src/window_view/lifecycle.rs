@@ -103,6 +103,35 @@ pub fn open(app: &AppHandle, view: WindowView) -> CoreResult<String> {
     Ok(label)
 }
 
+/// Fronts the Window of the stored view `label`. The last Window keeps its view when the
+/// user closes it; that Window is built again.
+pub fn front(app: &AppHandle, label: &str) -> CoreResult<()> {
+    if app.get_webview_window(label).is_none() {
+        let registry = app.state::<RegistryState>().current();
+        let title = (app.state::<WindowViewState>().store.current())
+            .view(label, &registry)
+            .title(&registry);
+        build(app, label, &title, true).map_err(io)?;
+        refresh(app, None);
+    }
+    focus(app, label);
+    Ok(())
+}
+
+/// The label of the focused Window, else of any open one, else of the last Window's view
+/// (kept when the user closed it); `None` only before any view is stored.
+pub fn frontmost(app: &AppHandle) -> Option<String> {
+    let open = app.webview_windows();
+    (open.iter())
+        .find(|(_, window)| window.is_focused().unwrap_or(false))
+        .or_else(|| open.iter().next())
+        .map(|(label, _)| label.clone())
+        .or_else(|| {
+            let views = app.state::<WindowViewState>().store.current();
+            views.labels().next().cloned()
+        })
+}
+
 /// Fronts the Window `label`; one already closed is ignored.
 pub fn focus(app: &AppHandle, label: &str) {
     if let Some(window) = app.get_webview_window(label) {

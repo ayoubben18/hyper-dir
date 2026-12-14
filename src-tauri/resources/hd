@@ -1,0 +1,67 @@
+#!/bin/sh
+# hd: open folders and files in hyper-dir.
+#
+#   hd [path ...]    with no path, the current folder
+#
+# Each path must exist and be inside a git repository; the app decides the rest (a bare
+# repository is refused there, in the add card). Paths reach the app as absolute paths
+# through `open`, never through a shell, and nothing comes back from it.
+set -eu
+
+usage() {
+  echo "usage: hd [path ...]" >&2
+  exit 2
+}
+
+# The folder holding $1 (a path that exists), absolute and with symlinks resolved.
+folder_of() {
+  if [ -d "$1" ]; then
+    (CDPATH='' cd -P -- "$1" && pwd -P)
+  else
+    parent=${1%/*}
+    (CDPATH='' cd -P -- "${parent:-/}" && pwd -P)
+  fi
+}
+
+[ "$#" -gt 0 ] || set -- .
+case ${1-} in -h | --help) usage ;; esac
+
+if ! command -v git >/dev/null 2>&1; then
+  echo "hd: git is not installed (run: xcode-select --install)" >&2
+  exit 1
+fi
+
+given=$#
+failed=0
+for arg do
+  # A relative path gets ./ so `cd` never reads it as an option or as `-` (the last folder).
+  case $arg in
+    /*) path=$arg ;;
+    *) path=./$arg ;;
+  esac
+  if [ ! -e "$path" ]; then
+    echo "hd: $arg: no such file or folder" >&2
+    failed=1
+    continue
+  fi
+  if ! folder=$(folder_of "$path"); then
+    echo "hd: $arg: cannot be read" >&2
+    failed=1
+    continue
+  fi
+  # Advisory: the app runs its own check (docs/seams/git.md names this exception).
+  if ! git -C "$folder" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    echo "hd: $arg: not inside a git repository" >&2
+    failed=1
+    continue
+  fi
+  if [ -d "$path" ]; then
+    set -- "$@" "$folder"
+  else
+    set -- "$@" "${folder%/}/${path##*/}"
+  fi
+done
+shift "$given"
+
+[ "$failed" -eq 0 ] || exit 1
+exec open -a hyper-dir "$@"

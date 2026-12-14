@@ -20,7 +20,10 @@ export const commands = {
 	registryPickFolder: (options?: InvokeOptions) => typedError<string | null, CoreError>(__TAURI_INVOKE("registry_pick_folder", undefined, options)),
 	/** Resolves a typed or picked folder to the Project it would add. */
 	registryInspect: (path: string, options?: InvokeOptions) => typedError<Candidate_Serialize, CoreError>(__TAURI_INVOKE("registry_inspect", { path }, options)),
-	/** Discovers the folder again rather than trusting an earlier `registry_inspect`. */
+	/**
+	 * Discovers the folder again rather than trusting an earlier `registry_inspect`.
+	 * `alreadyRegistered` when its Project is one already.
+	 */
 	registryAdd: (path: string, options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_add", { path }, options)),
 	/** Takes the Project off the list; its files are never touched. */
 	registryRemove: (path: string, options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_remove", { path }, options)),
@@ -190,6 +193,13 @@ export const tauriEvents = {
 };
 
 /* Types */
+/**  A folder the add card is asked to inspect. */
+export type AddRequest = {
+	folder: string,
+	/**  New for every request, so asking for the same folder again inspects it again. */
+	at: number,
+};
+
 /**  Which two versions of a file a Diff compares. */
 export type Against = 
 /**  The last commit against the working tree. */
@@ -1274,6 +1284,11 @@ export type WindowView_Serialize = {
 	 *  from disk, so a relaunch does not land again.
 	 */
 	landing?: Landing,
+	/**
+	 *  A folder the core could not open (`reach`'s `addProject`), for the Projects panel's
+	 *  add card to inspect. Never read back from disk, so a relaunch does not ask again.
+	 */
+	addRequest?: AddRequest,
 };
 
 /**  The open Windows, by label. */
