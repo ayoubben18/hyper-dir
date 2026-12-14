@@ -1,4 +1,4 @@
-/* The Files panel, from the Drill-down prototype (`.prototypes/sidebar-navigation/drill-down.html`):
+/* The Files panel, from the Drill-down prototype:
    a bar (Back, Forward, Jump), a breadcrumb and one level at a time. The tree's rows (`.tr`) and
    the Worktree row (`.wt`, which the Git panel reuses) come from the Rail prototype. Tree rows are
    virtualized, so each is one flat line indented by `--d`. */

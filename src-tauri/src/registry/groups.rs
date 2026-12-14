@@ -64,11 +64,7 @@ impl Registry {
             anchor.start
         };
         // Ids never come back, so a Window that kept a deleted Group open never opens another.
-        let id = (self.groups.iter().map(|g| g.id))
-            .chain([self.last_group_id])
-            .max()
-            .unwrap_or(0)
-            + 1;
+        let id = self.last_group_id + 1;
         self.last_group_id = id;
         self.groups.push(Group { id, name });
         self.place(&moving, Some(id), at);
