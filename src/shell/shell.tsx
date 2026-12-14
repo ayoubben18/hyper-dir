@@ -12,7 +12,7 @@ import {
 import type { Reveal } from "../files/files-panel";
 import { Reader } from "../reader/reader";
 import { Tabs } from "../reader/tabs";
-import { searchFieldFocused } from "../search/search-panel";
+import { Spotlight, spotlightFieldFocused } from "../search/spotlight";
 import type { Mode } from "./modes";
 import { GitPanel, Sidebar } from "./panels";
 import { Rail } from "./rail";
@@ -20,13 +20,14 @@ import { WindowPopover } from "./window-popover";
 import "./shell.css";
 import "./projects.css";
 
-/** One Window: titlebar strip, rail, sidebar, reading area and the Git panel. */
+/** One Window: titlebar strip, rail, sidebar, reading area, the Git panel and the Spotlight. */
 export function Shell() {
   const [mode, setMode] = useState<Mode | null>("files");
   const [adding, setAdding] = useState(false);
   const [addRequest, setAddRequest] = useState<AddRequest | null>(null);
   const [popover, setPopover] = useState(false);
   const [reveal, setReveal] = useState<Reveal | null>(null);
+  const [spotlight, setSpotlight] = useState(false);
   const [searchAsked, setSearchAsked] = useState(0);
   // The Project last picked in the rail: ⌘⌥F's fallback when no Split shows a file.
   const [lastProject, setLastProject] = useState<string | null>(null);
@@ -47,7 +48,7 @@ export function Shell() {
   };
 
   const ready = view.status === "ready" ? view.data : null;
-  useSearchOpen(ready, mode, setMode);
+  useSearchOpen(ready, spotlight);
   useEachNew(ready?.landing, (landing) => {
     setReveal({ kind: "folder", worktree: landing.worktree, folder: landing.folder });
     setMode("files");
@@ -57,7 +58,7 @@ export function Shell() {
     showAdding(true);
   });
   const focusSearch = () => {
-    setMode("search");
+    setSpotlight(true);
     setSearchAsked((asked) => asked + 1);
   };
   const askSearch = (changes: SearchChanges) => {
@@ -80,7 +81,7 @@ export function Shell() {
       askSearch(
         current && !on ? { scope: { kind: "project", path: current } } : { scope: { kind: "all" } },
       );
-    } else if (action.toggleSearch.wasActive && searchFieldFocused()) void hideApp.run();
+    } else if (action.toggleSearch.wasActive && spotlightFieldFocused()) void hideApp.run();
     else focusSearch();
   };
   useCoreEvent("menuRequested", ({ action }) => onMenu(action));
@@ -107,6 +108,8 @@ export function Shell() {
       <main className="window-body">
         <Rail
           mode={mode}
+          searchOpen={spotlight}
+          onSearch={() => (spotlight ? setSpotlight(false) : focusSearch())}
           onMode={(m) => {
             setReveal(null);
             setMode((current) => (current === m ? null : m));
@@ -129,11 +132,11 @@ export function Shell() {
             onAdding={showAdding}
             addRequest={addRequest}
             reveal={reveal}
-            searchAsked={searchAsked}
           />
         )}
         <Reader />
         {popover && <WindowPopover onClose={() => setPopover(false)} />}
+        {spotlight && <Spotlight asked={searchAsked} onClose={() => setSpotlight(false)} />}
         {gitOpen && (
           <GitPanel
             onHide={() => void setGit.run(false, null)}
@@ -168,21 +171,14 @@ function useEachNew<T extends { at: number }>(stamped: T | undefined, on: (stamp
 }
 
 /**
- * Keeps the view's `search.open` equal to whether the Search panel shows, so a relaunch runs
- * the search again only when it was open; the first view read reopens it.
+ * Keeps the view's `search.open` equal to whether the Spotlight shows, so a search runs only
+ * while it does. A relaunch never reopens it: a view stored open is closed at the first read.
  */
-function useSearchOpen(view: WindowView | null, mode: Mode | null, setMode: (mode: Mode) => void) {
+function useSearchOpen(view: WindowView | null, showing: boolean) {
   const setSearch = useCommand((c) => c.windowViewSetSearch);
-  const adopted = useRef(false);
   const open = view?.search.open ?? null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: follows the panel and the stored flag.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: follows the Spotlight and the stored flag.
   useEffect(() => {
-    if (open === null) return;
-    if (!adopted.current) {
-      adopted.current = true;
-      if (open) return setMode("search");
-    }
-    const showing = mode === "search";
-    if (open !== showing) void setSearch.run({ open: showing });
-  }, [open, mode]);
+    if (open !== null && open !== showing) void setSearch.run({ open: showing });
+  }, [open, showing]);
 }

@@ -61,7 +61,6 @@ const showing = (registry: Registry): WindowView => ({
     matchCase: false,
     wholeWord: false,
     scope: { kind: "all" },
-    collapsed: [],
   },
   visibility: { projects: { kind: "all", hidden: [] }, worktrees: { kind: "all", hidden: [] } },
   shown: registry.projects.map((p) => ({

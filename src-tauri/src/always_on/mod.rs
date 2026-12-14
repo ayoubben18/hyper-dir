@@ -223,7 +223,7 @@ fn was_active(app: &AppHandle) -> bool {
     window_view::focused(app).is_some()
 }
 
-/// The last used Window (reopened if none is open) is asked to toggle its Search panel.
+/// The last used Window (reopened if none is open) is asked to toggle its Spotlight.
 /// `was_active` is read before reaching, which focuses hyper-dir.
 fn toggle_search(app: &AppHandle, was_active: bool) {
     ask_last_used(app, MenuAction::ToggleSearch { was_active });

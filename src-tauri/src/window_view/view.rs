@@ -101,11 +101,11 @@ impl Default for WindowView {
     }
 }
 
-/// What the Window's Search panel searches; `search` runs it. Its results are never stored.
+/// What the Window's Spotlight searches; `search` runs it. Its results are never stored.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Search {
-    /// The Search panel is open: only then does a search run, at launch too.
+    /// The Spotlight is open: only then does a search run.
     pub open: bool,
     pub query: String,
     pub names_only: bool,
@@ -114,8 +114,6 @@ pub struct Search {
     pub whole_word: bool,
     /// Falls back to `all` once what it names is hidden or leaves the Registry.
     pub scope: SearchScope,
-    /// Projects whose result group is collapsed.
-    pub collapsed: BTreeSet<PathBuf>,
 }
 
 /// The Search scope: every shown Project, one Project, or one Worktree of one.
@@ -157,8 +155,6 @@ pub struct SearchChanges {
     pub whole_word: Option<bool>,
     #[specta(optional)]
     pub scope: Option<SearchScope>,
-    #[specta(optional)]
-    pub collapsed: Option<BTreeSet<PathBuf>>,
 }
 
 impl Search {
@@ -171,7 +167,6 @@ impl Search {
             match_case,
             whole_word,
             scope,
-            collapsed,
         } = changes;
         self.open = open.unwrap_or(self.open);
         self.names_only = names_only.unwrap_or(self.names_only);
@@ -183,9 +178,6 @@ impl Search {
         }
         if let Some(scope) = scope {
             self.scope = scope;
-        }
-        if let Some(collapsed) = collapsed {
-            self.collapsed = collapsed;
         }
     }
 }

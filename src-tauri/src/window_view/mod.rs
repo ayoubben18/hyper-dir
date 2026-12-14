@@ -1,6 +1,6 @@
 //! The Window view: what one Window shows, kept per Window label in `window-views.json` and
 //! restored on relaunch: which Projects and Worktrees it shows, what its Files tree has
-//! expanded, its Tabs, its Splits, its Git panel and what its Search panel searches. The
+//! expanded, its Tabs, its Splits, its Git panel and what its Spotlight searches. The
 //! stored views are the open Windows: `lifecycle` opens, restores and closes them. Commands
 //! act on the calling Window's view; `WindowViewChanged` goes to that Window only. Expanded
 //! folders and open files git ignores become that Window's Followed paths in
@@ -332,7 +332,7 @@ pub fn window_view_git(
     })
 }
 
-/// Changes what the calling Window's Search panel searches (see `Search`); a scope must name
+/// Changes what the calling Window's Spotlight searches (see `Search`); a scope must name
 /// a registered Project or Worktree, else `notRegistered`.
 #[tauri::command]
 pub fn window_view_set_search(
