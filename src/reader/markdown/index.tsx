@@ -108,6 +108,8 @@ export function MarkdownView({ text, file, split, index, find, setFind }: Markdo
       <div
         ref={scroller}
         className="md-scroll"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: focused by a click, so Home, End and the page keys scroll it
+        tabIndex={0}
         onScroll={() => scrolled(() => topLineOf(scroller.current))}
       >
         <MarkdownContext value={context}>

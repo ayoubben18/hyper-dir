@@ -78,6 +78,8 @@
   padding-right: 0.9em;
 }
 .code.diff button.n {
+  /* A button centres its label; on a wrapped line the number sits on the first row. */
+  align-self: flex-start;
   color: var(--text-3);
   font: inherit;
   text-align: right;

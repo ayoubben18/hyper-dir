@@ -157,3 +157,33 @@ test("the Git panel without a Worktree asks for one", async () => {
     await screen.findByText("Open a file or pick a worktree in Files to see its git status."),
   ).toBeTruthy();
 });
+
+test("Changes reads the oldest check of the Worktrees it lists, as each one's Git panel would", async () => {
+  const now = Date.now() / 1000;
+  const checkedAt = (status: GitStatus, ago: number): GitStatus => ({
+    ...status,
+    checked: now - ago,
+  });
+  render(
+    <CoreProvider
+      core={fakeCore({
+        registryGet: () => registered,
+        windowViewGet: () => view,
+        gitStatusGet: () => ({
+          revision: 1,
+          worktrees: [
+            checkedAt(statusOf("/code/app", "/code/app", [change("a.ts", "M")]), 420),
+            checkedAt(statusOf("/code/app", "/code/app-feat", []), 180),
+            checkedAt(statusOf("/code/api", "/code/api", []), 200),
+            // Left the Registry; its status lingers.
+            checkedAt(statusOf("/code/gone", "/code/gone", []), 1),
+          ],
+        }),
+      })}
+    >
+      <ChangesOverview />
+    </CoreProvider>,
+  );
+
+  expect(await screen.findByText("Checked 7 min ago")).toBeTruthy();
+});

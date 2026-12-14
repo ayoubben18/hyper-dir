@@ -284,8 +284,9 @@ svg.i {
   color: var(--text-3);
 }
 .side-action {
+  flex: none;
   align-self: flex-start;
-  margin: 0 14px;
+  margin: 8px 14px 12px;
 }
 .error {
   color: var(--danger);

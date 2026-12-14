@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { type GitStatus, type Letter, type Lines, useCommand, type Worktree } from "../core";
 import { Icon } from "../shell/icons";
 import { plural } from "../shell/plural";
@@ -126,12 +126,30 @@ export function CheckedLine({ checked }: { checked: number | null }) {
   );
 }
 
-/** Now in Unix seconds, ticking every few seconds. */
+/** Now in Unix seconds, ticking every few seconds: one clock, so every reader agrees. */
 export function useNow(): number {
-  const [now, setNow] = useState(() => Date.now() / 1000);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now() / 1000), 5000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
+  return useSyncExternalStore(clock.subscribe, clock.now);
 }
+
+const clock = (() => {
+  let now = Date.now() / 1000;
+  const listeners = new Set<() => void>();
+  let timer: ReturnType<typeof setInterval> | undefined;
+  return {
+    now: () => now,
+    subscribe(listener: () => void) {
+      if (listeners.size === 0) {
+        now = Date.now() / 1000;
+        timer = setInterval(() => {
+          now = Date.now() / 1000;
+          for (const each of listeners) each();
+        }, 5000);
+      }
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0) clearInterval(timer);
+      };
+    },
+  };
+})();

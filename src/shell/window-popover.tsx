@@ -2,6 +2,7 @@ import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { type Opening, useCommand, useResource, windows } from "../core";
 import { labelOf, sameFile } from "../reader/labels";
 import { Icon, type IconName } from "./icons";
+import { plural } from "./plural";
 import { useShown } from "./shown";
 import "./window-popover.css";
 
@@ -111,7 +112,9 @@ export function WindowPopover({ onClose }: { onClose: () => void }) {
           disabled={group.size === 0}
           onClick={() => void launch({ kind: "group", paths: [...group] })}
         >
-          Open {group.size} in a new window
+          {group.size === 0
+            ? "Tick projects to open together"
+            : `Open ${plural(group.size, "project")} in a new window`}
         </button>
       </div>
       {open.error && <p className="error">{open.error.message}</p>}

@@ -765,7 +765,7 @@ export type OpenTarget = OpenTarget_Serialize | OpenTarget_Deserialize;
 export type OpenTarget_Deserialize = {
 	worktree: string,
 	path: string,
-	/**  From 1: scrolled to and marked. */
+	/**  From 1: shown with `LEAD_LINES` of context above it, and marked. */
 	line?: number | null,
 	where: Place,
 	/**  Keep the Tab; otherwise a new Tab is the Preview tab, replacing the old one. */
@@ -780,7 +780,7 @@ export type OpenTarget_Deserialize = {
 export type OpenTarget_Serialize = {
 	worktree: string,
 	path: string,
-	/**  From 1: scrolled to and marked. */
+	/**  From 1: shown with `LEAD_LINES` of context above it, and marked. */
 	line: number | null,
 	where: Place,
 	/**  Keep the Tab; otherwise a new Tab is the Preview tab, replacing the old one. */

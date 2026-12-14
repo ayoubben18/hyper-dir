@@ -25,10 +25,13 @@ export function changedCount(status: GitStatus | undefined): number {
   return changedFiles(status).length + unlisted(status);
 }
 
-/** The latest check of any Worktree, in Unix seconds. */
-export function lastChecked(statuses: GitStatus[]): number | null {
+/**
+ * The oldest check of `statuses`, in Unix seconds: every one of them was checked since. A
+ * single Worktree's reads the same as its Git panel.
+ */
+export function oldestCheck(statuses: GitStatus[]): number | null {
   const times = statuses.flatMap((status) => (status.checked === null ? [] : [status.checked]));
-  return times.length > 0 ? Math.max(...times) : null;
+  return times.length > 0 ? Math.min(...times) : null;
 }
 
 /** Changes past the listing cap, for "and N more". */

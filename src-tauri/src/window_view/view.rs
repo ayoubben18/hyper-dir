@@ -279,7 +279,7 @@ pub enum SplitMode {
 pub struct OpenTarget {
     pub worktree: PathBuf,
     pub path: PathBuf,
-    /// From 1: scrolled to and marked.
+    /// From 1: shown with `LEAD_LINES` of context above it, and marked.
     pub line: Option<u32>,
     #[serde(rename = "where")]
     pub place: Place,
@@ -306,6 +306,9 @@ pub enum Place {
 
 /// Most Splits a Window view holds.
 const SPLITS: usize = 3;
+
+/// Context lines shown above a line an open asks for, as an editor jumping to a line does.
+const LEAD_LINES: u32 = 8;
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", default)]
@@ -346,12 +349,14 @@ impl WindowView {
 
     /// Shows `target` (confined to `project`): in the Split already showing its Tab, which
     /// takes focus, else in the Split `target.place` picks, then switches that Split to
-    /// `target.view`. A new Tab that is not kept replaces the Preview tab.
+    /// `target.view`. A new Tab that is not kept replaces the Preview tab, unless another
+    /// Split shows that one: it is kept there instead.
     pub fn open(&mut self, project: PathBuf, target: OpenTarget) {
         let file = TabFile {
             worktree: target.worktree,
             path: target.path,
         };
+        let split = self.split_for(&file, target.place);
         match self.tabs.iter_mut().position(|tab| tab.file == file) {
             Some(found) => self.tabs[found].preview &= !target.keep,
             None => {
@@ -361,24 +366,20 @@ impl WindowView {
                     preview: !target.keep,
                 };
                 match self.tabs.iter().position(|tab| tab.preview) {
-                    Some(preview) if !target.keep => {
-                        let replaced = std::mem::replace(&mut self.tabs[preview], tab);
-                        self.unshow(&replaced.file);
-                    }
+                    Some(preview) if !target.keep => match self.showing(&self.tabs[preview].file) {
+                        Some(elsewhere) if elsewhere != split => {
+                            self.tabs[preview].preview = false;
+                            self.tabs.push(tab);
+                        }
+                        _ => {
+                            let replaced = std::mem::replace(&mut self.tabs[preview], tab);
+                            self.unshow(&replaced.file);
+                        }
+                    },
                     _ => self.tabs.push(tab),
                 }
             }
         }
-        let focused = self.focused as usize;
-        let split = match self.showing(&file) {
-            Some(split) => split,
-            None if target.place == Place::Beside && self.splits.len() < SPLITS => {
-                self.splits.insert(focused + 1, Split::default());
-                focused + 1
-            }
-            None if target.place == Place::Beside => (focused + 1) % self.splits.len(),
-            None => focused,
-        };
         self.focused = split as u32;
         let shown = &mut self.splits[split];
         if shown.tab.as_ref() != Some(&file) {
@@ -388,12 +389,27 @@ impl WindowView {
             };
         }
         if let Some(line) = target.line {
-            shown.top = line;
+            shown.top = line.saturating_sub(LEAD_LINES).max(1);
             shown.line = Some(line);
         }
         shown.view = target.view.unwrap_or_default();
         if shown.view == SplitView::Diff {
             shown.against = target.against.unwrap_or_default();
+        }
+    }
+
+    /// The Split `open` shows `file` in: the one already showing it, else the one `place`
+    /// picks, adding it when `beside` has room.
+    fn split_for(&mut self, file: &TabFile, place: Place) -> usize {
+        let focused = self.focused as usize;
+        match self.showing(file) {
+            Some(split) => split,
+            None if place == Place::Beside && self.splits.len() < SPLITS => {
+                self.splits.insert(focused + 1, Split::default());
+                focused + 1
+            }
+            None if place == Place::Beside => (focused + 1) % self.splits.len(),
+            None => focused,
         }
     }
 
@@ -748,6 +764,38 @@ mod tests {
             [("b.rs", false), ("c.rs", false), ("d.rs", false)]
         );
         assert_eq!(shown(&view), [Some("c.rs")]);
+    }
+
+    #[test]
+    fn an_open_at_a_line_keeps_lines_above_it_in_view() {
+        let mut view = WindowView::default();
+        for (line, top) in [(627, 627 - LEAD_LINES), (3, 1)] {
+            let target = OpenTarget {
+                worktree: PROJECT.into(),
+                path: "a.rs".into(),
+                line: Some(line),
+                place: Place::Here,
+                keep: false,
+                view: None,
+                against: None,
+            };
+            view.open(PROJECT.into(), target);
+            assert_eq!((view.splits[0].top, view.splits[0].line), (top, Some(line)));
+        }
+    }
+
+    #[test]
+    fn a_single_click_keeps_a_preview_tab_another_split_shows() {
+        let mut view = WindowView::default();
+        open(&mut view, "a.rs", Place::Here, false);
+        view.split();
+        open(&mut view, "b.rs", Place::Here, false);
+        assert_eq!(tabs(&view), [("a.rs", false), ("b.rs", true)]);
+        assert_eq!(shown(&view), [Some("a.rs"), Some("b.rs")]);
+
+        open(&mut view, "c.rs", Place::Here, false);
+        assert_eq!(tabs(&view), [("a.rs", false), ("c.rs", true)]);
+        assert_eq!(shown(&view), [Some("a.rs"), Some("c.rs")]);
     }
 
     #[test]

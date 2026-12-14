@@ -53,7 +53,7 @@ One file of one **Worktree** kept open in a **Window view**. The same path in tw
 _Avoid_: Open file, document, editor
 
 **Preview tab**:
-The one **Tab** a single click in the tree opens and the next single click replaces, until the user keeps it.
+The one **Tab** a single click in the tree opens and the next single click replaces, until the user keeps it or another **Split** shows it.
 _Avoid_: Temporary tab, transient tab
 
 **Followed path**:

@@ -95,20 +95,23 @@ export function SplitPane({ view, registry, split, index }: SplitPaneProps) {
             type="button"
             className="btn ghost sm"
             disabled={view.splits.length >= MOST_SPLITS}
+            aria-label="Split"
             title={view.splits.length >= MOST_SPLITS ? "Up to 3 splits" : "Split (⌘\\)"}
             onClick={() => void addSplit.run()}
           >
             <Icon name="split" />
-            Split
+            <span className="bl">Split</span>
           </button>
           {view.splits.length > 1 && (
             <button
               type="button"
               className="btn ghost sm"
+              aria-label="Close split"
+              title="Close split"
               onClick={() => void closeSplit.run(index)}
             >
               <Icon name="x" />
-              Close
+              <span className="bl">Close</span>
             </button>
           )}
         </div>
@@ -246,7 +249,9 @@ function Chooser({
                 <span className="pdot" />
                 <span className="nm">{label.name}</span>
                 <span className="dir-t">
-                  {label.project} › {label.worktree} › {label.folder}
+                  {[label.project, label.worktree, label.folder.slice(0, -1)]
+                    .filter(Boolean)
+                    .join(" › ")}
                 </span>
               </button>
             );

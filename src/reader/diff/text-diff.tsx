@@ -209,6 +209,7 @@ export function TextDiff({
         <VirtualRows
           ref={list}
           className="code diff"
+          focusable
           count={rows.length}
           estimate={20}
           rowKey={(at) => keyOf(rows[at])}

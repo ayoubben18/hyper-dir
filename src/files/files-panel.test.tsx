@@ -118,3 +118,48 @@ test("the tree draws only what the Window shows, and its Hide and Show act on th
     expect(windowViewShow).toHaveBeenCalledWith({ kind: "project", path: "/code/web" }),
   );
 });
+
+test("arrow keys move focus row by row; Left climbs to the parent, then collapses it", async () => {
+  const listed = {
+    ...view,
+    projects: { "/code/app": { open: true, folders: { "/code/app": ["", "src"] } } },
+  };
+  const windowViewExpand = vi.fn(() => listed);
+  const entries: Record<string, { name: string; kind: "folder" | "file" }[]> = {
+    "": [
+      { name: "src", kind: "folder" },
+      { name: "a.json", kind: "file" },
+      { name: "b.json", kind: "file" },
+    ],
+    src: [{ name: "main.ts", kind: "file" }],
+  };
+  render(
+    <CoreProvider
+      core={fakeCore({
+        registryGet: () => registered,
+        windowViewGet: () => listed,
+        windowViewExpand,
+        folderList: (_worktree, folder) => ({
+          revision: 1,
+          entries: entries[folder].map((e) => ({ ...e, ignored: false })),
+        }),
+      })}
+    >
+      <FilesPanel reveal={null} />
+    </CoreProvider>,
+  );
+
+  const a = await screen.findByRole("button", { name: "a.json" });
+  a.focus();
+  fireEvent.keyDown(a, { key: "ArrowDown" });
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "b.json" }));
+  fireEvent.keyDown(document.activeElement as Element, { key: "ArrowUp" });
+  fireEvent.keyDown(document.activeElement as Element, { key: "ArrowUp" });
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "main.ts" }));
+
+  fireEvent.keyDown(document.activeElement as Element, { key: "ArrowLeft" });
+  const src = screen.getByRole("button", { name: "src" });
+  expect(document.activeElement).toBe(src);
+  fireEvent.keyDown(src, { key: "ArrowLeft" });
+  await waitFor(() => expect(windowViewExpand).toHaveBeenCalledWith("/code/app", "src", false));
+});
