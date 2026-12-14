@@ -131,3 +131,23 @@ pub fn on_event(app: &AppHandle, event: MenuEvent) {
         let _ = MenuRequested { action }.emit_to(app, window.label());
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_chosen_menu_item_maps_back_to_its_action_from_its_id() {
+        let actions = [
+            MenuAction::Settings,
+            MenuAction::NewWindow,
+            MenuAction::SearchAll,
+            MenuAction::SearchProject,
+            MenuAction::GoToFile,
+        ];
+        for action in actions {
+            let id = serde_json::to_string(&action).unwrap();
+            assert_eq!(serde_json::from_str::<MenuAction>(&id).unwrap(), action);
+        }
+    }
+}

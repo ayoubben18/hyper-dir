@@ -237,3 +237,40 @@ fn ask_last_used(app: &AppHandle, action: MenuAction) {
             .and_then(|label| window_view::request(&app, &label, action));
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refused_search_hotkey_reads_refused_and_no_hotkey_reads_off() {
+        let refused = hotkey_status(Some("Ctrl+Alt+Space"), |combination| {
+            assert_eq!(combination, "Ctrl+Alt+Space");
+            Err("in use")
+        });
+        assert_eq!(refused, HotkeyStatus::Refused);
+        let active = hotkey_status(Some("Ctrl+Alt+Space"), |_| Ok::<(), &str>(()));
+        assert_eq!(active, HotkeyStatus::Active);
+        let off = hotkey_status(None, |_| -> Result<(), &str> {
+            panic!("nothing to register")
+        });
+        assert_eq!(off, HotkeyStatus::Off);
+    }
+
+    #[test]
+    fn a_login_item_that_could_not_be_written_reads_failed_with_its_message() {
+        let failed = LoginItemStatus::Failed {
+            message: "Operation not permitted".into(),
+        };
+        assert_eq!(
+            login_item_status(true, Err("Operation not permitted".into())),
+            failed
+        );
+        assert_eq!(
+            login_item_status(false, Err("Operation not permitted".into())),
+            failed
+        );
+        assert_eq!(login_item_status(true, Ok(())), LoginItemStatus::On);
+        assert_eq!(login_item_status(false, Ok(())), LoginItemStatus::Off);
+    }
+}

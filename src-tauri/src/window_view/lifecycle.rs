@@ -166,22 +166,31 @@ pub fn front(app: &AppHandle, label: &str) -> CoreResult<()> {
 pub fn last_used(app: &AppHandle) -> CoreResult<String> {
     let state = app.state::<WindowViewState>();
     let last = state.last_focused.lock().unwrap().clone();
-    let open = app.webview_windows();
-    let label = match (last.clone())
-        .filter(|label| open.contains_key(label))
-        .or_else(|| open.into_keys().next())
-    {
+    let label = match last_or_first(last.as_ref(), app.webview_windows().keys()) {
         Some(label) => label,
         None => {
             restore(app).map_err(io)?;
-            let views = state.store.current();
-            (last.filter(|label| views.labels().any(|stored| stored == label)))
-                .or_else(|| views.labels().next().cloned())
+            last_or_first(last.as_ref(), state.store.current().labels())
                 .expect("restore stores a view")
         }
     };
     focus(app, &label);
     Ok(label)
+}
+
+/// `last` if it is one of `labels`, else the first of them; `None` only when there are none.
+fn last_or_first<'a>(
+    last: Option<&String>,
+    labels: impl IntoIterator<Item = &'a String>,
+) -> Option<String> {
+    let mut first = None;
+    for label in labels {
+        if Some(label) == last {
+            return Some(label.clone());
+        }
+        first.get_or_insert(label);
+    }
+    first.cloned()
 }
 
 /// The label of the focused Window, else of any open one, else of the last Window's view
@@ -311,4 +320,28 @@ fn forget(app: &AppHandle, label: &str) {
 
 fn io(error: tauri::Error) -> CoreError {
     CoreError::new(CoreErrorKind::Io, error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn labels(labels: &[&str]) -> Vec<String> {
+        labels.iter().map(|label| label.to_string()).collect()
+    }
+
+    #[test]
+    fn the_last_used_window_is_the_last_focused_while_it_is_there_else_the_first() {
+        let last = "w2".to_owned();
+        let open = labels(&["main", "w2", "w3"]);
+        assert_eq!(last_or_first(Some(&last), &open).as_deref(), Some("w2"));
+
+        let without_it = labels(&["main", "w3"]);
+        assert_eq!(
+            last_or_first(Some(&last), &without_it).as_deref(),
+            Some("main")
+        );
+        assert_eq!(last_or_first(None, &without_it).as_deref(), Some("main"));
+        assert_eq!(last_or_first(Some(&last), &[]), None);
+    }
 }

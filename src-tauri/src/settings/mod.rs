@@ -242,9 +242,30 @@ mod tests {
         let settings: Settings = serde_json::from_value(saved).unwrap();
         assert_eq!(settings.terminal_app, "");
         assert_eq!(settings.diff_style, DiffStyle::Unified);
+        assert_eq!(settings.search_hotkey.as_deref(), Some("Ctrl+Alt+Space"));
+        assert!(!settings.launch_at_login);
         assert_eq!(
             (settings.dark_theme.as_str(), settings.revision),
             ("mine", 7)
+        );
+    }
+
+    #[test]
+    fn an_absent_search_hotkey_keeps_it_null_turns_it_off_and_a_combination_sets_it() {
+        let changed = |changes: serde_json::Value| {
+            let mut settings = Settings::default();
+            settings.apply(serde_json::from_value(changes).unwrap());
+            settings.search_hotkey
+        };
+
+        assert_eq!(
+            changed(serde_json::json!({ "launchAtLogin": true })).as_deref(),
+            Some("Ctrl+Alt+Space")
+        );
+        assert_eq!(changed(serde_json::json!({ "searchHotkey": null })), None);
+        assert_eq!(
+            changed(serde_json::json!({ "searchHotkey": "Super+Shift+K" })).as_deref(),
+            Some("Super+Shift+K")
         );
     }
 }

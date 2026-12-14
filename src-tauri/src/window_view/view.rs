@@ -1156,18 +1156,24 @@ mod tests {
     }
 
     #[test]
-    fn a_landing_and_an_add_request_reach_the_ui_but_are_never_read_back_from_the_stored_file() {
+    fn requests_reach_the_ui_but_are_never_read_back_from_the_stored_file() {
         let mut view = WindowView::default();
         view.land_on(PROJECT.into(), PROJECT.into(), "docs".into());
         view.request_add("/code/not-a-repo".into());
+        view.request(MenuAction::ToggleSearch { was_active: true });
 
         let sent = serde_json::to_value(&view).unwrap();
         assert_eq!(sent["landing"]["folder"], "docs");
         assert_eq!(sent["addRequest"]["folder"], "/code/not-a-repo");
+        assert_eq!(
+            sent["menuRequest"]["action"],
+            serde_json::json!({ "toggleSearch": { "wasActive": true } })
+        );
 
         let relaunched: WindowView = serde_json::from_value(sent).unwrap();
         assert_eq!(relaunched.landing, None);
         assert_eq!(relaunched.add_request, None);
+        assert_eq!(relaunched.menu_request, None);
         assert!(relaunched.projects[Path::new(PROJECT)].open);
     }
 }

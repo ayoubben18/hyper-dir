@@ -133,3 +133,50 @@ fn on_event(app: &AppHandle, event: MenuEvent) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn open(label: &str, title: &str) -> OpenWindow {
+        OpenWindow {
+            label: label.into(),
+            title: title.into(),
+        }
+    }
+
+    #[test]
+    fn the_menu_lists_each_open_window_by_title_or_reopen_last_window_when_none() {
+        let windows = [open("main", "app — main"), open("w2", "notes")];
+        assert_eq!(
+            window_items(&windows),
+            [
+                (TrayAction::Focus("main".into()), "app — main".to_owned()),
+                (TrayAction::Focus("w2".into()), "notes".to_owned()),
+            ]
+        );
+        assert_eq!(
+            window_items(&[]),
+            [(TrayAction::ReopenLast, "Reopen last window".to_owned())]
+        );
+    }
+
+    #[test]
+    fn a_menu_bar_item_maps_back_from_its_id_and_the_app_menu_never_reads_it_as_an_action() {
+        let actions = [
+            TrayAction::Search,
+            TrayAction::NewWindow,
+            TrayAction::Focus("w2".into()),
+            TrayAction::ReopenLast,
+            TrayAction::Settings,
+            TrayAction::Quit,
+        ];
+        for action in actions {
+            let id = action.id();
+            assert_eq!(TrayAction::of(&id), Some(action), "{id}");
+            assert!(serde_json::from_str::<MenuAction>(&id).is_err(), "{id}");
+        }
+        let app_menu_id = serde_json::to_string(&MenuAction::Settings).unwrap();
+        assert_eq!(TrayAction::of(&app_menu_id), None);
+    }
+}

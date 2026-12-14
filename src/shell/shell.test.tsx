@@ -8,7 +8,7 @@ afterEach(cleanup);
 
 const empty: Registry = { projects: [], revision: 1 };
 
-const view = (revision: number, addRequest?: WindowView["addRequest"]): WindowView => ({
+const view = (revision: number, requests: Partial<WindowView> = {}): WindowView => ({
   revision,
   projects: {},
   tabs: [],
@@ -29,7 +29,7 @@ const view = (revision: number, addRequest?: WindowView["addRequest"]): WindowVi
   },
   visibility: { projects: { kind: "all", hidden: [] }, worktrees: { kind: "all", hidden: [] } },
   shown: [],
-  addRequest,
+  ...requests,
 });
 
 test("an add request in the Window view opens the add card on its folder and inspects it once per request", async () => {
@@ -41,7 +41,7 @@ test("an add request in the Window view opens the add card on its folder and ins
     alreadyRegistered: true,
   }));
   const core = fakeCore({
-    windowViewGet: () => view(1, { folder: "/code/notes", at: 7 }),
+    windowViewGet: () => view(1, { addRequest: { folder: "/code/notes", at: 7 } }),
     registryGet: () => empty,
     registryInspect,
   });
@@ -55,10 +55,60 @@ test("an add request in the Window view opens the add card on its folder and ins
   expect((field as HTMLInputElement).value).toBe("/code/notes");
   await waitFor(() => expect(registryInspect).toHaveBeenCalledWith("/code/notes"));
 
-  act(() => core.emit("windowViewChanged", view(2, { folder: "/code/notes", at: 7 })));
+  act(() =>
+    core.emit("windowViewChanged", view(2, { addRequest: { folder: "/code/notes", at: 7 } })),
+  );
   await act(async () => {});
   expect(registryInspect).toHaveBeenCalledTimes(1);
 
-  act(() => core.emit("windowViewChanged", view(3, { folder: "/code/notes", at: 8 })));
+  act(() =>
+    core.emit("windowViewChanged", view(3, { addRequest: { folder: "/code/notes", at: 8 } })),
+  );
   await waitFor(() => expect(registryInspect).toHaveBeenCalledTimes(2));
+});
+
+test("the Search hotkey opens Search with its field focused, and pressed again from that field hides the app, once per request", async () => {
+  const appHide = vi.fn(() => null);
+  const core = fakeCore({
+    windowViewGet: () => view(1),
+    registryGet: () => empty,
+    searchResults: () => ({ revision: 1, run: 0, seq: 0, entries: [], status: { kind: "idle" } }),
+    windowViewSetSearch: () => view(1),
+    appHide,
+  });
+  render(
+    <CoreProvider core={core}>
+      <Shell />
+    </CoreProvider>,
+  );
+  await act(async () => {});
+  const toggle = (revision: number, wasActive: boolean, at: number) =>
+    act(() =>
+      core.emit(
+        "windowViewChanged",
+        view(revision, { menuRequest: { action: { toggleSearch: { wasActive } }, at } }),
+      ),
+    );
+
+  toggle(2, true, 5);
+  const field = await screen.findByRole("searchbox");
+  await waitFor(() => expect(document.activeElement).toBe(field));
+  expect(appHide).not.toHaveBeenCalled();
+
+  toggle(3, true, 5);
+  await act(async () => {});
+  expect(appHide).not.toHaveBeenCalled();
+
+  toggle(4, false, 6);
+  await act(async () => {});
+  expect(appHide).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(field);
+
+  toggle(5, true, 7);
+  await waitFor(() => expect(appHide).toHaveBeenCalledTimes(1));
+
+  act(() => field.blur());
+  toggle(6, true, 8);
+  await waitFor(() => expect(document.activeElement).toBe(field));
+  expect(appHide).toHaveBeenCalledTimes(1);
 });
