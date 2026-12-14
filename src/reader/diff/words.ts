@@ -23,16 +23,21 @@ export function wordMarks(oldLine: string, newLine: string): WordMarks | null {
     if (part.removed) {
       marks.old.push({ start: atOld, end: atOld + length });
       atOld += length;
-      differ += part.count;
+      differ += wordsIn(part.value);
     } else if (part.added) {
       marks.new.push({ start: atNew, end: atNew + length });
       atNew += length;
-      differ += part.count;
+      differ += wordsIn(part.value);
     } else {
       atOld += length;
       atNew += length;
-      same += 2 * part.count;
+      same += 2 * wordsIn(part.value);
     }
   }
   return differ > same ? null : marks;
+}
+
+/** Whitespace is a token to the word diff but no word: counting it would hide a rewrite. */
+function wordsIn(text: string): number {
+  return text.split(/\s+/).filter(Boolean).length;
 }
