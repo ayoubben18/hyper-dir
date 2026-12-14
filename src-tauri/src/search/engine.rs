@@ -22,6 +22,15 @@ use super::{Hit, Op, Query, SearchEntry, Status};
 /// Most hits a run shows, and most name results.
 pub const TOTAL_HITS: usize = 20_000;
 pub const NAMES: usize = 500;
+
+/// Whether a name scoring `score` is close enough to the run's `best` to show: at least 45%
+/// of it. Fuzzy matching finds letters scattered anywhere in a path. Measured on a real
+/// Registry, "apiroutes" scored 468 for a file named `apiRoutes`, 230 for `api/routes.ts`
+/// (no file name bonus) and a long tail near 150 for paths that merely hold the letters;
+/// a plain half would drop `api/routes.ts`.
+pub fn near_best(score: u32, best: u32) -> bool {
+    u64::from(score) * 20 >= u64::from(best) * 9
+}
 const BATCH: Duration = Duration::from_millis(50);
 const WORKERS: usize = 8;
 
@@ -159,7 +168,8 @@ fn list<S: Source>(source: &S, plan: &Plan) -> (Vec<Unit<S::File>>, Vec<Op>) {
     (units.into_values().collect(), ops)
 }
 
-/// Adds the best `NAMES` name results; true when more matched.
+/// Adds the best `NAMES` name results across every Project, leaving out those not
+/// `near_best`; true when more matched.
 fn names<F>(query: &str, units: &[Unit<F>], ops: &mut Vec<Op>) -> bool {
     let mut names = Names::new(query);
     let mut found: Vec<(u32, SearchEntry)> = (units.iter())
@@ -167,6 +177,8 @@ fn names<F>(query: &str, units: &[Unit<F>], ops: &mut Vec<Op>) -> bool {
         .collect();
     // Stable: equal scores keep rail and path order.
     found.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    let best = found.first().map_or(0, |(score, _)| *score);
+    found.retain(|(score, _)| near_best(*score, best));
     let capped = found.len() > NAMES;
     found.truncate(NAMES);
     ops.extend(found.into_iter().map(|(_, entry)| Op::Upsert { entry }));
@@ -534,6 +546,46 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert!(matches!(found[0], SearchEntry::Name { .. }));
         assert_eq!(worktrees(found[0]), [APP, FEAT]);
+    }
+
+    #[test]
+    fn names_rank_across_projects_and_drop_scattered_matches_far_below_the_best() {
+        const OTHER: &str = "/code/other";
+        let source = MemSource::default()
+            .with(
+                APP,
+                &[
+                    ("src/app/api/routes.ts", ""),
+                    ("src/app/(marketing)/pricing/routes-and-utils/index.tsx", ""),
+                    ("README.md", ""),
+                ],
+            )
+            .with(OTHER, &[("src/apiRoutes.ts", "")]);
+        let mut plan = plan("apiroutes", true);
+        plan.projects = vec![
+            Scoped {
+                project: APP.into(),
+                worktrees: vec![APP.into()],
+            },
+            Scoped {
+                project: OTHER.into(),
+                worktrees: vec![OTHER.into()],
+            },
+        ];
+        let ops = run(&source, &plan);
+        let ranked: Vec<(&str, u32)> = (ops.iter())
+            .filter_map(|op| match op {
+                Op::Upsert {
+                    entry: SearchEntry::Name { path, score, .. },
+                } => Some((path.to_str()?, *score)),
+                _ => None,
+            })
+            .collect();
+        // The scattered match scores 200: under 45% of 468.
+        assert_eq!(
+            ranked,
+            [("src/apiRoutes.ts", 468), ("src/app/api/routes.ts", 231)]
+        );
     }
 
     #[test]

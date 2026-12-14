@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use super::engine::{NAMES, Plan, Rescanned, TOTAL_HITS};
+use super::engine::{NAMES, Plan, Rescanned, TOTAL_HITS, near_best};
 use super::{Op, SearchEntry, Status};
 
 pub struct Held {
@@ -110,8 +110,21 @@ impl Held {
     }
 
     /// `ops` with each upsert cut to what the caps leave: hits past `TOTAL_HITS` and names
-    /// past `NAMES` are left out, and a `done` status turns `capped` when any was.
+    /// past `NAMES` are left out, and a `done` status turns `capped` when any was. A name not
+    /// `near_best` the best held or new one is left out too, as a scan leaves it out.
     fn within_caps(&self, ops: Vec<Op>) -> Vec<Op> {
+        let score = |entry: &SearchEntry| match entry {
+            SearchEntry::Name { score, .. } => *score,
+            _ => 0,
+        };
+        let fresh = ops.iter().filter_map(|op| match op {
+            Op::Upsert { entry } => Some(entry),
+            _ => None,
+        });
+        let best = (self.entries.values().chain(fresh))
+            .map(score)
+            .max()
+            .unwrap_or(0);
         let hits = |entry: Option<&SearchEntry>| match entry {
             Some(SearchEntry::Content { hits, .. }) => hits.len(),
             _ => 0,
@@ -137,6 +150,15 @@ impl Held {
                 kept.push(op);
                 continue;
             };
+            let far = matches!(&entry, SearchEntry::Name { score, .. } if !near_best(*score, best));
+            if far {
+                if before.is_some() {
+                    kept.push(Op::Remove {
+                        key: entry.key().to_owned(),
+                    });
+                }
+                continue;
+            }
             match &mut entry {
                 SearchEntry::Content { hits, .. } if total + hits.len() > TOTAL_HITS => {
                     capped = true;
@@ -304,6 +326,36 @@ mod tests {
 
         assert!(!held.entries.contains_key(&content("new.txt", 0)));
         assert!(matches!(held.status, Status::Done { capped: true }));
+    }
+
+    #[test]
+    fn a_live_name_far_below_the_best_is_left_out_as_a_scan_leaves_it_out() {
+        let names = Plan {
+            query: Query {
+                text: "apiroutes".into(),
+                ..plan(&[]).query
+            },
+            names_only: true,
+            ..plan(&[APP])
+        };
+        let mut files = vec![("src/apiRoutes.ts", "")];
+        let mut held = scanned(&MemSource::default().with(APP, &files), &names);
+        files.push(("src/app/api/routes.ts", ""));
+        files.push(("src/app/(marketing)/pricing/routes-and-utils/index.tsx", ""));
+        changed(
+            &mut held,
+            &MemSource::default().with(APP, &files),
+            &names,
+            &["src/app"],
+        );
+
+        let paths: Vec<&str> = (held.entries.values())
+            .filter_map(|entry| match entry {
+                SearchEntry::Name { path, .. } => path.to_str(),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(paths, ["src/apiRoutes.ts", "src/app/api/routes.ts"]);
     }
 
     #[test]
