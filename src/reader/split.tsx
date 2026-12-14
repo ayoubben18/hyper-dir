@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { type Registry, type Split, type SplitMode, useCommand, type WindowView } from "../core";
 import { Icon } from "../shell/icons";
 import { FileView } from "./file-view";
-import type { Find } from "./find";
+import { type Find, NO_QUERY, useAskedFind } from "./find";
 import { drawnTabs, identityStyle, labelOf, sameFile, showHere, tabKey } from "./labels";
 import { isMarkdown } from "./markdown";
 
@@ -27,10 +27,15 @@ export function SplitPane({ view, registry, split, index }: SplitPaneProps) {
   useFindKey(focused && fileKey !== null, () => {
     if (!fileKey) return;
     setFindOn((open) => ({
+      ...(open?.file === fileKey ? open : NO_QUERY),
       file: fileKey,
-      query: open?.file === fileKey ? open.query : "",
       asked: (open?.asked ?? 0) + 1,
     }));
+  });
+  // A search result opened here fills Find with its query and toggles.
+  useAskedFind(tab?.file ?? null, (query) => {
+    if (!fileKey) return;
+    setFindOn((open) => ({ ...query, file: fileKey, asked: (open?.asked ?? 0) + 1 }));
   });
 
   return (

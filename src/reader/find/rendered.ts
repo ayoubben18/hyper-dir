@@ -1,5 +1,5 @@
-import { type RefObject, useEffect, useState } from "react";
-import { findInLines } from "./match";
+import { type RefObject, useEffect, useMemo, useState } from "react";
+import { type Query, useFoundInLines } from "../../core";
 
 // Elements whose text reads as its own line: a match never runs from one into the next.
 const BLOCKS = new Set([
@@ -26,25 +26,45 @@ const BLOCKS = new Set([
 
 type Piece = { node: Text; at: number };
 
-/** The matches of `query` in the rendered text under `root`, found again whenever that DOM changes. */
-export function useFoundRendered(root: RefObject<HTMLElement | null>, query: string): Range[] {
-  const [ranges, setRanges] = useState<Range[]>([]);
+/** The rendered text as lines (one per block), with the text nodes each line is made of. */
+type Rendered = { lines: string[]; pieces: Piece[][] };
+
+/**
+ * The matches of `query` in the rendered text under `root`, as DOM Ranges in reading order,
+ * found again whenever that DOM changes; `invalid` when the Regex pattern does not compile.
+ */
+export function useFoundRendered(
+  root: RefObject<HTMLElement | null>,
+  query: Query,
+): { ranges: Range[]; invalid: string | null } {
+  const [rendered, setRendered] = useState<Rendered | null>(null);
+  const active = query.text !== "";
   useEffect(() => {
     const at = root.current;
-    if (!at) return;
-    const find = () => setRanges(findRendered(at, query));
-    find();
-    if (query === "") return;
-    const observer = new MutationObserver(find);
+    if (!at || !active) return setRendered(null);
+    const read = () => setRendered(renderedLines(at));
+    read();
+    const observer = new MutationObserver(read);
     observer.observe(at, { childList: true, subtree: true, characterData: true });
     return () => observer.disconnect();
-  }, [root, query]);
-  return ranges;
+  }, [root, active]);
+  const found = useFoundInLines(rendered?.lines ?? null, query);
+  const ranges = useMemo(
+    () =>
+      rendered
+        ? found.matches.map(({ line, start, end }) => {
+            const range = document.createRange();
+            range.setStart(...pointAt(rendered.pieces[line], start, false));
+            range.setEnd(...pointAt(rendered.pieces[line], end, true));
+            return range;
+          })
+        : [],
+    [rendered, found.matches],
+  );
+  return { ranges, invalid: found.invalid };
 }
 
-/** Every match of `query` in the rendered text under `root`, as DOM Ranges in reading order. */
-function findRendered(root: HTMLElement, query: string): Range[] {
-  if (query === "") return [];
+function renderedLines(root: HTMLElement): Rendered {
   const lines: string[] = [];
   const pieces: Piece[][] = [];
   let block: Element | null = null;
@@ -60,12 +80,7 @@ function findRendered(root: HTMLElement, query: string): Range[] {
     pieces[pieces.length - 1].push({ node: text, at: lines[lines.length - 1].length });
     lines[lines.length - 1] += text.data;
   }
-  return findInLines(lines, query).map(({ line, start, end }) => {
-    const range = document.createRange();
-    range.setStart(...pointAt(pieces[line], start, false));
-    range.setEnd(...pointAt(pieces[line], end, true));
-    return range;
-  });
+  return { lines, pieces };
 }
 
 function blockOf(node: Node, root: HTMLElement): Element {

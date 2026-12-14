@@ -8,6 +8,8 @@ import { filesExist, type Split, type TabFile, useResources } from "../../core";
 import {
   type Find,
   FindBar,
+  findKey,
+  NO_QUERY,
   paintFound,
   type SetFind,
   useCurrentMatch,
@@ -84,9 +86,11 @@ export function MarkdownView({ text, file, split, index, find, setFind }: Markdo
   );
 
   const article = useRef<HTMLElement>(null);
-  const query = find?.query ?? "";
-  const ranges = useFoundRendered(article, query);
-  const onMatch = useCurrentMatch(ranges, query, (range) => reveal(scroller.current, range));
+  const query = find ?? NO_QUERY;
+  const { ranges, invalid } = useFoundRendered(article, query);
+  const onMatch = useCurrentMatch(ranges, findKey(query), (range) =>
+    reveal(scroller.current, range),
+  );
   useEffect(() => paintFound(ranges, onMatch.current), [ranges, onMatch.current]);
 
   return (
@@ -96,6 +100,7 @@ export function MarkdownView({ text, file, split, index, find, setFind }: Markdo
           find={find}
           setFind={setFind}
           count={ranges.length}
+          invalid={invalid}
           index={onMatch.index}
           step={onMatch.step}
         />

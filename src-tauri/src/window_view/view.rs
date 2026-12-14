@@ -30,6 +30,7 @@ pub struct WindowView {
     /// `visibility` resolved against the Registry; Tabs of Worktrees not listed here stay
     /// kept but are not drawn.
     pub shown: Vec<ShownProject>,
+    pub search: Search,
 }
 
 impl Default for WindowView {
@@ -43,6 +44,96 @@ impl Default for WindowView {
             git: GitPanel::default(),
             visibility: Visibility::default(),
             shown: Vec::new(),
+            search: Search::default(),
+        }
+    }
+}
+
+/// What the Window's Search panel searches; `search` runs it. Its results are never stored.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Search {
+    /// The Search panel is open: only then does a search run, at launch too.
+    pub open: bool,
+    pub query: String,
+    pub names_only: bool,
+    pub regex: bool,
+    pub match_case: bool,
+    pub whole_word: bool,
+    /// Falls back to `all` once what it names is hidden or leaves the Registry.
+    pub scope: SearchScope,
+    /// Projects whose result group is collapsed.
+    pub collapsed: BTreeSet<PathBuf>,
+}
+
+/// The Search scope: every shown Project, one Project, or one Worktree of one.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+#[serde(tag = "kind", content = "path", rename_all = "camelCase")]
+pub enum SearchScope {
+    #[default]
+    All,
+    Project(PathBuf),
+    Worktree(PathBuf),
+}
+
+impl SearchScope {
+    /// Whether this scope searches `project` (a Worktree scope searches its whole Project).
+    pub fn includes(&self, project: &ShownProject) -> bool {
+        match self {
+            Self::All => true,
+            Self::Project(path) => &project.path == path,
+            Self::Worktree(path) => project.worktrees.contains(path),
+        }
+    }
+}
+
+/// The fields of `Search` to change; an absent field keeps its value.
+#[derive(Debug, Clone, Default, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchChanges {
+    #[specta(optional)]
+    pub open: Option<bool>,
+    #[specta(optional)]
+    pub query: Option<String>,
+    #[specta(optional)]
+    pub names_only: Option<bool>,
+    #[specta(optional)]
+    pub regex: Option<bool>,
+    #[specta(optional)]
+    pub match_case: Option<bool>,
+    #[specta(optional)]
+    pub whole_word: Option<bool>,
+    #[specta(optional)]
+    pub scope: Option<SearchScope>,
+    #[specta(optional)]
+    pub collapsed: Option<BTreeSet<PathBuf>>,
+}
+
+impl Search {
+    pub fn apply(&mut self, changes: SearchChanges) {
+        let SearchChanges {
+            open,
+            query,
+            names_only,
+            regex,
+            match_case,
+            whole_word,
+            scope,
+            collapsed,
+        } = changes;
+        self.open = open.unwrap_or(self.open);
+        self.names_only = names_only.unwrap_or(self.names_only);
+        self.regex = regex.unwrap_or(self.regex);
+        self.match_case = match_case.unwrap_or(self.match_case);
+        self.whole_word = whole_word.unwrap_or(self.whole_word);
+        if let Some(query) = query {
+            self.query = query;
+        }
+        if let Some(scope) = scope {
+            self.scope = scope;
+        }
+        if let Some(collapsed) = collapsed {
+            self.collapsed = collapsed;
         }
     }
 }
@@ -296,6 +387,10 @@ impl WindowView {
         }
         if !(self.git.worktree.as_ref()).is_some_and(|worktree| shown.contains(worktree)) {
             self.git.worktree = self.focused_tab().map(|file| file.worktree.clone());
+        }
+        let scope = &self.search.scope;
+        if !(*scope == SearchScope::All || self.shown.iter().any(|p| scope.includes(p))) {
+            self.search.scope = SearchScope::All;
         }
     }
 
@@ -605,7 +700,7 @@ mod tests {
         });
         let mut saved = serde_json::to_value(&views).unwrap();
         let main = saved["views"]["main"].as_object_mut().unwrap();
-        for field in ["git", "visibility", "shown"] {
+        for field in ["git", "visibility", "shown", "search"] {
             main.remove(field);
         }
 
@@ -771,5 +866,48 @@ mod tests {
         views.remove("w1");
         assert_eq!(views.unused_label(&["w2".into()]), "w1");
         assert_eq!(views.labels().collect::<Vec<_>>(), ["main", "w3"]);
+    }
+
+    fn set_search(views: &mut WindowViews, registry: &Registry, changes: SearchChanges) {
+        views.change("main", registry, |view| view.search.apply(changes));
+    }
+
+    #[test]
+    fn a_search_change_keeps_what_it_leaves_out_and_a_scope_falls_back_to_all_once_gone() {
+        let registry = app_with_feat_and_api();
+        let mut views = WindowViews::default();
+        views.insert("main", WindowView::default(), &registry);
+        let toggles = SearchChanges {
+            query: Some("nee".into()),
+            regex: Some(true),
+            whole_word: Some(true),
+            scope: Some(SearchScope::Worktree(FEAT.into())),
+            ..SearchChanges::default()
+        };
+        set_search(&mut views, &registry, toggles);
+
+        let typed = SearchChanges {
+            query: Some("needle".into()),
+            ..SearchChanges::default()
+        };
+        set_search(&mut views, &registry, typed);
+        let search = views.view("main", &registry).search;
+        assert_eq!(search.query, "needle");
+        assert!(search.regex && search.whole_word && !search.match_case);
+        assert_eq!(search.scope, SearchScope::Worktree(FEAT.into()));
+
+        views.change("main", &registry, |view| hide_feat(view, &registry));
+        assert_eq!(views.view("main", &registry).search.scope, SearchScope::All);
+
+        let api = SearchChanges {
+            scope: Some(SearchScope::Project(API.into())),
+            ..SearchChanges::default()
+        };
+        set_search(&mut views, &registry, api);
+        let without_api = app_with_feat();
+        views.follow_registry(&without_api);
+        let search = views.view("main", &without_api).search;
+        assert_eq!(search.scope, SearchScope::All);
+        assert_eq!(search.query, "needle");
     }
 }

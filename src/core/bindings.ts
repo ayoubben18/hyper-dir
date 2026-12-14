@@ -109,21 +109,33 @@ export const commands = {
 	 * `hidden_worktrees` (Worktrees of that Project, else `notRegistered`).
 	 */
 	windowViewAdopt: (project: string, hiddenWorktrees: string[], options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_adopt", { project, hiddenWorktrees }, options)),
+	/**
+	 * Changes what the calling Window's Search panel searches (see `Search`); a scope must name
+	 * a registered Project or Worktree, else `notRegistered`.
+	 */
+	windowViewSetSearch: (changes: SearchChanges_Deserialize, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_set_search", { changes }, options)),
 	/** Opens a new Window showing `opening` (see `Opening`) and returns its label. */
 	windowOpen: (opening: Opening, options?: InvokeOptions) => typedError<string, CoreError>(__TAURI_INVOKE("window_open", { opening }, options)),
 	/** Fronts the Window `label`. */
 	windowFocus: (label: string, options?: InvokeOptions) => typedError<null, CoreError>(__TAURI_INVOKE("window_focus", { label }, options)),
 	/** The open Windows with their titles. */
 	windowsGet: (options?: InvokeOptions) => typedError<Windows, CoreError>(__TAURI_INVOKE("windows_get", undefined, options)),
+	/** The calling Window's results: the snapshot a `SearchPatch` builds on. */
+	searchResults: (options?: InvokeOptions) => typedError<SearchResults, CoreError>(__TAURI_INVOKE("search_results", undefined, options)),
+	/**
+	 * Matches `query` in the lines a view shows (a file's lines, rendered blocks), as content
+	 * search does.
+	 */
+	searchInLines: (lines: string[], query: Query, options?: InvokeOptions) => typedError<FoundInLines, CoreError>(__TAURI_INVOKE("search_in_lines", { lines, query }, options)),
 };
 
 /** Events */
 export const events = {
 	gitStatusChanged: makeEvent<GitStatusChanged_Serialize, GitStatusChanged_Deserialize>("git-status-changed"),
-	newWindowRequested: makeEvent<NewWindowRequested, NewWindowRequested>("new-window-requested"),
+	menuRequested: makeEvent<MenuRequested, MenuRequested>("menu-requested"),
 	registryChanged: makeEvent<RegistryChanged_Serialize, RegistryChanged_Deserialize>("registry-changed"),
+	searchPatch: makeEvent<SearchPatch, SearchPatch>("search-patch"),
 	settingsChanged: makeEvent<SettingsChanged_Serialize, SettingsChanged_Deserialize>("settings-changed"),
-	settingsRequested: makeEvent<SettingsRequested, SettingsRequested>("settings-requested"),
 	themesChanged: makeEvent<ThemesChanged_Serialize, ThemesChanged_Deserialize>("themes-changed"),
 	windowViewChanged: makeEvent<WindowViewChanged_Serialize, WindowViewChanged_Deserialize>("window-view-changed"),
 	windowsChanged: makeEvent<WindowsChanged, WindowsChanged>("windows-changed"),
@@ -346,6 +358,10 @@ export type Folder = {
 	entries: Entry[],
 };
 
+export type FoundInLines = 
+/**  Every non-empty match, in reading order; none for an empty query. */
+{ kind: "found"; matches: LineMatch[] } | { kind: "invalidQuery"; message: string };
+
 /**  The Git panel of one Window. */
 export type GitPanel = GitPanel_Serialize | GitPanel_Deserialize;
 
@@ -457,19 +473,53 @@ export type Head =
 /**  What `window_view_hide` and `window_view_show` act on, by path. */
 export type Hideable = { kind: "project"; path: string } | { kind: "worktree"; path: string };
 
+/**
+ *  A matching line: `line` from 1; `text` the snippet shown (indentation dropped, a long line
+ *  cut around the first match with `…`); `ranges` the matches in it.
+ */
+export type Hit = {
+	line: number,
+	text: string,
+	ranges: Span[],
+};
+
 /**  A type change shows as `M`, a copy as `A`. */
 export type Letter = "M" | "A" | "D" | "R" | "?" | "U";
+
+/**  A match in `search_in_lines`: `line` from 0, `start`/`end` UTF-16 offsets into it. */
+export type LineMatch = {
+	line: number,
+	start: number,
+	end: number,
+};
 
 export type Lines = {
 	added: number,
 	removed: number,
 };
 
+/**  A menu item the focused Window handles itself. */
+export type MenuAction = 
+/**  Settings… (⌘,): open the Settings panel. */
+"settings" | 
+/**  New Window (⌘N): open the New window popover. */
+"newWindow" | 
+/**  Search All Projects (⌘⇧F): the Search panel, scope all. */
+"searchAll" | 
+/**  Search This Project (⌘⌥F): toggle the scope to the current Project. */
+"searchProject" | 
+/**  Go to File (⌘P): the Search panel, names only. */
+"goToFile";
+
 /**
- *  The user chose New Window (⌘N); sent to the focused Window only, which opens its New
- *  window popover.
+ *  The user chose a menu item; sent to the focused Window only, and dropped when no Window
+ *  is focused.
  */
-export type NewWindowRequested = null;
+export type MenuRequested = {
+	action: MenuAction,
+};
+
+export type Op = { op: "upsert"; entry: SearchEntry } | { op: "remove"; key: string } | { op: "status"; status: Status };
 
 /**  Where `window_view_open` shows a file. */
 export type OpenTarget = OpenTarget_Serialize | OpenTarget_Deserialize;
@@ -541,6 +591,16 @@ export type Project = {
 	missing: boolean,
 };
 
+/**  What to match, as Find and the Search panel type it. */
+export type Query = {
+	text: string,
+	/**  Off: `text` is literal. */
+	regex: boolean,
+	/**  Off: smart case, case-insensitive unless `text` has an uppercase letter. */
+	matchCase: boolean,
+	wholeWord: boolean,
+};
+
 export type ReadFile = {
 	/**  From `revision::next()`: the UI drops a read older than the one it holds. */
 	revision: number,
@@ -575,6 +635,108 @@ export type Registry_Serialize = {
 /**  Set when the chosen folder is not the Main worktree it resolved to. */
 export type ResolvedFrom = { kind: "linkedWorktree"; folder: string } | { kind: "subfolder"; folder: string };
 
+/**  What the Window's Search panel searches; `search` runs it. Its results are never stored. */
+export type Search = Search_Serialize | Search_Deserialize;
+
+/**  The fields of `Search` to change; an absent field keeps its value. */
+export type SearchChanges = SearchChanges_Serialize | SearchChanges_Deserialize;
+
+/**  The fields of `Search` to change; an absent field keeps its value. */
+export type SearchChanges_Deserialize = {
+	open?: boolean | null,
+	query?: string | null,
+	namesOnly?: boolean | null,
+	regex?: boolean | null,
+	matchCase?: boolean | null,
+	wholeWord?: boolean | null,
+	scope?: SearchScope | null,
+	collapsed?: string[] | null,
+};
+
+/**  The fields of `Search` to change; an absent field keeps its value. */
+export type SearchChanges_Serialize = {
+	open?: boolean | null,
+	query?: string | null,
+	namesOnly?: boolean | null,
+	regex?: boolean | null,
+	matchCase?: boolean | null,
+	wholeWord?: boolean | null,
+	scope?: SearchScope | null,
+	collapsed?: string[] | null,
+};
+
+/**
+ *  One search result. Paths are relative to each Worktree; `worktrees` lists the copies it
+ *  stands for in the Window's Worktree order (Main worktree first).
+ */
+export type SearchEntry = 
+/**
+ *  The path matches the query fuzzily, in every Worktree listed. `positions`: the UTF-16
+ *  offsets of its matched characters; a higher `score` ranks first.
+ */
+{ kind: "name"; key: string; project: string; path: string; worktrees: string[]; positions: number[]; score: number } | 
+/**  The file's matching lines, by line; the copies listed are byte-identical. */
+{ kind: "content"; key: string; project: string; path: string; worktrees: string[]; hits: Hit[] } | 
+/**  The Worktree's files could not be listed; `message` says why. */
+{ kind: "unlisted"; key: string; project: string; worktree: string; message: string };
+
+/**
+ *  A change to one Window's results, to that Window only. A patch older than what the UI
+ *  holds (`run`, then `seq`) is dropped; `reset` (a run's first, `seq` 0) clears the
+ *  entries before its ops apply.
+ */
+export type SearchPatch = {
+	revision: number,
+	run: number,
+	seq: number,
+	reset: boolean,
+	ops: Op[],
+};
+
+/**  The calling Window's current results. */
+export type SearchResults = {
+	/**  From `revision::next()` at the read. */
+	revision: number,
+	/**  The run they belong to, and the last patch of it they include. */
+	run: number,
+	seq: number,
+	entries: SearchEntry[],
+	status: Status,
+};
+
+/**  The Search scope: every shown Project, one Project, or one Worktree of one. */
+export type SearchScope = { kind: "all" } | { kind: "project"; path: string } | { kind: "worktree"; path: string };
+
+/**  What the Window's Search panel searches; `search` runs it. Its results are never stored. */
+export type Search_Deserialize = {
+	/**  The Search panel is open: only then does a search run, at launch too. */
+	open?: boolean,
+	query?: string,
+	namesOnly?: boolean,
+	regex?: boolean,
+	matchCase?: boolean,
+	wholeWord?: boolean,
+	/**  Falls back to `all` once what it names is hidden or leaves the Registry. */
+	scope?: SearchScope,
+	/**  Projects whose result group is collapsed. */
+	collapsed?: string[],
+};
+
+/**  What the Window's Search panel searches; `search` runs it. Its results are never stored. */
+export type Search_Serialize = {
+	/**  The Search panel is open: only then does a search run, at launch too. */
+	open: boolean,
+	query: string,
+	namesOnly: boolean,
+	regex: boolean,
+	matchCase: boolean,
+	wholeWord: boolean,
+	/**  Falls back to `all` once what it names is hidden or leaves the Registry. */
+	scope: SearchScope,
+	/**  Projects whose result group is collapsed. */
+	collapsed: string[],
+};
+
 export type Settings = Settings_Serialize | Settings_Deserialize;
 
 /**  Emitted to every Window after a change is saved. */
@@ -608,9 +770,6 @@ export type SettingsChanges_Serialize = {
 	darkTheme?: string | null,
 	terminalApp?: string | null,
 };
-
-/**  The user chose Settings… in the menu; the UI opens its Settings panel. */
-export type SettingsRequested = null;
 
 export type Settings_Deserialize = {
 	appearance?: Appearance,
@@ -672,6 +831,12 @@ export type Side_Serialize = {
 	lines: Lines | null,
 };
 
+/**  UTF-16 offsets, end exclusive. */
+export type Span = {
+	start: number,
+	end: number,
+};
+
 export type Split = Split_Serialize | Split_Deserialize;
 
 export type SplitMode = "rendered" | 
@@ -699,6 +864,14 @@ export type Split_Serialize = {
 	/**  How a Markdown file shows; back to `rendered` when another file shows here. */
 	mode: SplitMode,
 };
+
+export type Status = 
+/**  Nothing to search: an empty query, or the Search panel closed. */
+{ kind: "idle" } | 
+/**  `files` searched so far. */
+{ kind: "running"; files: number } | 
+/**  `capped`: past 20 000 hits or 500 names, the rest left out. */
+{ kind: "done"; capped: boolean } | { kind: "invalidQuery"; message: string };
 
 export type Tab = {
 	/**  The Project's Main worktree: the Tab closes when the Project leaves the Registry. */
@@ -890,6 +1063,7 @@ export type WindowView_Deserialize = {
 	 *  kept but are not drawn.
 	 */
 	shown?: ShownProject[],
+	search?: Search_Deserialize,
 };
 
 /**  What one Window shows. */
@@ -914,6 +1088,7 @@ export type WindowView_Serialize = {
 	 *  kept but are not drawn.
 	 */
 	shown: ShownProject[],
+	search: Search_Serialize,
 };
 
 /**  The open Windows, by label. */
