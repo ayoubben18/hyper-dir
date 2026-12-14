@@ -40,7 +40,11 @@ export function ChangeRow({ worktree, change, letter, lines, side, against, on }
     >
       <StatusLetter letter={letter} side={side} />
       <span className="nm">{name}</span>
-      {folder && <span className="dir-t">{folder}</span>}
+      {folder && (
+        <span className="dir-t">
+          <span>{folder}</span>
+        </span>
+      )}
       <LineCounts lines={lines} />
     </button>
   );
