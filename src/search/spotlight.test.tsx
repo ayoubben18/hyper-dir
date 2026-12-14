@@ -296,6 +296,29 @@ test("Esc and a press outside close it, and focus goes back where it was", async
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
+test("Esc closes it from anywhere: an option button, or nothing focused after a click", async () => {
+  const core = fakeCore({
+    registryGet: () => registered,
+    windowViewGet: () => viewWith(1, ""),
+    searchResults: () => ({ ...idle, entries: [] }),
+  });
+  render(<Host core={core} />);
+  const before = screen.getByRole("button", { name: "Before" });
+
+  fireEvent.click(before);
+  const regex = await screen.findByRole("button", { name: "Regex" });
+  regex.focus();
+  fireEvent.keyDown(regex, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  // WebKit does not focus a clicked button, so focus falls to the body.
+  fireEvent.click(before);
+  fireEvent.click(await screen.findByRole("button", { name: "Regex" }));
+  (document.activeElement as HTMLElement).blur();
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
 test("a bad pattern says so", async () => {
   const core = fakeCore({
     registryGet: () => registered,
