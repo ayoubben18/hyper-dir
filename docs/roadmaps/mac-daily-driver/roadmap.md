@@ -22,9 +22,9 @@ hyper-dir is the app kept open all day on the user's Mac: every part of the Rail
 - [x] **git-status** — per Worktree: branch, ahead/behind upstream, staged / not staged / untracked Changes, per-file status letters, recent commits; the Changes overview and the Git panel; refreshes on watcher events
       depends-on: [project-registry, worktree-watching, file-reader]
       plan: ✅ planned      status: done
-- [ ] **diff-viewer** — read a changed file's diff in a Split, unified or side by side (likely adopt a diff renderer)
+- [x] **diff-viewer** — read a changed file's diff in a Split, unified or side by side (likely adopt a diff renderer)
       depends-on: [file-reader, git-status]
-      plan: ✅ planned      status: in-dev
+      plan: ✅ planned      status: done
 - [x] **window-views** — multiple Windows, each with its own Window view (visible Projects and Worktrees, hide and show; tabs and Splits already live there), all restored on relaunch
       depends-on: [file-reader]
       plan: ✅ planned      status: done
@@ -39,7 +39,7 @@ hyper-dir is the app kept open all day on the user's Mac: every part of the Rail
       plan: ✅ planned      status: pending
 - [ ] **open-from-cli** — `hd <path>` command and a Finder action that register the folder if needed and open it in a Window
       depends-on: [project-registry, window-views]
-      plan: ✅ planned      status: pending
+      plan: ✅ planned      status: in-dev
 
 ## Not yet specified
 - Plugins — wanted, but what a first plugin does is unknown. Until then the core keeps clean internal seams; graduates once a first real plugin is named.
