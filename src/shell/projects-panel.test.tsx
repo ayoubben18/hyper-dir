@@ -50,7 +50,8 @@ const saved: Registry = {
 /** A Window view showing every Project and Worktree of `registry`. */
 const showing = (registry: Registry): WindowView => ({
   revision: 1,
-  projects: {},
+  expanded: {},
+  sidebar: { place: { kind: "projects" }, pins: [], recents: [], openGroups: [] },
   tabs: [],
   splits: [
     { tab: null, top: 1, line: null, mode: "rendered", view: "file", against: "all", style: null },

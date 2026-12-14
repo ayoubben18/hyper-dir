@@ -36,7 +36,7 @@ export type Listing = (args: FolderArgs) => ResourceState<Folder> | undefined;
 /** Every folder whose entries show: expanded, with each ancestor up to its Worktree's row expanded, under an expanded Project. */
 export function shownFolders({ projects, view }: Shown): FolderArgs[] {
   return projects.flatMap((project) =>
-    projectOpen(project, view)
+    projectOpen(project)
       ? project.worktrees.flatMap((worktree) => {
           const expanded = expandedIn(view, project, worktree);
           return [...expanded]
@@ -79,7 +79,7 @@ export function treeRows(shown: Shown, listing: Listing, hiddenOpen: boolean): R
     rows.push({ kind: "note", key: "n:none", depth: 0, text });
   }
   for (const project of projects) {
-    const open = projectOpen(project, view);
+    const open = projectOpen(project);
     rows.push({ kind: "project", key: `p:${project.path}`, project, open });
     if (!open) continue;
     for (const worktree of project.worktrees) {
@@ -104,12 +104,13 @@ export function treeRows(shown: Shown, listing: Listing, hiddenOpen: boolean): R
   return rows;
 }
 
-function projectOpen(project: Project, view: WindowView): boolean {
-  return !project.missing && (view.projects[project.path]?.open ?? false);
+// Every Project shows open until the drill-down Files panel replaces this tree.
+function projectOpen(project: Project): boolean {
+  return !project.missing;
 }
 
 function expandedIn(view: WindowView, project: Project, worktree: Worktree): Set<string> {
-  return new Set(view.projects[project.path]?.folders[worktree.path] ?? []);
+  return new Set(view.expanded[project.path]?.[worktree.path] ?? []);
 }
 
 function shown(folder: string, expanded: Set<string>): boolean {

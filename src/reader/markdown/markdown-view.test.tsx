@@ -71,7 +71,8 @@ function renderMarkdown(text: string, find: Find | null = null) {
       opened.push(target);
       return {
         revision: 1,
-        projects: {},
+        expanded: {},
+        sidebar: { place: { kind: "projects" }, pins: [], recents: [], openGroups: [] },
         tabs: [],
         splits: [split],
         focused: 0,

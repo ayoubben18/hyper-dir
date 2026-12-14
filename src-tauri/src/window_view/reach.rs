@@ -12,7 +12,8 @@ use std::{
 use tauri::{AppHandle, Manager};
 
 use super::WindowViewState;
-use super::view::{OpenTarget, Place, WindowView};
+use super::sidebar::Place;
+use super::view::{OpenTarget, Where, WindowView};
 use super::visibility::Visibility;
 use super::{change, lifecycle, not_registered, registered_owner, registered_project, views};
 use crate::error::CoreResult;
@@ -105,9 +106,7 @@ fn show(app: &AppHandle, opening: Opening) -> CoreResult<String> {
         return lifecycle::open(app, target.seed());
     };
     lifecycle::front(app, &label)?;
-    if let Some(land) = &target.land {
-        change(app, &label, |view| land.apply(view))?;
-    }
+    change(app, &label, |view| target.arrive(view))?;
     Ok(label)
 }
 
@@ -134,6 +133,8 @@ struct Target {
     visibility: Visibility,
     /// A file's landing also matches a Window showing its whole Project.
     land: Option<Land>,
+    /// Where the Files panel goes: the Opening's Project or Worktree, else the Projects.
+    place: Place,
 }
 
 /// A folder or file in a Window's view, confined to its Worktree.
@@ -153,15 +154,19 @@ impl Target {
     }
 
     fn of(registry: &Registry, opening: Opening) -> CoreResult<Self> {
-        let shows = |visibility| Self {
+        let shows = |visibility, place| Self {
             visibility,
             land: None,
+            place,
         };
         Ok(match opening {
-            Opening::Everything => shows(Visibility::default()),
+            Opening::Everything => shows(Visibility::default(), Place::Projects),
             Opening::Project { path } => {
                 registered_project(registry, &path)?;
-                shows(Visibility::only_projects([path]))
+                shows(
+                    Visibility::only_projects([path.clone()]),
+                    Place::Project { path },
+                )
             }
             Opening::Projects { paths } => {
                 if paths.is_empty() {
@@ -170,11 +175,14 @@ impl Target {
                 for path in &paths {
                     registered_project(registry, path)?;
                 }
-                shows(Visibility::only_projects(paths))
+                shows(Visibility::only_projects(paths), Place::Projects)
             }
             Opening::Worktree { path } => {
                 let project = registered_owner(registry, &path)?.path.clone();
-                shows(Visibility::only_worktree(project, path))
+                shows(
+                    Visibility::only_worktree(project, path.clone()),
+                    Place::Worktree { path },
+                )
             }
             Opening::Folder { worktree, folder } => {
                 Self::landing(registry, worktree, folder, false)?
@@ -193,6 +201,9 @@ impl Target {
         let project = confined.project().to_owned();
         Ok(Self {
             visibility: Visibility::only_worktree(project.clone(), worktree.clone()),
+            place: Place::Worktree {
+                path: worktree.clone(),
+            },
             land: Some(Land {
                 project,
                 worktree,
@@ -208,10 +219,17 @@ impl Target {
             visibility: self.visibility.clone(),
             ..WindowView::default()
         };
-        if let Some(land) = &self.land {
-            land.apply(&mut view);
-        }
+        self.arrive(&mut view);
         view
+    }
+
+    /// Lands on the target in `view`, and moves its Files panel to the target's place.
+    fn arrive(&self, view: &mut WindowView) {
+        if let Some(land) = &self.land {
+            land.apply(view);
+        }
+        // Unchecked: a seed's `shown` is not resolved yet; the view's next resolve checks it.
+        view.sidebar.go(self.place.clone());
     }
 
     /// A Window with `visibility` shows exactly this target: it was opened on it (or on a
@@ -236,7 +254,7 @@ impl Land {
                 worktree: self.worktree.clone(),
                 path: self.path.clone(),
                 line: None,
-                place: Place::Here,
+                r#where: Where::Here,
                 keep: true,
                 view: None,
                 against: None,
@@ -394,10 +412,8 @@ mod tests {
             })
             .seed();
         assert_eq!(folder.visibility, r.only_worktree(&r.app));
-        let expanded = &folder.projects[&r.app];
-        assert!(expanded.open);
         assert_eq!(
-            expanded.folders[&r.app],
+            folder.expanded[&r.app][&r.app],
             [PathBuf::new(), "src".into()].into()
         );
         assert!(
@@ -406,6 +422,13 @@ mod tests {
                 .is_some_and(|landing| landing.folder == Path::new("src"))
         );
         assert!(folder.tabs.is_empty());
+        assert_eq!(
+            folder.sidebar.place,
+            Place::Worktree {
+                path: r.app.clone()
+            }
+        );
+        assert_eq!(folder.sidebar.recents, std::slice::from_ref(&r.app));
 
         let file = r
             .target(Opening::File {
@@ -418,5 +441,39 @@ mod tests {
         assert!(!file.tabs[0].preview);
         assert_eq!(file.tabs[0].file.path, Path::new("src/a.rs"));
         assert_eq!(file.splits[0].tab.as_ref(), Some(&file.tabs[0].file));
+    }
+
+    #[test]
+    fn a_new_window_on_a_project_or_a_worktree_puts_its_files_panel_there() {
+        let r = registered();
+        let project = r
+            .target(Opening::Project {
+                path: r.api.clone(),
+            })
+            .seed();
+        assert_eq!(
+            project.sidebar.place,
+            Place::Project {
+                path: r.api.clone()
+            }
+        );
+
+        let worktree = r
+            .target(Opening::Worktree {
+                path: r.feat.clone(),
+            })
+            .seed();
+        assert_eq!(
+            worktree.sidebar.place,
+            Place::Worktree {
+                path: r.feat.clone()
+            }
+        );
+        let chosen = r
+            .target(Opening::Projects {
+                paths: vec![r.app.clone()],
+            })
+            .seed();
+        assert_eq!(chosen.sidebar.place, Place::Projects);
     }
 }

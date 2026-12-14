@@ -58,7 +58,8 @@ const registered: Registry = {
 /** app expanded; hides the Worktree app-feat and the Project web, `shown` as the core resolves it. */
 const view: WindowView = {
   revision: 1,
-  projects: { "/code/app": { open: true, folders: {} } },
+  expanded: {},
+  sidebar: { place: { kind: "projects" }, pins: [], recents: [], openGroups: [] },
   tabs: [],
   splits: [
     { tab: null, top: 1, line: null, mode: "rendered", view: "file", against: "all", style: null },
@@ -126,7 +127,7 @@ test("the tree draws only what the Window shows, and its Hide and Show act on th
 test("arrow keys move focus row by row; Left climbs to the parent, then collapses it", async () => {
   const listed = {
     ...view,
-    projects: { "/code/app": { open: true, folders: { "/code/app": ["", "src"] } } },
+    expanded: { "/code/app": { "/code/app": ["", "src"] } },
   };
   const windowViewExpand = vi.fn(() => listed);
   const entries: Record<string, { name: string; kind: "folder" | "file" }[]> = {
@@ -171,7 +172,7 @@ test("arrow keys move focus row by row; Left climbs to the parent, then collapse
 test("a clicked row takes focus, and keys that land on the list move from it", async () => {
   const listed = {
     ...view,
-    projects: { "/code/app": { open: true, folders: { "/code/app": [""] } } },
+    expanded: { "/code/app": { "/code/app": [""] } },
   };
   render(
     <CoreProvider

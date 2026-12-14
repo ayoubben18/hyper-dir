@@ -40,7 +40,8 @@ const split: Split = {
 
 const view: WindowView = {
   revision: 1,
-  projects: {},
+  expanded: {},
+  sidebar: { place: { kind: "projects" }, pins: [], recents: [], openGroups: [] },
   tabs: [],
   splits: [split],
   focused: 0,

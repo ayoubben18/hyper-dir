@@ -62,7 +62,8 @@ const registered: Registry = {
 
 const viewWith = (revision: number, query: string, namesOnly = false): WindowView => ({
   revision,
-  projects: {},
+  expanded: {},
+  sidebar: { place: { kind: "projects" }, pins: [], recents: [], openGroups: [] },
   tabs: [],
   splits: [
     { tab: null, top: 1, line: null, mode: "rendered", view: "file", against: "all", style: null },

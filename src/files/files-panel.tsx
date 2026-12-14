@@ -64,7 +64,6 @@ function Tree({ shown, reveal }: { shown: Shown; reveal: Reveal | null }) {
     [statuses],
   );
 
-  const expandProject = useCommand((c) => c.windowViewExpandProject);
   const expand = useCommand((c) => c.windowViewExpand);
   const open = useCommand((c) => c.windowViewOpen);
   const pickWorktree = useCommand((c) => c.windowViewGit);
@@ -81,12 +80,9 @@ function Tree({ shown, reveal }: { shown: Shown; reveal: Reveal | null }) {
     revealed.current = reveal;
     const row = rows[index];
     if (!row) return;
-    if (row.kind === "project" && !row.open && !row.project.missing) {
-      void expandProject.run(row.project.path, true);
-    }
     if (row.kind === "entry") setSelected(row.key);
     list.current?.reveal(index);
-  }, [reveal, rows, expandProject]);
+  }, [reveal, rows]);
 
   // A single click opens the Preview tab; a double-click keeps it.
   const pickFile = (row: Row & { kind: "entry" }, keep: boolean) => {
@@ -106,8 +102,6 @@ function Tree({ shown, reveal }: { shown: Shown; reveal: Reveal | null }) {
 
   const onRow = (row: Row) => {
     switch (row.kind) {
-      case "project":
-        return void expandProject.run(row.project.path, !row.open);
       case "worktree":
         void pickWorktree.run(null, row.worktree.path);
         return void expand.run(row.worktree.path, "", !row.open);
@@ -122,7 +116,6 @@ function Tree({ shown, reveal }: { shown: Shown; reveal: Reveal | null }) {
 
   const failed = (
     [
-      [expandProject, "Not expanded"],
       [expand, "Not expanded"],
       [open, "Not opened"],
     ] as const

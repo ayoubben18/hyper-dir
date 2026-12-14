@@ -23,7 +23,8 @@ use crate::error::{CoreError, CoreErrorKind, CoreResult};
 use crate::git::Worktree;
 use crate::store::Store;
 pub use folder::ResolvedFrom;
-use groups::{Destination, GroupId, TopLevelEntry};
+pub use groups::GroupId;
+use groups::{Destination, TopLevelEntry};
 use project::Refreshed;
 pub use project::{Project, Registry};
 

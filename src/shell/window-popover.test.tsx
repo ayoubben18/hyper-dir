@@ -40,7 +40,8 @@ const reading = { worktree: "/code/app-feat", path: "src/x.ts" };
 /** The focused Split reads src/x.ts of app-feat. */
 const view: WindowView = {
   revision: 1,
-  projects: {},
+  expanded: {},
+  sidebar: { place: { kind: "projects" }, pins: [], recents: [], openGroups: [] },
   tabs: [{ project: "/code/app", file: reading, preview: false }],
   splits: [
     {

@@ -85,7 +85,6 @@ export {
 } from "./themes";
 export {
   type AddRequest,
-  type ExpandedProject,
   type GitPanel,
   type Hideable,
   type MenuAction,
@@ -94,11 +93,13 @@ export {
   type OpenTarget,
   type Place,
   type ShownProject,
+  type Sidebar,
   type Split,
   type SplitMode,
   type SplitView,
   type Tab,
   type TabFile,
+  type Where,
   type WindowView,
   windowView,
 } from "./window-view";
