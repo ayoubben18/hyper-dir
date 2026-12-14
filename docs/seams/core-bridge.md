@@ -18,7 +18,7 @@ Invariants:
 
 Rust side: each feature module owns its `#[tauri::command]` functions, `Event` structs and managed State, returns `CoreResult<T>`, and is listed once in `bridge.rs`, the only `tauri_specta::Builder`; `pnpm bindings` then regenerates `bindings.ts`.
 
-A module's `setup(app)` is called from `lib.rs` in dependency order; it reacts to another module through that module's event (`SettingsChanged::listen_any`), never by calling its internals.
+A module's `setup(app)` is called from `lib.rs` in dependency order; it reacts to another module's event (`SettingsChanged::listen_any`) or calls its `pub` functions (`registry::refresh`), never its internals.
 
 **Files:**
 - `src/core/` — resources, hooks, provider, both adapters
