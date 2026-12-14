@@ -8,6 +8,7 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Wry};
 
 use super::{ask_last_used, toggle_search};
+use crate::blocking::detach;
 use crate::menu::MenuAction;
 use crate::window_view::{self, OpenWindow, Opening, Reach};
 
@@ -121,13 +122,13 @@ fn on_event(app: &AppHandle, event: MenuEvent) {
         TrayAction::Quit => app.exit(0),
         TrayAction::NewWindow => {
             let app = app.clone();
-            tauri::async_runtime::spawn_blocking(move || {
+            detach(move || {
                 let _ = window_view::open(&app, Opening::Everything);
             });
         }
         TrayAction::ReopenLast => {
             let app = app.clone();
-            tauri::async_runtime::spawn_blocking(move || {
+            detach(move || {
                 let _ = window_view::reach(&app, Reach::LastUsed);
             });
         }

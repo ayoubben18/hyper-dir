@@ -15,6 +15,7 @@ use tauri_specta::Event;
 
 use super::WindowViewState;
 use super::view::WindowView;
+use crate::blocking::detach;
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
 use crate::registry::RegistryState;
 use crate::revision;
@@ -74,8 +75,7 @@ pub fn on_run_event(app: &AppHandle, event: &RunEvent) {
             ..
         } => {
             let app = app.clone();
-            // Nobody waits on a relaunch to hear it failed.
-            tauri::async_runtime::spawn_blocking(move || {
+            detach(move || {
                 let _ = super::reach(&app, super::Reach::LastUsed);
             });
         }
@@ -196,11 +196,9 @@ fn last_or_first<'a>(
 /// The label of the focused Window, else of any open one, else of the last Window's view
 /// (kept when the user closed it); `None` only before any view is stored.
 pub fn frontmost(app: &AppHandle) -> Option<String> {
-    let open = app.webview_windows();
-    (open.iter())
-        .find(|(_, window)| window.is_focused().unwrap_or(false))
-        .or_else(|| open.iter().next())
-        .map(|(label, _)| label.clone())
+    focused(app)
+        .map(|window| window.label().to_owned())
+        .or_else(|| app.webview_windows().into_keys().next())
         .or_else(|| {
             let views = app.state::<WindowViewState>().store.current();
             views.labels().next().cloned()
@@ -292,10 +290,14 @@ fn build(app: &AppHandle, label: &str, title: &str, visible: bool) -> tauri::Res
     Ok(window)
 }
 
+/// The Window that has focus; `None` when hyper-dir is not the active app.
+pub fn focused(app: &AppHandle) -> Option<WebviewWindow> {
+    (app.webview_windows().into_values()).find(|window| window.is_focused().unwrap_or(false))
+}
+
 /// Where a new Window goes: right of and below the focused one.
 fn cascaded(app: &AppHandle) -> Option<LogicalPosition<f64>> {
-    let focused = (app.webview_windows().into_values())
-        .find(|window| window.is_focused().unwrap_or(false))?;
+    let focused = focused(app)?;
     let scale = focused.scale_factor().ok()?;
     let at = focused.outer_position().ok()?.to_logical::<f64>(scale);
     Some(LogicalPosition::new(at.x + CASCADE, at.y + CASCADE))

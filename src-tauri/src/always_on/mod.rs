@@ -14,6 +14,7 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_specta::Event;
 
+use crate::blocking::detach;
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
 use crate::menu::MenuAction;
 use crate::revision;
@@ -219,7 +220,7 @@ fn active_hotkey(app: &AppHandle) -> Option<String> {
 
 /// Whether hyper-dir is the active app: one of its Windows has focus.
 fn was_active(app: &AppHandle) -> bool {
-    (app.webview_windows().values()).any(|window| window.is_focused().unwrap_or(false))
+    window_view::focused(app).is_some()
 }
 
 /// The last used Window (reopened if none is open) is asked to toggle its Search panel.
@@ -232,7 +233,7 @@ fn toggle_search(app: &AppHandle, was_active: bool) {
 /// `action` in its view. Nobody waits on a menu bar click or a hotkey to hear it failed.
 fn ask_last_used(app: &AppHandle, action: MenuAction) {
     let app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    detach(move || {
         let _ = window_view::reach(&app, Reach::LastUsed)
             .and_then(|label| window_view::request(&app, &label, action));
     });

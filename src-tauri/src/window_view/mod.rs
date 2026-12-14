@@ -30,7 +30,9 @@ use crate::settings::{DiffStyle, SettingsChanged, SettingsState};
 use crate::store::Store;
 use crate::worktree_files;
 use crate::worktree_watch::WorktreeWatchState;
-pub use lifecycle::{Launch, OpenWindow, Windows, WindowsChanged, focus, on_run_event, windows};
+pub use lifecycle::{
+    Launch, OpenWindow, Windows, WindowsChanged, focus, focused, on_run_event, windows,
+};
 pub use reach::{Opening, Reach, open, reach};
 use view::WindowViews;
 pub use view::{

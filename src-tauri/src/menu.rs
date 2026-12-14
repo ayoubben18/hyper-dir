@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{
-    AppHandle, Manager, Wry,
+    AppHandle, Wry,
     menu::{
         Menu, MenuBuilder, MenuEvent, MenuItem, MenuItemBuilder, SubmenuBuilder, WINDOW_SUBMENU_ID,
     },
@@ -120,9 +120,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 }
 
 pub fn on_event(app: &AppHandle, event: MenuEvent) {
-    let focused =
-        (app.webview_windows().into_values()).find(|window| window.is_focused().unwrap_or(false));
-    let Some(window) = focused else {
+    let Some(window) = crate::window_view::focused(app) else {
         return;
     };
     if event.id() == CLOSE_WINDOW {
