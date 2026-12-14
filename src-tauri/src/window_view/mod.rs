@@ -25,7 +25,7 @@ use crate::blocking::off_main;
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
 use crate::git::{Against, Repository};
 use crate::menu::MenuAction;
-use crate::registry::{Registry, RegistryChanged, RegistryState};
+use crate::registry::{Project, Registry, RegistryChanged, RegistryState};
 use crate::settings::{DiffStyle, SettingsChanged, SettingsState};
 use crate::store::Store;
 use crate::worktree_files;
@@ -143,13 +143,7 @@ pub fn window_view_expand_project(
     open: bool,
 ) -> CoreResult<WindowView> {
     let registry = app.state::<RegistryState>().current();
-    let found = registry.find(&project).ok_or_else(|| {
-        CoreError::new(
-            CoreErrorKind::NotRegistered,
-            format!("{} is not a registered Project", project.display()),
-        )
-    })?;
-    if open && found.missing {
+    if open && registered_project(&registry, &project)?.missing {
         return Err(CoreError::new(
             CoreErrorKind::FolderMissing,
             format!("{} does not exist", project.display()),
@@ -392,7 +386,7 @@ pub fn window_view_adopt(
 ) -> CoreResult<WindowView> {
     let registry = registered(&app, &Hideable::Project(project.clone()))?;
     for worktree in &hidden_worktrees {
-        if registry.owner_of(worktree).map(|owner| &owner.path) != Some(&project) {
+        if registered_owner(&registry, worktree)?.path != project {
             return Err(not_registered(format!(
                 "{} is not a Worktree of {}",
                 worktree.display(),
@@ -415,18 +409,26 @@ fn registered(app: &AppHandle, target: &Hideable) -> CoreResult<Registry> {
 /// `notRegistered` unless `target` is in `registry`.
 fn registered_in(registry: &Registry, target: &Hideable) -> CoreResult<()> {
     match target {
-        Hideable::Project(path) if registry.find(path).is_none() => Err(not_registered(format!(
-            "{} is not a registered Project",
-            path.display()
-        ))),
-        Hideable::Worktree(path) if registry.owner_of(path).is_none() => {
-            Err(not_registered(format!(
-                "{} is not a Worktree of a registered Project",
-                path.display()
-            )))
-        }
-        _ => Ok(()),
+        Hideable::Project(path) => registered_project(registry, path).map(drop),
+        Hideable::Worktree(path) => registered_owner(registry, path).map(drop),
     }
+}
+
+/// The registered Project at `path`, else `notRegistered`.
+fn registered_project<'r>(registry: &'r Registry, path: &Path) -> CoreResult<&'r Project> {
+    registry
+        .find(path)
+        .ok_or_else(|| not_registered(format!("{} is not a registered Project", path.display())))
+}
+
+/// The registered Project `worktree` is a Worktree of, else `notRegistered`.
+fn registered_owner<'r>(registry: &'r Registry, worktree: &Path) -> CoreResult<&'r Project> {
+    registry.owner_of(worktree).ok_or_else(|| {
+        not_registered(format!(
+            "{} is not a Worktree of a registered Project",
+            worktree.display()
+        ))
+    })
 }
 
 fn not_registered(message: String) -> CoreError {

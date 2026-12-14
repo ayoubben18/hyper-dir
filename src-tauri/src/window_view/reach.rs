@@ -4,12 +4,14 @@
 
 use serde::Deserialize;
 use specta::Type;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
 use super::view::{OpenTarget, Place, WindowView};
-use super::visibility::{Hideable, Visibility};
-use super::{change, follow, lifecycle, not_registered, registered_in, views};
+use super::visibility::Visibility;
+use super::{
+    change, follow, lifecycle, not_registered, registered_owner, registered_project, views,
+};
 use crate::error::CoreResult;
 use crate::registry::{Registry, RegistryState};
 use crate::worktree_files;
@@ -126,7 +128,7 @@ impl Target {
         Ok(match opening {
             Opening::Everything => shows(Visibility::default()),
             Opening::Project { path } => {
-                registered_in(registry, &Hideable::Project(path.clone()))?;
+                registered_project(registry, &path)?;
                 shows(Visibility::only_projects([path]))
             }
             Opening::Group { paths } => {
@@ -134,12 +136,12 @@ impl Target {
                     return Err(not_registered("a group names at least one Project".into()));
                 }
                 for path in &paths {
-                    registered_in(registry, &Hideable::Project(path.clone()))?;
+                    registered_project(registry, path)?;
                 }
                 shows(Visibility::only_projects(paths))
             }
             Opening::Worktree { path } => {
-                let project = owner(registry, &path)?;
+                let project = registered_owner(registry, &path)?.path.clone();
                 shows(Visibility::only_worktree(project, path))
             }
             Opening::Folder { worktree, folder } => {
@@ -218,23 +220,13 @@ impl Land {
     }
 }
 
-fn owner(registry: &Registry, worktree: &Path) -> CoreResult<PathBuf> {
-    registry
-        .owner_of(worktree)
-        .map(|project| project.path.clone())
-        .ok_or_else(|| {
-            not_registered(format!(
-                "{} is not a Worktree of a registered Project",
-                worktree.display()
-            ))
-        })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::CoreErrorKind;
     use crate::git::fixtures::{TempDir, git};
-    use std::fs;
+    use crate::window_view::visibility::Hideable;
+    use std::{fs, path::Path};
 
     /// app (Main worktree and app-feat, with `src/a.rs`) and api, registered.
     struct Registered {
@@ -336,5 +328,63 @@ mod tests {
         assert!(folder.shown_exactly_by(&r.only_worktree(&r.app)));
         assert!(!folder.shown_exactly_by(&r.only_projects(&[&r.app])));
         assert!(!folder.shown_exactly_by(&r.only_worktree(&r.feat)));
+    }
+
+    #[test]
+    fn an_opening_naming_nothing_registered_is_refused() {
+        let r = registered();
+        let refused = |opening| {
+            matches!(
+                Target::of(&r.registry, opening).map(|_| ()),
+                Err(error) if matches!(error.kind, CoreErrorKind::NotRegistered)
+            )
+        };
+        let stranger = r.app.join("src");
+
+        assert!(refused(Opening::Group { paths: vec![] }));
+        assert!(refused(Opening::Project {
+            path: stranger.clone()
+        }));
+        assert!(refused(Opening::Group {
+            paths: vec![r.app.clone(), stranger.clone()]
+        }));
+        assert!(refused(Opening::Worktree { path: stranger }));
+    }
+
+    #[test]
+    fn a_new_window_on_a_folder_lands_on_it_and_on_a_file_keeps_it_as_a_tab() {
+        let r = registered();
+
+        let folder = r
+            .target(Opening::Folder {
+                worktree: r.app.clone(),
+                folder: "src".into(),
+            })
+            .seed();
+        assert_eq!(folder.visibility, r.only_worktree(&r.app));
+        let expanded = &folder.projects[&r.app];
+        assert!(expanded.open);
+        assert_eq!(
+            expanded.folders[&r.app],
+            [PathBuf::new(), "src".into()].into()
+        );
+        assert!(
+            folder
+                .landing
+                .is_some_and(|landing| landing.folder == Path::new("src"))
+        );
+        assert!(folder.tabs.is_empty());
+
+        let file = r
+            .target(Opening::File {
+                worktree: r.app.clone(),
+                path: "src/a.rs".into(),
+            })
+            .seed();
+        assert_eq!(file.visibility, r.only_worktree(&r.app));
+        assert_eq!(file.tabs.len(), 1);
+        assert!(!file.tabs[0].preview);
+        assert_eq!(file.tabs[0].file.path, Path::new("src/a.rs"));
+        assert_eq!(file.splits[0].tab.as_ref(), Some(&file.tabs[0].file));
     }
 }
