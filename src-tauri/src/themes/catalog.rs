@@ -14,7 +14,7 @@ pub const BUILTIN_DARK: &str = "builtin/dark";
 
 /// The other built-in Themes, listed after Light and Dark in this order. Their ids are
 /// `builtin/<stem>`; the `/` keeps them apart from every user file stem.
-const OTHER_BUILTINS: [(&str, &str); 10] = [
+const OTHER_BUILTINS: [(&str, &str); 11] = [
     (
         "builtin/catppuccin-latte",
         include_str!("builtin/catppuccin-latte.json"),
@@ -42,6 +42,7 @@ const OTHER_BUILTINS: [(&str, &str); 10] = [
     ),
     ("builtin/nord", include_str!("builtin/nord.json")),
     ("builtin/rose-pine", include_str!("builtin/rose-pine.json")),
+    ("builtin/slate", include_str!("builtin/slate.json")),
     (
         "builtin/tokyo-night",
         include_str!("builtin/tokyo-night.json"),
@@ -535,6 +536,10 @@ mod tests {
                     "installed.json",
                     r#"{ "kind": "dark", "fonts": { "ui": "helvetica" } }"#,
                 ),
+                (
+                    "system.json",
+                    r#"{ "kind": "dark", "fonts": { "ui": "System-UI", "code": "ui-monospace" } }"#,
+                ),
             ],
         );
         let dark = catalog.resolve(BUILTIN_DARK, ThemeKind::Dark);
@@ -557,6 +562,14 @@ mod tests {
             entry_for(&entries, "control").problems,
             ["fonts.ui: not a font name, ignored"]
         );
+
+        // The Mac's own fonts pass as their CSS keyword, lowercased.
+        let system = catalog.resolve("system", ThemeKind::Dark);
+        assert_eq!(
+            (system.fonts.ui.as_str(), system.fonts.code.as_str()),
+            ("system-ui", "ui-monospace")
+        );
+        assert!(entry_for(&entries, "system").problems.is_empty());
 
         if cfg!(target_os = "macos") {
             // Stored in the installed family's own spelling.

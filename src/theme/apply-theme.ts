@@ -47,11 +47,21 @@ function declarations(theme: Theme): string {
   return [
     `color-scheme: ${theme.kind};`,
     ...colors,
-    `--font-ui: ${quoted(theme.fonts.ui)}, ${UI_FALLBACK};`,
-    `--font-code: ${quoted(theme.fonts.code)}, ${CODE_FALLBACK};`,
+    `--font-ui: ${fontFamily(theme.fonts.ui)}, ${UI_FALLBACK};`,
+    `--font-code: ${fontFamily(theme.fonts.code)}, ${CODE_FALLBACK};`,
   ].join(" ");
 }
 
-function quoted(family: string): string {
+/** The Mac's own fonts, which a stylesheet names bare (the catalog lowercases them). */
+const SYSTEM_FONTS = new Set([
+  "system-ui",
+  "ui-sans-serif",
+  "ui-serif",
+  "ui-monospace",
+  "ui-rounded",
+]);
+
+function fontFamily(family: string): string {
+  if (SYSTEM_FONTS.has(family)) return family;
   return `"${family.replace(/["\\]/g, "\\$&")}"`;
 }

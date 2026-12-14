@@ -7,7 +7,7 @@ import {
   type WindowView,
   windowView,
 } from "../core";
-import { drawnTabs, sameFile, showHere } from "./labels";
+import { drawnTabs, sameFile, showHere, tabsClosing } from "./labels";
 import { SplitPane } from "./split";
 import "./reader.css";
 
@@ -46,19 +46,20 @@ function Splits({ view, registry }: { view: WindowView; registry: Registry }) {
   );
 }
 
-// ⌘W closes the focused Tab, ⌘\ splits, ⌘1–⌘3 focus a Split, ⌃Tab / ⌃⇧Tab cycle Tabs.
+// ⌘W closes the focused Tab (⌥⌘W the others, ⌥⇧⌘W all), ⌘\ splits, ⌘1–⌘3 focus a Split, ⌃Tab / ⌃⇧Tab cycle Tabs.
 // ⌘F is the focused Split's own (`split.tsx`), since Find's state is that Split's.
 function useReaderKeys(view: WindowView) {
   const open = useCommand((c) => c.windowViewOpen);
   const closeTab = useCommand((c) => c.windowViewCloseTab);
+  const closeTabs = useCommand((c) => c.windowViewCloseTabs);
   const split = useCommand((c) => c.windowViewSplit);
   const focus = useCommand((c) => c.windowViewFocus);
-  const latest = useRef({ view, open, closeTab, split, focus });
-  latest.current = { view, open, closeTab, split, focus };
+  const latest = useRef({ view, open, closeTab, closeTabs, split, focus });
+  latest.current = { view, open, closeTab, closeTabs, split, focus };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const { view, open, closeTab, split, focus } = latest.current;
+      const { view, open, closeTab, closeTabs, split, focus } = latest.current;
       const focused = view.splits[view.focused]?.tab ?? null;
       if (event.ctrlKey && !event.metaKey && !event.altKey && event.code === "Tab") {
         const tabs = drawnTabs(view);
@@ -67,6 +68,12 @@ function useReaderKeys(view: WindowView) {
         const step = event.shiftKey ? -1 : 1;
         const next = tabs[(at + step + tabs.length) % tabs.length];
         void open.run(showHere(next.file));
+      } else if (event.metaKey && event.altKey && !event.ctrlKey && event.code === "KeyW") {
+        if (event.shiftKey) {
+          void closeTabs.run(drawnTabs(view).map((tab) => tab.file));
+        } else if (focused) {
+          void closeTabs.run(tabsClosing(view, focused, "others"));
+        }
       } else if (event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
         const digit = /^Digit([1-3])$/.exec(event.code);
         if (event.code === "KeyW") {

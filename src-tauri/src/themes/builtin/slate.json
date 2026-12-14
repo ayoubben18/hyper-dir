@@ -1,0 +1,31 @@
+{
+  "name": "Slate",
+  "kind": "dark",
+  "colors": {
+    "bg": "#161719",
+    "surface": "#1a1c1f",
+    "surface2": "#212327",
+    "surface3": "#292c30",
+    "border": "#26292d",
+    "borderStrong": "#383c42",
+    "text": "#d6dade",
+    "text2": "#a6abb2",
+    "text3": "#868c94",
+    "accent": "#6cc0b5",
+    "accentSoft": "#1d3431",
+    "onAccent": "#131517",
+    "match": "#484024",
+    "ok": "#a4ba88",
+    "warn": "#d8b26e",
+    "danger": "#e07f80",
+    "p1": "#6cc0b5",
+    "p2": "#d9a06e",
+    "p3": "#a4ba88",
+    "p4": "#a5a6e8",
+    "p5": "#de9db1"
+  },
+  "fonts": {
+    "ui": "system-ui",
+    "code": "ui-monospace"
+  }
+}

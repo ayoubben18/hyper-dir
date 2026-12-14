@@ -11,7 +11,7 @@
 Invariants:
 - A resolved Theme always has every key; the UI never falls back on its own.
 - A Theme id is its file stem; built-ins are `builtin/<name>`; only `builtin/light` and `builtin/dark` are fallbacks. A test holds every built-in to WCAG AA contrast.
-- Theme values reach a stylesheet, so a user file's colours pass only as canonical hex (`csscolorparser`) and its fonts only as the built-in's or an installed family (`fontdb`). Anything else becomes a problem line.
+- Theme values reach a stylesheet, so a user file's colours pass only as canonical hex (`csscolorparser`), its fonts only as the built-in's, a system keyword (`ui-monospace`) or an installed family (`fontdb`); else a problem line.
 - A file that stops parsing keeps its last good version. A file broken since launch is listed `invalid` and never resolves.
 
 **Files:**

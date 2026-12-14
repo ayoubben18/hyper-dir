@@ -89,6 +89,10 @@ fn read_fonts(
         if family.eq_ignore_ascii_case(&fallback) {
             continue;
         }
+        if let Some(keyword) = fonts::system(family) {
+            slots.insert(key, Value::String(keyword.to_owned()));
+            continue;
+        }
         match fonts::installed(family) {
             Some(installed) => {
                 slots.insert(key, Value::String(installed));

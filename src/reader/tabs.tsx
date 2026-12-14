@@ -2,6 +2,7 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import {
   type Registry,
   registry,
+  type TabFile,
   useCommand,
   useResource,
   type WindowView,
@@ -10,6 +11,7 @@ import {
 import { FileIcon } from "../file-icons";
 import { Icon } from "../shell/icons";
 import { drawnTabs, identityStyle, labelOf, sameFile, showHere, tabKey } from "./labels";
+import { TabMenu } from "./tab-menu";
 
 /** The Window view's drawn Tabs, in the titlebar. */
 export function Tabs() {
@@ -23,6 +25,8 @@ function TabStrip({ view, registry }: { view: WindowView; registry: Registry }) 
   const open = useCommand((c) => c.windowViewOpen);
   const keep = useCommand((c) => c.windowViewKeep);
   const close = useCommand((c) => c.windowViewCloseTab);
+  const closeTabs = useCommand((c) => c.windowViewCloseTabs);
+  const [menu, setMenu] = useState<{ file: TabFile; x: number; y: number } | null>(null);
   const strip = useRef<HTMLDivElement>(null);
   const focusedFile = view.splits[view.focused]?.tab ?? null;
 
@@ -35,52 +39,76 @@ function TabStrip({ view, registry }: { view: WindowView; registry: Registry }) 
   const cut = useScrolledPast(strip, view.tabs.length);
 
   return (
-    <div
-      ref={strip}
-      className={["tabs", cut.start && "cut-start", cut.end && "cut-end"].filter(Boolean).join(" ")}
-      role="tablist"
-      data-tauri-drag-region
-      onScroll={cut.measure}
-    >
-      {drawnTabs(view).map((tab) => {
-        const label = labelOf(registry, tab);
-        const focus = sameFile(tab.file, focusedFile);
-        const shown = view.splits.some((split) => sameFile(tab.file, split.tab));
-        const full = `${label.project} › ${label.worktree} › ${tab.file.path}`;
-        return (
-          <div
-            key={tabKey(tab.file)}
-            className={focus ? "tab focus" : shown ? "tab vis" : "tab"}
-            style={identityStyle(label)}
-          >
-            <button
-              type="button"
-              className="tab-main"
-              role="tab"
-              aria-selected={focus}
-              title={tab.preview ? `${full} (preview)` : full}
-              onClick={() => void open.run(showHere(tab.file))}
-              onDoubleClick={() => void keep.run(tab.file)}
+    <>
+      <div
+        ref={strip}
+        className={["tabs", cut.start && "cut-start", cut.end && "cut-end"]
+          .filter(Boolean)
+          .join(" ")}
+        role="tablist"
+        data-tauri-drag-region
+        onScroll={cut.measure}
+      >
+        {drawnTabs(view).map((tab) => {
+          const label = labelOf(registry, tab);
+          const focus = sameFile(tab.file, focusedFile);
+          const shown = view.splits.some((split) => sameFile(tab.file, split.tab));
+          const full = `${label.project} › ${label.worktree} › ${tab.file.path}`;
+          return (
+            <div
+              key={tabKey(tab.file)}
+              className={focus ? "tab focus" : shown ? "tab vis" : "tab"}
+              style={identityStyle(label)}
             >
-              <span className="bar" />
-              <span className="pn">
-                {label.project} › {label.worktree} ›
-              </span>
-              <FileIcon name={label.name} />
-              <b className={tab.preview ? "tn preview" : "tn"}>{label.name}</b>
-            </button>
-            <button
-              type="button"
-              className="x"
-              aria-label={`Close ${label.name}`}
-              onClick={() => void close.run(tab.file)}
-            >
-              <Icon name="x" />
-            </button>
-          </div>
-        );
-      })}
-    </div>
+              <button
+                type="button"
+                className="tab-main"
+                role="tab"
+                aria-selected={focus}
+                title={tab.preview ? `${full} (preview)` : full}
+                onClick={() => void open.run(showHere(tab.file))}
+                onDoubleClick={() => void keep.run(tab.file)}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  setMenu({ file: tab.file, x: event.clientX, y: event.clientY });
+                }}
+                onAuxClick={(event) => {
+                  // A middle click closes the Tab, as in a browser.
+                  if (event.button === 1) void close.run(tab.file);
+                }}
+              >
+                <span className="bar" />
+                <span className="pn">
+                  {label.project} › {label.worktree} ›
+                </span>
+                <FileIcon name={label.name} />
+                <b className={tab.preview ? "tn preview" : "tn"}>{label.name}</b>
+              </button>
+              <button
+                type="button"
+                className="x"
+                aria-label={`Close ${label.name}`}
+                onClick={() => void close.run(tab.file)}
+              >
+                <Icon name="x" />
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      {menu && (
+        <TabMenu
+          view={view}
+          file={menu.file}
+          at={menu}
+          onPick={(files) => {
+            setMenu(null);
+            void closeTabs.run(files);
+          }}
+          onDismiss={() => setMenu(null)}
+        />
+      )}
+    </>
   );
 }
 

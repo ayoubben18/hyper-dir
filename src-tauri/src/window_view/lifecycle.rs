@@ -18,6 +18,7 @@ use super::view::WindowView;
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
 use crate::registry::RegistryState;
 use crate::revision;
+use crate::settings::{self, SettingsState};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 pub struct OpenWindow {
@@ -267,6 +268,9 @@ fn build(app: &AppHandle, label: &str, title: &str, visible: bool) -> tauri::Res
         .hidden_title(true)
         .traffic_light_position(LogicalPosition::new(14.0, 22.0));
     let window = builder.build()?;
+    if let Some(settings) = app.try_state::<SettingsState>() {
+        let _ = window.set_zoom(settings::zoom_factor(&settings.current()));
+    }
     let handle = app.clone();
     let label = label.to_owned();
     window.on_window_event(move |event| match event {

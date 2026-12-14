@@ -25,6 +25,7 @@ const chosen: Settings = {
   diffStyle: "unified",
   searchHotkey: "Ctrl+Alt+Space",
   launchAtLogin: false,
+  zoom: 100,
   revision: 1,
 };
 
