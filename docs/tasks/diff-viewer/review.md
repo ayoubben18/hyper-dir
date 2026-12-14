@@ -23,3 +23,10 @@
 - [reusability-inspector] `Seg` vs settings `Segmented`: differ on purpose (fieldset, legend, note, size)
 - [reusability-inspector] `ChangeRow` / Changes overview build the open target inline instead of `openFromList`: two short literals
 - [reusability-inspector] `useNarrow`, `useChangeKeys`, `verified`, `head_or_empty_tree`: no existing helper to reuse
+
+## Architecture sync
+Applied in place: **Diff style** term and its place in **Settings** — CONTEXT.md (commit "docs(diff-viewer): sync architecture docs"). Seam docs, tech-stack Entry Points and dependencies were already in sync; every seam Check grep is empty.
+
+### ⬜ "Changes" also labels a Split's Diff view on screen → `/domain-model`
+- **Where**: `src/reader/split.tsx` header switch `File | Changes +a −d`; in CONTEXT.md **Changes** is a Worktree's uncommitted differences.
+- **Proposed**: a Flagged ambiguities line in CONTEXT.md — the label stays, the language calls the view the **Diff**. The task decided "a label only"; recording it in the glossary is a domain call.

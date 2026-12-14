@@ -72,6 +72,10 @@ _Avoid_: Changes list, dashboard
 One file's **Changes** read line by line in a **Split**: everything since the last commit, only the staged part, or only the part not staged.
 _Avoid_: Patch, delta, compare
 
+**Diff style**:
+How a **Diff** is laid out: unified (removed lines above added ones) or side by side. Chosen in **Settings**; a **Split** may override it until the Setting changes.
+_Avoid_: Diff mode, diff layout
+
 **Git panel**:
 The panel showing one **Worktree**'s git status: the focused **Split**'s, or the one last picked in the tree, until focus moves to another **Tab**. Its open state and **Worktree** are kept in the **Window view**.
 _Avoid_: Git sidebar, status panel
@@ -101,7 +105,7 @@ Whether the light or the dark **Theme** is shown, or macOS decides (System). The
 _Avoid_: Theme mode, colour mode
 
 **Settings**:
-The user's app-wide preferences (**Appearance**, the light and dark **Theme**, density, text size, the **Search hotkey**, the terminal app, launch at login), shared by every **Window** and kept across relaunches.
+The user's app-wide preferences (**Appearance**, the light and dark **Theme**, density, text size, the **Diff style**, the **Search hotkey**, the terminal app, launch at login), shared by every **Window** and kept across relaunches.
 _Avoid_: Preferences, config, prefs, Customize
 
 **Search hotkey**:
