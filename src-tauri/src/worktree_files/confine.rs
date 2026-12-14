@@ -159,14 +159,14 @@ fn canonical(path: &Path) -> io::Result<PathBuf> {
 
 /// A Registry holding `worktree` as the Main worktree of its own Project.
 #[cfg(test)]
-pub(super) fn registry_of(worktree: &Path) -> Registry {
+pub(crate) fn registry_of(worktree: &Path) -> Registry {
     let path = worktree.to_str().unwrap();
     Registry::of(&[(path, &[path])])
 }
 
 /// `path` confined to `worktree`, registered as above: what the reads are handed.
 #[cfg(test)]
-pub(super) fn confined_in(worktree: &Path, path: &str) -> Confined {
+pub(crate) fn confined_in(worktree: &Path, path: &str) -> Confined {
     within(&registry_of(worktree), worktree, Path::new(path)).unwrap()
 }
 

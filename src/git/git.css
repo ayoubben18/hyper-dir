@@ -104,10 +104,6 @@
   text-overflow: ellipsis;
   flex: 1;
 }
-.tr.gone {
-  opacity: 0.55;
-  cursor: default;
-}
 
 /* when git status was last checked */
 .watch {

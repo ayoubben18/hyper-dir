@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { type FileContent, file, type Split, type TabFile, useCommand, useResource } from "../core";
 import { CodeView } from "./code-view";
 import type { Find, SetFind } from "./find";
@@ -75,11 +76,21 @@ function Content({
   }
 }
 
-function Note({ text, reveal }: { text: string; reveal?: TabFile }) {
+/** Why something isn't shown, with Reveal in Finder for a file on disk, or the actions it is given. */
+export function Note({
+  text,
+  reveal,
+  children,
+}: {
+  text: string;
+  reveal?: TabFile;
+  children?: ReactNode;
+}) {
   const show = useCommand((c) => c.fileReveal);
   return (
     <div className="hint note">
       <p>{text}</p>
+      {children}
       {reveal && (
         <button
           type="button"
@@ -93,7 +104,7 @@ function Note({ text, reveal }: { text: string; reveal?: TabFile }) {
   );
 }
 
-function sizeText(bytes: number | null): string {
+export function sizeText(bytes: number | null): string {
   const size = bytes ?? 0;
   if (size < 1024) return `${size} B`;
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;

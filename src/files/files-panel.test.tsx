@@ -55,7 +55,9 @@ const view: WindowView = {
   revision: 1,
   projects: { "/code/app": { open: true, folders: {} } },
   tabs: [],
-  splits: [{ tab: null, top: 1, line: null, mode: "rendered" }],
+  splits: [
+    { tab: null, top: 1, line: null, mode: "rendered", view: "file", against: "all", style: null },
+  ],
   focused: 0,
   git: { open: false, worktree: null },
   search: {

@@ -22,15 +22,17 @@ use tauri_specta::Event;
 
 use crate::blocking::off_main;
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
-use crate::git::Repository;
+use crate::git::{Against, Repository};
 use crate::registry::{Registry, RegistryChanged, RegistryState};
+use crate::settings::{DiffStyle, SettingsChanged, SettingsState};
 use crate::store::Store;
 use crate::worktree_files;
 use crate::worktree_watch::WorktreeWatchState;
 pub use lifecycle::{OpenWindow, Opening, Windows, WindowsChanged};
 use view::WindowViews;
 pub use view::{
-    OpenTarget, SearchChanges, SearchScope, SplitMode, TabFile, WindowView, WindowViewChanged,
+    OpenTarget, SearchChanges, SearchScope, SplitMode, SplitView, TabFile, WindowView,
+    WindowViewChanged,
 };
 pub use visibility::Hideable;
 
@@ -41,6 +43,8 @@ pub struct WindowViewState {
     following: Mutex<()>,
     /// The open Windows with their titles, as `WindowsChanged` last listed them.
     windows: Mutex<Vec<OpenWindow>>,
+    /// The Settings' Diff style as last seen, to tell when a Settings change changes it.
+    diff_style: Mutex<DiffStyle>,
 }
 
 /// The view of the Window `label`, resolved against the current Registry.
@@ -59,17 +63,22 @@ pub fn views(app: &AppHandle) -> Vec<(String, WindowView)> {
         .collect()
 }
 
-/// Call after `registry::setup` and `worktree_watch::setup`. Opens one Window per stored
-/// view, or one showing everything when none is stored.
+/// Call after `settings::setup`, `registry::setup` and `worktree_watch::setup`. Opens one
+/// Window per stored view, or one showing everything when none is stored.
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let store = Store::open(app.path().app_config_dir()?.join("window-views.json"));
     app.manage(WindowViewState {
         store,
         following: Mutex::new(()),
         windows: Mutex::new(Vec::new()),
+        diff_style: Mutex::new(app.state::<SettingsState>().current().diff_style),
     });
     let handle = app.clone();
     RegistryChanged::listen_any(app, move |event| follow_registry(&handle, &event.payload.0));
+    let handle = app.clone();
+    SettingsChanged::listen_any(app, move |event| {
+        follow_diff_style(&handle, event.payload.0.diff_style)
+    });
     lifecycle::restore(app)?;
     // The Registry may have changed while the app was closed, or before the listener above.
     follow_registry(app, &app.state::<RegistryState>().current());
@@ -271,6 +280,22 @@ pub fn window_view_set_mode(
     })
 }
 
+/// Shows the Split at `split` as its Tab's file or its Diff, which Diff (`against`) and
+/// with which Diff style (`style`: unset follows the Settings).
+#[tauri::command]
+pub fn window_view_split_view(
+    app: AppHandle,
+    window: WebviewWindow,
+    split: u32,
+    view: SplitView,
+    against: Against,
+    style: Option<DiffStyle>,
+) -> CoreResult<WindowView> {
+    change(&app, window.label(), |window_view| {
+        window_view.set_view(split as usize, view, against, style)
+    })
+}
+
 /// Opens or closes the calling Window's Git panel, and points it at `worktree` (a Worktree
 /// of a registered Project, else `notRegistered`). An absent argument keeps its value.
 #[tauri::command]
@@ -420,6 +445,29 @@ fn follow(app: &AppHandle, window: &WebviewWindow, project: &Path, worktree: &Pa
     if let Ok(ignored) = ignored {
         app.state::<WorktreeWatchState>()
             .follow(window, worktree, ignored);
+    }
+}
+
+/// A new Diff style in the Settings clears every Split's override, in every view.
+fn follow_diff_style(app: &AppHandle, diff_style: DiffStyle) {
+    let state = app.state::<WindowViewState>();
+    {
+        let mut seen = state.diff_style.lock().unwrap();
+        if *seen == diff_style {
+            return;
+        }
+        *seen = diff_style;
+    }
+    let mut cleared = Vec::new();
+    let Ok(views) = state.store.update(|views| {
+        cleared = views.clear_styles();
+        Ok(())
+    }) else {
+        return;
+    };
+    let registry = app.state::<RegistryState>().current();
+    for label in cleared {
+        let _ = WindowViewChanged(views.view(&label, &registry)).emit_to(app, label.as_str());
     }
 }
 

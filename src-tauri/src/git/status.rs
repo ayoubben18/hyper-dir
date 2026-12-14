@@ -237,7 +237,7 @@ fn last_field(record: &[u8], field_count: usize) -> Option<&[u8]> {
         .nth(field_count - 1)
 }
 
-fn letter(code: u8) -> Option<Letter> {
+pub(super) fn letter(code: u8) -> Option<Letter> {
     match code {
         b'.' => None,
         b'A' | b'C' => Some(Letter::Added),

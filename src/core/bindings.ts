@@ -55,6 +55,12 @@ export const commands = {
 	/** Computes every registered Worktree again; each answer arrives as `GitStatusChanged`. */
 	gitStatusRefresh: (options?: InvokeOptions) => typedError<null, CoreError>(__TAURI_INVOKE("git_status_refresh", undefined, options)),
 	/**
+	 * The Diff of `path` (relative to `worktree`) between the versions `against` names. `from`
+	 * is the old path of a staged rename. Both paths are confined to the Worktree first
+	 * (`outsideWorktree`, `notRegistered`, `folderMissing` as for `file_read`).
+	 */
+	fileDiffGet: (worktree: string, path: string, from: string | null, against: Against, options?: InvokeOptions) => typedError<FileDiff_Serialize, CoreError>(__TAURI_INVOKE("file_diff_get", { worktree, path, from, against }, options)),
+	/**
 	 * The calling Window's view. Also hands its Followed paths to `worktree_watch`, which
 	 * forgets them when a Window closes.
 	 */
@@ -88,6 +94,11 @@ export const commands = {
 	windowViewScrolled: (split: number, top: number, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_scrolled", { split, top }, options)),
 	/** Shows the Markdown file in the Split at `split` rendered or as source. */
 	windowViewSetMode: (split: number, mode: SplitMode, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_set_mode", { split, mode }, options)),
+	/**
+	 * Shows the Split at `split` as its Tab's file or its Diff, which Diff (`against`) and
+	 * with which Diff style (`style`: unset follows the Settings).
+	 */
+	windowViewSplitView: (split: number, view: SplitView, against: Against, style: DiffStyle | null, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_split_view", { split, view, against, style }, options)),
 	/**
 	 * Opens or closes the calling Window's Git panel, and points it at `worktree` (a Worktree
 	 * of a registered Project, else `notRegistered`). An absent argument keeps its value.
@@ -179,6 +190,15 @@ export const tauriEvents = {
 };
 
 /* Types */
+/**  Which two versions of a file a Diff compares. */
+export type Against = 
+/**  The last commit against the working tree. */
+"all" | 
+/**  The last commit against the index. */
+"staged" | 
+/**  The index against the working tree. */
+"notStaged";
+
 export type Appearance = "light" | "dark" | "system";
 
 /**  A folder as it would be added; nothing is saved until `registry_add`. */
@@ -306,6 +326,49 @@ export type CoreErrorKind =
 
 export type Density = "compact" | "normal" | "roomy";
 
+/**  What happened to the file between the two versions. */
+export type DiffKind = DiffKind_Serialize | DiffKind_Deserialize;
+
+/**  What happened to the file between the two versions. */
+export type DiffKind_Deserialize = { kind: "changed" } | 
+/**  New in the index (on a branch with no commits, every file is). */
+{ kind: "added" } | 
+/**  Not known to git: every line added. */
+{ kind: "untracked" } | { kind: "deleted" } | 
+/**  `from` is the old path, relative to the Worktree. */
+{ kind: "renamed"; from: string } | 
+/**  Unmerged: always the last commit against the working tree, markers as added lines. */
+{ kind: "conflicted" } | 
+/**  A submodule now points at another commit; full shas, `None` where it is absent. */
+{ kind: "submodule"; old?: string | null; new?: string | null } | 
+/**  Only the file mode changed (see `mode`). */
+{ kind: "modeOnly" } | 
+/**  git lists no change between the two versions any more. */
+{ kind: "noChanges" };
+
+/**  What happened to the file between the two versions. */
+export type DiffKind_Serialize = { kind: "changed" } | 
+/**  New in the index (on a branch with no commits, every file is). */
+{ kind: "added" } | 
+/**  Not known to git: every line added. */
+{ kind: "untracked" } | { kind: "deleted" } | 
+/**  `from` is the old path, relative to the Worktree. */
+{ kind: "renamed"; from: string } | 
+/**  Unmerged: always the last commit against the working tree, markers as added lines. */
+{ kind: "conflicted" } | 
+/**  A submodule now points at another commit; full shas, `None` where it is absent. */
+{ kind: "submodule"; old: string | null; new: string | null } | 
+/**  Only the file mode changed (see `mode`). */
+{ kind: "modeOnly" } | 
+/**  git lists no change between the two versions any more. */
+{ kind: "noChanges" };
+
+export type DiffStyle = 
+/**  Removed lines above added ones, in one column. */
+"unified" | 
+/**  The old version left, the new right. */
+"sideBySide";
+
 export type Entry = {
 	name: string,
 	kind: EntryKind,
@@ -343,6 +406,57 @@ export type FileContent =
 { kind: "image"; mime: string; base64: string } | { kind: "binary"; size: number | null } | { kind: "tooLarge"; size: number | null } | 
 /**  Gone from disk (the Worktree itself is still there). */
 { kind: "missing" };
+
+/**  One file's Diff. Sizes are in bytes. */
+export type FileDiff = FileDiff_Serialize | FileDiff_Deserialize;
+
+/**  One file's Diff. Sizes are in bytes. */
+export type FileDiff_Deserialize = {
+	/**  From `revision::next()`: the UI drops a read older than the one it holds. */
+	revision: number,
+	kind: DiffKind_Deserialize,
+	/**
+	 *  The version the Diff starts from; `None` where there is none (`added`, `untracked`)
+	 *  or it is not read (`submodule`, `noChanges`).
+	 */
+	old?: FileContent | null,
+	/**  The version it ends at; `None` where there is none (`deleted`) or it is not read. */
+	new?: FileContent | null,
+	/**
+	 *  git's changed line ranges, in order; an untracked text file is one hunk of every
+	 *  line. Empty when git found the content binary: a text side then reads as `binary`.
+	 */
+	hunks: Hunk[],
+	/**  Lines added and removed, summed from `hunks`: the Changes counts. */
+	added: number,
+	removed: number,
+	/**  The file mode changed, alone (`modeOnly`) or beside other changes. */
+	mode?: ModeChange | null,
+};
+
+/**  One file's Diff. Sizes are in bytes. */
+export type FileDiff_Serialize = {
+	/**  From `revision::next()`: the UI drops a read older than the one it holds. */
+	revision: number,
+	kind: DiffKind_Serialize,
+	/**
+	 *  The version the Diff starts from; `None` where there is none (`added`, `untracked`)
+	 *  or it is not read (`submodule`, `noChanges`).
+	 */
+	old: FileContent | null,
+	/**  The version it ends at; `None` where there is none (`deleted`) or it is not read. */
+	new: FileContent | null,
+	/**
+	 *  git's changed line ranges, in order; an untracked text file is one hunk of every
+	 *  line. Empty when git found the content binary: a text side then reads as `binary`.
+	 */
+	hunks: Hunk[],
+	/**  Lines added and removed, summed from `hunks`: the Changes counts. */
+	added: number,
+	removed: number,
+	/**  The file mode changed, alone (`modeOnly`) or beside other changes. */
+	mode: ModeChange | null,
+};
 
 export type FilesExist = {
 	/**  From `revision::next()`, taken before the first check. */
@@ -483,6 +597,17 @@ export type Hit = {
 	ranges: Span[],
 };
 
+/**
+ *  A run of changed lines: `old_lines` removed at `old_start`, `new_lines` added at
+ *  `new_start`. Lines count from 1; a start with a zero count is the line before the run.
+ */
+export type Hunk = {
+	oldStart: number,
+	oldLines: number,
+	newStart: number,
+	newLines: number,
+};
+
 /**  A type change shows as `M`, a copy as `A`. */
 export type Letter = "M" | "A" | "D" | "R" | "?" | "U";
 
@@ -519,6 +644,12 @@ export type MenuRequested = {
 	action: MenuAction,
 };
 
+/**  git's octal modes, such as `100644` → `100755`. */
+export type ModeChange = {
+	old: string,
+	new: string,
+};
+
 export type Op = { op: "upsert"; entry: SearchEntry } | { op: "remove"; key: string } | { op: "status"; status: Status };
 
 /**  Where `window_view_open` shows a file. */
@@ -533,6 +664,10 @@ export type OpenTarget_Deserialize = {
 	where: Place,
 	/**  Keep the Tab; otherwise a new Tab is the Preview tab, replacing the old one. */
 	keep: boolean,
+	/**  Absent: `file`. The Split showing the Tab switches to it, even one already shown. */
+	view?: SplitView | null,
+	/**  The Diff a `diff` view reads; absent: `all`. */
+	against?: Against | null,
 };
 
 /**  Where `window_view_open` shows a file. */
@@ -544,6 +679,10 @@ export type OpenTarget_Serialize = {
 	where: Place,
 	/**  Keep the Tab; otherwise a new Tab is the Preview tab, replacing the old one. */
 	keep: boolean,
+	/**  Absent: `file`. The Split showing the Tab switches to it, even one already shown. */
+	view?: SplitView | null,
+	/**  The Diff a `diff` view reads; absent: `all`. */
+	against?: Against | null,
 };
 
 export type OpenWindow = {
@@ -759,6 +898,7 @@ export type SettingsChanges_Deserialize = {
 	lightTheme?: string | null,
 	darkTheme?: string | null,
 	terminalApp?: string | null,
+	diffStyle?: DiffStyle | null,
 };
 
 /**  The fields to change; an absent field keeps its current value. */
@@ -769,6 +909,7 @@ export type SettingsChanges_Serialize = {
 	lightTheme?: string | null,
 	darkTheme?: string | null,
 	terminalApp?: string | null,
+	diffStyle?: DiffStyle | null,
 };
 
 export type Settings_Deserialize = {
@@ -780,6 +921,8 @@ export type Settings_Deserialize = {
 	darkTheme?: string,
 	/**  The app "Open in terminal" opens a Worktree with; empty means Terminal. */
 	terminalApp?: string,
+	/**  How a Diff shows, unless its Split overrides it; a change clears every override. */
+	diffStyle?: DiffStyle,
 	/**  Increments on every save; the UI drops any payload older than the one it holds. */
 	revision?: number,
 };
@@ -793,6 +936,8 @@ export type Settings_Serialize = {
 	darkTheme: string,
 	/**  The app "Open in terminal" opens a Worktree with; empty means Terminal. */
 	terminalApp: string,
+	/**  How a Diff shows, unless its Split overrides it; a change clears every override. */
+	diffStyle: DiffStyle,
 	/**  Increments on every save; the UI drops any payload older than the one it holds. */
 	revision: number,
 };
@@ -843,6 +988,11 @@ export type SplitMode = "rendered" |
 /**  The text, as code. */
 "source";
 
+/**  What a Split shows of its Tab. */
+export type SplitView = "file" | 
+/**  The file's Diff (labelled "Changes" on screen). */
+"diff";
+
 export type Split_Deserialize = {
 	/**  Unset: an empty Split, offering the Tabs no Split shows. */
 	tab?: TabFile | null,
@@ -852,6 +1002,15 @@ export type Split_Deserialize = {
 	line?: number | null,
 	/**  How a Markdown file shows; back to `rendered` when another file shows here. */
 	mode?: SplitMode,
+	/**
+	 *  The Tab's file or its Diff; back to `file` when another file shows here, as are
+	 *  `against` and `style`.
+	 */
+	view?: SplitView,
+	/**  Which Diff the `diff` view reads. */
+	against?: Against,
+	/**  Overrides the Settings' Diff style in this Split; a change to the Setting clears it. */
+	style?: DiffStyle | null,
 };
 
 export type Split_Serialize = {
@@ -863,6 +1022,15 @@ export type Split_Serialize = {
 	line: number | null,
 	/**  How a Markdown file shows; back to `rendered` when another file shows here. */
 	mode: SplitMode,
+	/**
+	 *  The Tab's file or its Diff; back to `file` when another file shows here, as are
+	 *  `against` and `style`.
+	 */
+	view: SplitView,
+	/**  Which Diff the `diff` view reads. */
+	against: Against,
+	/**  Overrides the Settings' Diff style in this Split; a change to the Setting clears it. */
+	style: DiffStyle | null,
 };
 
 export type Status = 

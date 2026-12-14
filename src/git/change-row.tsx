@@ -1,6 +1,4 @@
-import type { Change, Letter, Lines } from "../core";
-import { useCommand } from "../core";
-import { openFromList } from "../reader/labels";
+import { type Against, type Change, type Letter, type Lines, useCommand } from "../core";
 import { changeName, letterClass } from "./changes";
 import { LineCounts, StatusLetter } from "./marks";
 
@@ -12,24 +10,31 @@ type ChangeRowProps = {
   lines: Lines | null;
   /** `staged`, `not staged`…, for the letter's title. */
   side?: string;
+  /** The Diff this list's row opens. */
+  against: Against;
   /** The focused Split shows this file. */
   on: boolean;
 };
 
-/** One changed file. A click opens it as a tree click does; a deleted file has nothing to open yet. */
-export function ChangeRow({ worktree, change, letter, lines, side, on }: ChangeRowProps) {
+/** One changed file. A click opens its Diff as a tree click opens a file: the Preview tab, kept on a double-click. */
+export function ChangeRow({ worktree, change, letter, lines, side, against, on }: ChangeRowProps) {
   const open = useCommand((c) => c.windowViewOpen);
   const { name, folder } = changeName(change);
-  const deleted = letter === "D";
   const pick = (keep: boolean) =>
-    void open.run(openFromList({ worktree, path: change.path }, keep));
-  const classes = ["tr", letterClass(letter), on && "on", deleted && "gone"];
+    void open.run({
+      worktree,
+      path: change.path,
+      line: null,
+      where: "here",
+      keep,
+      view: "diff",
+      against,
+    });
   return (
     <button
       type="button"
-      className={classes.filter(Boolean).join(" ")}
-      disabled={deleted}
-      title={deleted ? "Diff arrives with the diff viewer" : change.path}
+      className={["tr", letterClass(letter), on && "on"].filter(Boolean).join(" ")}
+      title={change.path}
       onClick={() => pick(false)}
       onDoubleClick={() => pick(true)}
     >

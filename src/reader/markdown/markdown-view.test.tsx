@@ -7,7 +7,15 @@ import { MarkdownView } from ".";
 afterEach(cleanup);
 
 const file = { worktree: "/code/app", path: "README.md" };
-const split: Split = { tab: file, top: 1, line: null, mode: "rendered" };
+const split: Split = {
+  tab: file,
+  top: 1,
+  line: null,
+  mode: "rendered",
+  view: "file",
+  against: "all",
+  style: null,
+};
 
 function renderMarkdown(text: string) {
   const opened: OpenTarget[] = [];

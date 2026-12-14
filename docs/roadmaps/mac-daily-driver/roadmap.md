@@ -24,13 +24,13 @@ hyper-dir is the app kept open all day on the user's Mac: every part of the Rail
       plan: ✅ planned      status: done
 - [ ] **diff-viewer** — read a changed file's diff in a Split, unified or side by side (likely adopt a diff renderer)
       depends-on: [file-reader, git-status]
-      plan: ✅ planned      status: pending
+      plan: ✅ planned      status: in-dev
 - [x] **window-views** — multiple Windows, each with its own Window view (visible Projects and Worktrees, hide and show; tabs and Splits already live there), all restored on relaunch
       depends-on: [file-reader]
       plan: ✅ planned      status: done
-- [ ] **cross-project-search** — live scan of file names and contents across the Window's visible Projects (ripgrep's libraries, streamed results), Search scope to one Project or one Worktree, identical files across Worktrees grouped, open a result at its line
+- [x] **cross-project-search** — live scan of file names and contents across the Window's visible Projects (ripgrep's libraries, streamed results), Search scope to one Project or one Worktree, identical files across Worktrees grouped, open a result at its line
       depends-on: [window-views]
-      plan: ✅ planned        status: in-dev
+      plan: ✅ planned        status: done
 - [x] **custom-themes** — user Theme files (colours and fonts; look only, no branding), hot-reloaded, picked in Settings
       depends-on: [app-foundation]
       plan: ✅ planned      status: done

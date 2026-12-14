@@ -1,6 +1,15 @@
 export type { Core, CoreError, Result } from "./core";
 export { type FakeCore, fakeCore } from "./fake-core";
 export {
+  type Against,
+  type DiffKind,
+  type FileDiff,
+  type FileDiffArgs,
+  fileDiff,
+  type Hunk,
+  type ModeChange,
+} from "./file-diff";
+export {
   type Change,
   type Commit,
   type GitStatus,
@@ -42,6 +51,7 @@ export {
 export {
   type Appearance,
   type Density,
+  type DiffStyle,
   type Settings,
   type SettingsChanges,
   settings,
@@ -66,6 +76,7 @@ export {
   type ShownProject,
   type Split,
   type SplitMode,
+  type SplitView,
   type Tab,
   type TabFile,
   type WindowView,

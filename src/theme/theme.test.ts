@@ -87,6 +87,7 @@ test("applyAppearance maps Settings onto the root element", () => {
     lightTheme: "builtin/light",
     darkTheme: "builtin/dark",
     terminalApp: "",
+    diffStyle: "unified",
     revision: 1,
   };
 

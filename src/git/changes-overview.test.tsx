@@ -63,7 +63,9 @@ const view: WindowView = {
   revision: 1,
   projects: {},
   tabs: [],
-  splits: [{ tab: null, top: 1, line: null, mode: "rendered" }],
+  splits: [
+    { tab: null, top: 1, line: null, mode: "rendered", view: "file", against: "all", style: null },
+  ],
   focused: 0,
   git: { open: false, worktree: null },
   search: {
@@ -123,17 +125,17 @@ test("the Changes overview groups changed Worktrees by Project in Registry order
   expect(container.querySelector(".changes")?.lastElementChild).toBe(clean);
 });
 
-test("clicking a change opens its file as a tree click does, and a deleted one has nothing to open", async () => {
+test("clicking a change opens its whole Diff as a tree click opens a file, a deleted one too", async () => {
   const { opened } = renderOverview();
 
   fireEvent.click(await screen.findByRole("button", { name: /a\.ts/ }));
-  const deleted = screen.getByRole("button", { name: /gone\.ts/ });
-  expect(deleted).toHaveProperty("disabled", true);
-  fireEvent.click(deleted);
+  fireEvent.click(screen.getByRole("button", { name: /gone\.ts/ }));
 
+  const diff = { line: null, where: "here", keep: false, view: "diff", against: "all" };
   await waitFor(() =>
     expect(opened).toEqual([
-      { worktree: "/code/app", path: "src/a.ts", line: null, where: "here", keep: false },
+      { worktree: "/code/app", path: "src/a.ts", ...diff },
+      { worktree: "/code/app", path: "gone.ts", ...diff },
     ]),
   );
 });

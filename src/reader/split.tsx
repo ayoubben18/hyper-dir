@@ -1,16 +1,30 @@
-import { useEffect, useRef, useState } from "react";
-import { type Registry, type Split, type SplitMode, useCommand, type WindowView } from "../core";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type Change,
+  gitStatus,
+  type Registry,
+  type Split,
+  type SplitMode,
+  type SplitView,
+  useCommand,
+  useResource,
+  type WindowView,
+} from "../core";
+import { changeOf } from "../git/changes";
+import { LineCounts } from "../git/marks";
 import { Icon } from "../shell/icons";
+import { DiffView, useUnfolded } from "./diff";
 import { FileView } from "./file-view";
 import { type Find, NO_QUERY, useAskedFind } from "./find";
 import { drawnTabs, identityStyle, labelOf, sameFile, showHere, tabKey } from "./labels";
 import { isMarkdown } from "./markdown";
+import { Seg } from "./seg";
 
 export const MOST_SPLITS = 3;
 
 type SplitPaneProps = { view: WindowView; registry: Registry; split: Split; index: number };
 
-/** One Split: a header naming its file, then the file, or a chooser when it shows none. */
+/** One Split: a header naming its file, then the file or its Diff, or a chooser when it shows none. */
 export function SplitPane({ view, registry, split, index }: SplitPaneProps) {
   const focus = useCommand((c) => c.windowViewFocus);
   const addSplit = useCommand((c) => c.windowViewSplit);
@@ -19,6 +33,9 @@ export function SplitPane({ view, registry, split, index }: SplitPaneProps) {
   const tab = split.tab && view.tabs.find((t) => sameFile(t.file, split.tab));
   const label = tab && labelOf(registry, tab);
   const fileKey = tab ? tabKey(tab.file) : null;
+  const statuses = useResource(gitStatus);
+  const change = tab && statuses.status === "ready" ? changeOf(statuses.data, tab.file) : undefined;
+  const unfolded = useUnfolded(fileKey && `${fileKey}\n${split.against}`);
   // Find belongs to the file it was opened on: showing another file closes it.
   const [find, setFindOn] = useState<(Find & { file: string }) | null>(null);
   const shownFind = find && find.file === fileKey ? find : null;
@@ -70,7 +87,10 @@ export function SplitPane({ view, registry, split, index }: SplitPaneProps) {
           </div>
         )}
         <div className="pa">
-          {tab && isMarkdown(tab.file.path) && <ModeSwitch mode={split.mode} index={index} />}
+          {tab && isMarkdown(tab.file.path) && split.view === "file" && (
+            <ModeSwitch mode={split.mode} index={index} />
+          )}
+          {change && <ViewSwitch split={split} index={index} change={change} />}
           <button
             type="button"
             className="btn ghost sm"
@@ -94,7 +114,19 @@ export function SplitPane({ view, registry, split, index }: SplitPaneProps) {
         </div>
       </header>
       <div className="pane-b">
-        {tab ? (
+        {tab && split.view === "diff" ? (
+          <DiffView
+            key={fileKey}
+            file={tab.file}
+            split={split}
+            index={index}
+            focused={focused}
+            change={change}
+            unfolded={unfolded}
+            find={shownFind}
+            setFind={setFind}
+          />
+        ) : tab ? (
           <FileView
             key={fileKey}
             file={tab.file}
@@ -137,19 +169,39 @@ const MODES: [SplitMode, string][] = [
 function ModeSwitch({ mode, index }: { mode: SplitMode; index: number }) {
   const setMode = useCommand((c) => c.windowViewSetMode);
   return (
-    <fieldset className="seg sm" aria-label="Show as">
-      {MODES.map(([option, text]) => (
-        <label key={option}>
-          <input
-            type="radio"
-            name={`mode-${index}`}
-            checked={option === mode}
-            onChange={() => void setMode.run(index, option)}
-          />
-          {text}
-        </label>
-      ))}
-    </fieldset>
+    <Seg
+      label="Show as"
+      name={`mode-${index}`}
+      value={mode}
+      options={MODES}
+      onChange={(option) => void setMode.run(index, option)}
+    />
+  );
+}
+
+/** File / Changes `+a −d`, while the Tab's file has Changes; the switch reads the whole Diff. */
+function ViewSwitch({ split, index, change }: { split: Split; index: number; change: Change }) {
+  const setView = useCommand((c) => c.windowViewSplitView);
+  const options: [SplitView, ReactNode][] = [
+    ["file", "File"],
+    [
+      "diff",
+      <>
+        Changes
+        <LineCounts lines={change.lines} />
+      </>,
+    ],
+  ];
+  return (
+    <Seg
+      label="View"
+      name={`view-${index}`}
+      value={split.view}
+      options={options}
+      onChange={(view) =>
+        void setView.run(index, view, view === "diff" ? "all" : split.against, split.style)
+      }
+    />
   );
 }
 
