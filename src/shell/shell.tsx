@@ -43,8 +43,8 @@ export function Shell() {
     else setAddRequest(null);
   };
 
-  useSearchOpen(view.status === "ready" ? view.data : null, mode, setMode);
   const ready = view.status === "ready" ? view.data : null;
+  useSearchOpen(ready, mode, setMode);
   useEachNew(ready?.landing, (landing) => {
     setReveal({ kind: "folder", worktree: landing.worktree, folder: landing.folder });
     setMode("files");

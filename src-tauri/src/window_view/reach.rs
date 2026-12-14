@@ -94,8 +94,7 @@ pub fn open(app: &AppHandle, opening: Opening) -> CoreResult<String> {
 /// lands.
 struct Target {
     visibility: Visibility,
-    /// A file's Project: a Window showing the whole Project shows the file too.
-    file_project: Option<PathBuf>,
+    /// A file's landing also matches a Window showing its whole Project.
     land: Option<Land>,
 }
 
@@ -118,7 +117,6 @@ impl Target {
     fn of(registry: &Registry, opening: Opening) -> CoreResult<Self> {
         let shows = |visibility| Self {
             visibility,
-            file_project: None,
             land: None,
         };
         Ok(match opening {
@@ -157,7 +155,6 @@ impl Target {
         let project = confined.project().to_owned();
         Ok(Self {
             visibility: Visibility::only_worktree(project.clone(), worktree.clone()),
-            file_project: file.then(|| project.clone()),
             land: Some(Land {
                 project,
                 worktree,
@@ -186,8 +183,11 @@ impl Target {
             return false;
         }
         *visibility == self.visibility
-            || (self.file_project.as_ref())
-                .is_some_and(|project| *visibility == Visibility::only_projects([project.clone()]))
+            || (self.land.as_ref())
+                .filter(|land| land.file)
+                .is_some_and(|land| {
+                    *visibility == Visibility::only_projects([land.project.clone()])
+                })
     }
 }
 
