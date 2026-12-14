@@ -64,7 +64,18 @@ export function VirtualRows({
   useImperativeHandle(
     ref,
     () => ({
-      reveal: (index) => virtualizer.scrollToIndex(index, { align: "auto" }),
+      // A row already in full view stays put; any other is centred, so it never lands on
+      // an edge half cut off (rows below the view are only estimated until drawn).
+      reveal: (index) => {
+        const row = virtualizer.measurementsCache[index];
+        const view = scroller.current;
+        const shown =
+          row &&
+          view &&
+          row.start >= view.scrollTop &&
+          row.end <= view.scrollTop + view.clientHeight;
+        if (!shown) virtualizer.scrollToIndex(index, { align: "center" });
+      },
       showAtTop: (index) => virtualizer.scrollToIndex(index, { align: "start" }),
       focus: (index) => {
         focusing.current = index;

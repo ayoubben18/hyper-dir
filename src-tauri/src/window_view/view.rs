@@ -279,7 +279,7 @@ pub enum SplitMode {
 pub struct OpenTarget {
     pub worktree: PathBuf,
     pub path: PathBuf,
-    /// From 1: scrolled to and marked.
+    /// From 1: scrolled into view (a few lines below the top) and marked.
     pub line: Option<u32>,
     #[serde(rename = "where")]
     pub place: Place,
@@ -306,6 +306,9 @@ pub enum Place {
 
 /// Most Splits a Window view holds.
 const SPLITS: usize = 3;
+
+/// Lines kept in view above the line an open asks for, so it never lands under the Find bar.
+const LEAD_LINES: u32 = 8;
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", default)]
@@ -386,7 +389,7 @@ impl WindowView {
             };
         }
         if let Some(line) = target.line {
-            shown.top = line;
+            shown.top = line.saturating_sub(LEAD_LINES).max(1);
             shown.line = Some(line);
         }
         shown.view = target.view.unwrap_or_default();
@@ -761,6 +764,24 @@ mod tests {
             [("b.rs", false), ("c.rs", false), ("d.rs", false)]
         );
         assert_eq!(shown(&view), [Some("c.rs")]);
+    }
+
+    #[test]
+    fn an_open_at_a_line_keeps_lines_above_it_in_view() {
+        let mut view = WindowView::default();
+        for (line, top) in [(627, 627 - LEAD_LINES), (3, 1)] {
+            let target = OpenTarget {
+                worktree: PROJECT.into(),
+                path: "a.rs".into(),
+                line: Some(line),
+                place: Place::Here,
+                keep: false,
+                view: None,
+                against: None,
+            };
+            view.open(PROJECT.into(), target);
+            assert_eq!((view.splits[0].top, view.splits[0].line), (top, Some(line)));
+        }
     }
 
     #[test]
