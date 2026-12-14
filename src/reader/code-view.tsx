@@ -39,7 +39,7 @@ export function CodeView({ text, language, split, index, find, setFind }: CodeVi
       <VirtualRows
         ref={list}
         className="code"
-        focusable
+        caret
         inset={found.inset}
         count={lines.length}
         estimate={20}

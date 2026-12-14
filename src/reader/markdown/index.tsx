@@ -5,6 +5,7 @@ import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import { filesExist, type Split, type TabFile, useResources } from "../../core";
+import { useCaret } from "../caret";
 import { type Find, type SetFind, useFindRendered } from "../find";
 import { languageOf } from "../highlight";
 import { useTopInset } from "../top-inset";
@@ -83,6 +84,7 @@ export function MarkdownView({ text, file, split, index, find, setFind }: Markdo
     reveal(scroller.current, range, inset),
   );
   useTopInset(scroller, inset);
+  const caret = useCaret(scroller);
 
   return (
     <>
@@ -91,12 +93,11 @@ export function MarkdownView({ text, file, split, index, find, setFind }: Markdo
         ref={scroller}
         className="md-scroll"
         style={{ paddingTop: inset }}
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: focused by a click, so Home, End and the page keys scroll it
-        tabIndex={0}
+        {...caret.props}
         onScroll={() => scrolled(() => topLineOf(scroller.current))}
       >
         <MarkdownContext value={context}>
-          <article ref={article} className="md">
+          <article key={caret.drawn} ref={article} className="md">
             {tree}
           </article>
         </MarkdownContext>

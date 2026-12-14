@@ -200,7 +200,7 @@ export function TextDiff({
         <VirtualRows
           ref={list}
           className="code diff"
-          focusable
+          caret
           inset={found.inset}
           count={rows.length}
           estimate={20}
