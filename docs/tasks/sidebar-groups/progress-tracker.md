@@ -1,0 +1,82 @@
+# Task: Sidebar drill-down and project Groups
+
+**Status**: In dev
+**Type**: Full-stack
+**Created**: 2026-12-14
+
+## Problem
+The Files panel shows every Project at once, each Worktree expandable into its full tree, in one long scroll. With several Projects and many Worktrees it becomes a wall. Projects also have no way to be organised: the user wants to file related ones (the Talentino Projects, personal, other work) together.
+
+## Outcome
+The Files panel shows one level at a time: Projects (under their Groups), then a Project's Worktrees, then one Worktree's file tree, with a breadcrumb, Back and Forward, switching to a sibling Worktree, pinned and recent Worktrees and a filter. In the rail, a Group is a folder button that opens and closes to show its Projects, Discord style. Groups are made, renamed, emptied and reordered by dragging in the rail or from the Projects panel.
+
+## Constraints / Notes
+- **Group**: a named, ordered set of Projects in the Registry, shared by every Window. A Project is in at most one Group; ungrouped ones sit between Groups at the top level. A Group is never empty: moving out its last Project deletes it, and deleting a Group ungroups its Projects.
+- Order is the user's: Projects and Groups are dragged in the rail to reorder, and every list (rail, Files, Changes overview, Spotlight, Projects panel) follows the Registry order. A Group's Projects stay together in that order.
+- Making a Group: drop one Project avatar onto another (it is named "New group" and opens for renaming), or **New group** in the Projects panel with at least one Project picked.
+- Per Window, kept in the Window view and restored on relaunch: which Groups are open, where the Files panel is (Projects, a Project, a Worktree), its pinned and recent Worktrees (recents capped at 8). Back and Forward history is not kept.
+- The window option "A group of projects" (`Opening::Group`) becomes `Opening::Projects`, labelled "Chosen projects", so "Group" means one thing.
+- Shortcuts, all free today: ⌘[ / ⌘] Back and Forward (Backspace too inside the panel), ⌘⇧E the Jump menu, ⌥1–⌥9 pinned then recent Worktrees, `/` the filter.
+- A landing (`reach` on a folder or file, a rail avatar, a Spotlight result) moves the Files panel to that place.
+- Outside the blast radius: none found.
+
+## Architecture
+Reshape. Today the Files panel is one flattened tree over every shown Project (`src/files/rows.ts` builds Projects → Worktrees → entries), and its only state is `ExpandedProject { open, folders }` per Project. The Registry is a flat list in registration order.
+
+Target:
+- **Registry** gains user order and Groups: `projects` in user order, `groups: [{ id, name }]`, `Project.group?: id`, with the contiguity and never-empty rules enforced in one place (`registry/groups.rs`) behind commands to make, rename, delete, move a Project (into a Group or between items) and move a Group.
+- **Window view** gains `sidebar: { place: projects | project(path) | worktree(path), pins, recents, openGroups }` (`place`, since `at` already names a request stamp there). `ExpandedProject.open` goes, and the per-Worktree expanded folders stay. Old stored views and the old Registry load with defaults.
+- **Files panel** becomes three levels driven by `sidebar.place`. The tree level is today's tree, scoped to one Worktree, so `rows.ts` shrinks to one Worktree's rows.
+- **Rail** draws the Registry order with Group folders, and drags through one module.
+
+Unlocks: Groups as a Search scope, and opening a Window over a Group.
+
+## Critique
+Plan critic (2026-12-14): accepted all three. `sidebar.at` became `place`, since `at` is a request stamp in the Window view. Mission 2 writes the seam doc first. Pinned and Recent worktrees are defined in CONTEXT.md.
+
+## Placement
+- user order, Groups and their rules → extend the Registry (`src-tauri/src/registry/`, new `groups.rs` for the pure rules; commands in `mod.rs`)
+- `Opening::Group` → rename to `Opening::Projects` (`window_view/reach.rs`, `open_paths`, `window-popover.tsx`)
+- sidebar place, pins, recents, open Groups → extend the Window view (`window_view/view.rs`, commands in `mod.rs`); landing sets the place in `reach.rs`
+- drill-down levels, breadcrumb, Jump menu, filter → reshape `src/files/` (`files-panel.tsx` into level components; `rows.ts` scoped to one Worktree)
+- Group folders in the rail → extend `src/shell/rail.tsx`
+- rail dragging → build `src/shell/rail-drag.ts` on pointer events (see ## Adopt or Build)
+- Group management → extend the Projects panel (`src/shell/projects-panel.tsx`)
+
+## Adopt or Build
+Checked 2026-12-14.
+
+| Piece | Verdict | Library | Why |
+| --- | --- | --- | --- |
+| Rail drag: reorder, drop onto to make a Group, into and out of a Group | build | none | One vertical list of at most ~15 items with three drop zones (before, after, onto): about 150 lines on pointer events, which also avoids Tauri's drag-and-drop interception |
+| ↳ | lost | @dnd-kit/core 6.3.1 + @dnd-kit/sortable 10.0.0 | fails Maintained: no release since Dec 2024; the repo's work moved to @dnd-kit/react |
+| ↳ | lost | @dnd-kit/react 0.5.4 | healthy (released 2026-12-12, 3.4M/week, React 19, ESM + types, no advisories) but pre-1.0 API, too heavy for one list |
+| ↳ | lost | @atlaskit/pragmatic-drag-and-drop 4.0.1 | healthy (4.0M/week) but HTML5 drag events, which Tauri's drag-drop handling can intercept; no built-in drop-onto |
+
+## UI Spec
+Picked **Drill-down** from the sidebar prototypes (`.prototypes/sidebar-navigation/drill-down.html`, local only): one level at a time with slide transitions under 300ms, a header with Back and Forward and a Jump button, and a breadcrumb `Projects › hub › main`. The Projects level adds Group section headings that fold (the same open state as the rail). The Worktrees level shows branch, path, ahead/behind and change count. The tree level has a Switch worktree menu, a Pin toggle and a `/` filter.
+Rail: a Group is one button showing up to four mini avatars (2×2) and its name. Clicking it opens it, and its Project avatars appear under it inside a tinted rounded frame, Discord style. Dragging shows a line between items, or a highlight when dropping onto an item.
+Projects panel: a **New group** button, and on each Group a heading with Rename and Delete group. Each Project card has a **Group** picker.
+
+## Missions
+- [ ] Mission 1: Groups and user order in the Registry — verify: build
+  - `Registry.groups`, `Project.group`, user order; `registry/groups.rs` enforces contiguity, never-empty and ungroup-on-delete
+  - commands `registry_group_create(name, projects)`, `registry_group_rename(id, name)`, `registry_group_delete(id)`, `registry_move_project(project, group?, before?)`, `registry_move_group(id, before?)`; an old Registry file loads ungrouped in its current order
+  - rename `Opening::Group` → `Opening::Projects` and its UI copy; add **Group**, **Pinned worktree** and **Recent worktrees** to CONTEXT.md, extend the **Window view** definition with the Files panel's place, pins, recents and open Groups, and update the moved lines to the seam and tech-stack docs
+- [ ] Mission 2: The Files panel's place in the Window view — verify: build
+  - first, write the sidebar interface into `docs/seams/window-view.md` (field shape, the three commands, a landing sets the place, recents capped at 8, defaults for old views)
+  - `WindowView.sidebar { place, pins, recents, openGroups }`, drop `ExpandedProject.open`; commands `window_view_go(place)`, `window_view_pin(worktree, on)`, `window_view_open_group(id, open)`; going to a Worktree records it in recents
+  - `reach` landings and the rail avatar set `place`; old stored views load at Projects
+- [ ] Mission 3: Drill-down Files panel — verify: build
+  - Projects level under Group sections (folding) plus Hidden projects; Worktrees level; tree level scoped to one Worktree (`rows.ts` reshaped)
+  - header: Back and Forward (⌘[ ⌘], Backspace), breadcrumb, Switch worktree, Pin, Jump menu (⌘⇧E) with ⌥1–⌥9, `/` filter; slide transitions with reduced motion honoured
+- [ ] Mission 4: Group folders in the rail, dragging and Group management — verify: build
+  - rail draws the Registry order with Group folder buttons that open and close (`openGroups`)
+  - `rail-drag.ts`: drag to reorder Projects and Groups, drop onto a Project to make a Group, drag into and out of a Group
+  - Projects panel: New group, Rename, Delete group, Group picker per Project
+
+## Mission Summaries
+_Filled in as each mission completes._
+
+## Protected
+_Filled in by the protect step after the last mission._
