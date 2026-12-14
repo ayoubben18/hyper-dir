@@ -38,7 +38,7 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 - `search_results` → the calling Window's `SearchResults { revision, run, seq, entries, status }`; `search_in_lines(lines, query)` → `found { matches }` · `invalidQuery { message }` (`query` is `{ text, regex, matchCase, wholeWord }`; offsets in UTF-16 units).
 - `window_open(opening)` → the new Window's label; `opening` is `{ kind: everything | project(path) | worktree(path) | folder(worktree, folder) | file(worktree, path) | group(paths) }`, checked against the Registry. `window_focus(label)` fronts a Window; `windows_get` → `Windows { revision, windows: [{ label, title }] }`.
 
-**Events** (emitted to every Window, except `WindowViewChanged`):
+**Events** (emitted to every Window, except `WindowViewChanged`, `SearchPatch` and `MenuRequested`, each to one Window):
 - `SettingsChanged` after each saved update; `ThemesChanged` when the chosen light or dark Theme changes or a file in the themes folder changes; `RegistryChanged` after each saved add, remove or refresh that changed the Registry.
 - `WorktreeChanged { project, worktree, files, git, rescan }` when files under a Worktree (relative, gitignored left out unless followed) or its git state change; `rescan: true` with no files over ~1000 files or when the OS dropped events.
 - `GitStatusChanged(GitStatus)` each time one Worktree's git status is computed: at launch, for a Worktree new to the Registry, after its `WorktreeChanged`, on refresh. At most 4 Worktrees compute at once, one run each plus one queued; a Missing project has none.

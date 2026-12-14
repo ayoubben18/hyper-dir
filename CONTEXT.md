@@ -33,7 +33,7 @@ An app window with its own **Window view**.
 _Avoid_: Workspace, session
 
 **Window view**:
-What one **Window** shows: which **Projects** and **Worktrees** are visible, its **Tabs**, its **Splits**, its **Git panel** and its search. Restored on relaunch.
+What one **Window** shows: which **Projects** and **Worktrees** are visible, its **Tabs**, its **Splits**, its **Git panel** and its **Search panel**. Restored on relaunch.
 _Avoid_: Layout, state
 
 **Hidden project**:
@@ -75,6 +75,10 @@ _Avoid_: Patch, delta, compare
 **Git panel**:
 The panel showing one **Worktree**'s git status: the focused **Split**'s, or the one last picked in the tree, until focus moves to another **Tab**. Its open state and **Worktree** are kept in the **Window view**.
 _Avoid_: Git sidebar, status panel
+
+**Search panel**:
+The panel that matches file names and contents across the **Window**'s shown **Projects**, within a **Search scope**. Its query, toggles, scope and open state are kept in the **Window view**.
+_Avoid_: Global search, search sidebar
 
 **Upstream**:
 The remote branch a **Worktree**'s branch tracks, as git last fetched it. Ahead and behind count commits against it; hyper-dir never fetches.

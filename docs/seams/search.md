@@ -22,5 +22,5 @@ Invariants:
 **Adapters:** `WorktreeFiles` source in the app; `MemSource` in tests.
 **Callers never:** match file contents or names outside `search/`; call `grep_*::Searcher::search_path` or `search_file`; import `grep_*` or `nucleo_matcher` outside `src-tauri/src/search/`.
 **Check:** `grep -rnE 'grep_(searcher|regex|matcher)|nucleo_matcher|search_path\(|search_file\(' src-tauri/src | grep -v '^src-tauri/src/search/'`
-**Status:** introducing
+**Status:** settled
 **Decision:** see ADR-0001
