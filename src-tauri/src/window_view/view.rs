@@ -346,12 +346,14 @@ impl WindowView {
 
     /// Shows `target` (confined to `project`): in the Split already showing its Tab, which
     /// takes focus, else in the Split `target.place` picks, then switches that Split to
-    /// `target.view`. A new Tab that is not kept replaces the Preview tab.
+    /// `target.view`. A new Tab that is not kept replaces the Preview tab, unless another
+    /// Split shows that one: it is kept there instead.
     pub fn open(&mut self, project: PathBuf, target: OpenTarget) {
         let file = TabFile {
             worktree: target.worktree,
             path: target.path,
         };
+        let split = self.split_for(&file, target.place);
         match self.tabs.iter_mut().position(|tab| tab.file == file) {
             Some(found) => self.tabs[found].preview &= !target.keep,
             None => {
@@ -361,24 +363,20 @@ impl WindowView {
                     preview: !target.keep,
                 };
                 match self.tabs.iter().position(|tab| tab.preview) {
-                    Some(preview) if !target.keep => {
-                        let replaced = std::mem::replace(&mut self.tabs[preview], tab);
-                        self.unshow(&replaced.file);
-                    }
+                    Some(preview) if !target.keep => match self.showing(&self.tabs[preview].file) {
+                        Some(elsewhere) if elsewhere != split => {
+                            self.tabs[preview].preview = false;
+                            self.tabs.push(tab);
+                        }
+                        _ => {
+                            let replaced = std::mem::replace(&mut self.tabs[preview], tab);
+                            self.unshow(&replaced.file);
+                        }
+                    },
                     _ => self.tabs.push(tab),
                 }
             }
         }
-        let focused = self.focused as usize;
-        let split = match self.showing(&file) {
-            Some(split) => split,
-            None if target.place == Place::Beside && self.splits.len() < SPLITS => {
-                self.splits.insert(focused + 1, Split::default());
-                focused + 1
-            }
-            None if target.place == Place::Beside => (focused + 1) % self.splits.len(),
-            None => focused,
-        };
         self.focused = split as u32;
         let shown = &mut self.splits[split];
         if shown.tab.as_ref() != Some(&file) {
@@ -394,6 +392,21 @@ impl WindowView {
         shown.view = target.view.unwrap_or_default();
         if shown.view == SplitView::Diff {
             shown.against = target.against.unwrap_or_default();
+        }
+    }
+
+    /// The Split `open` shows `file` in: the one already showing it, else the one `place`
+    /// picks, adding it when `beside` has room.
+    fn split_for(&mut self, file: &TabFile, place: Place) -> usize {
+        let focused = self.focused as usize;
+        match self.showing(file) {
+            Some(split) => split,
+            None if place == Place::Beside && self.splits.len() < SPLITS => {
+                self.splits.insert(focused + 1, Split::default());
+                focused + 1
+            }
+            None if place == Place::Beside => (focused + 1) % self.splits.len(),
+            None => focused,
         }
     }
 
@@ -748,6 +761,20 @@ mod tests {
             [("b.rs", false), ("c.rs", false), ("d.rs", false)]
         );
         assert_eq!(shown(&view), [Some("c.rs")]);
+    }
+
+    #[test]
+    fn a_single_click_keeps_a_preview_tab_another_split_shows() {
+        let mut view = WindowView::default();
+        open(&mut view, "a.rs", Place::Here, false);
+        view.split();
+        open(&mut view, "b.rs", Place::Here, false);
+        assert_eq!(tabs(&view), [("a.rs", false), ("b.rs", true)]);
+        assert_eq!(shown(&view), [Some("a.rs"), Some("b.rs")]);
+
+        open(&mut view, "c.rs", Place::Here, false);
+        assert_eq!(tabs(&view), [("a.rs", false), ("c.rs", true)]);
+        assert_eq!(shown(&view), [Some("a.rs"), Some("c.rs")]);
     }
 
     #[test]
