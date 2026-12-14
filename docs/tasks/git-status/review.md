@@ -31,10 +31,11 @@
 ## Architecture sync
 Applied in place (commit below): Core bridge `fold` settled with its exemplar; tech-stack opener use; CONTEXT.md Settings terminal app, **Git panel**, **Changes overview**.
 
-### ⬜ [needs-judgment] `git_status` as its own seam → `/update-architecture`
+### ✅ [needs-judgment] `git_status` as its own seam → `/update-architecture`
 - **What**: `src-tauri/src/git_status/` is the only caller of `Repository::status/operation/log`, owns the ≤4-runs schedule and the app-wide `gitStatus` resource; diff-viewer and always-on will read it.
 - **Candidate**: `docs/seams/git-status.md` + index line; Check `grep -rnE '\.(status|operation|log)\(' src-tauri/src --include='*.rs' | grep -vE '^src-tauri/src/(git|git_status)/'`.
 - **Against**: one feature module behind two existing seams; settings, registry and themes have no seam docs either.
+- **Resolved** (docs/close-open-findings): `docs/seams/git-status.md` + index line, `settled`. The Check matches only calls with an argument (`\.(status|operation|log)\([^)]`), so `held.status()` in `search` is not a false hit; it prints nothing.
 
 ## PR review
 PR #7 · seams 1 · rules 3 · security 1. Worst per axis: seams — worktree-files Check silently exempted `git_status/`; rules — a third copy of the Split cap; security — repository filter drivers ran during `status`/`diff`.
@@ -53,3 +54,6 @@ Fixed ✅ (873ef00, `fix(git-status)`):
 - **Why it matters**: the override lists only the parent repository's drivers; a filter defined in a submodule's config (`.git/modules/<name>/config`) can still run.
 - **Suggested change**: pass `--ignore-submodules=dirty` to `status` and the numstat diffs (a submodule then shows M only for a new commit, not for edits inside it), or list drivers per submodule.
 - **Resolved** in 35b301f: `status` and every diff pass `--ignore-submodules=dirty`; test `status_and_diff_never_run_a_filter_driver_from_a_submodules_config` (red before, green after).
+
+## PR review (#23, docs/close-open-findings)
+Seams 0 · Rules 2 · Security 0. Applied (refactor(review): PR review fixes): open-from-cli's lost-events entry names the code commit ac598ec, not the docs sync; app-foundation's PR #1 header says the rules finding is resolved [rules]. No open findings.

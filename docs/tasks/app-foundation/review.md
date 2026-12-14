@@ -45,11 +45,11 @@
 No open findings. Applied in place: new `docs/architecture/tech-stack.md`; core-bridge and theme-tokens seams moved to `settled` (both Checks empty); `ThemeRoot` added to theme-tokens; module setup and cross-module events added to core-bridge's Rust side.
 
 ## PR review
-PR #1, 2026-12-13. Seams: 2 applied ✅. Rules: 1 open ⬜. Security: clean.
+PR #1, 2026-12-13. Seams: 2 applied ✅. Rules: 1 resolved ✅. Security: clean.
 
 - ✅ seams — `docs/seams/theme-tokens.md` described user Theme files and a folder watcher that don't exist yet; now describes the built-in catalog only.
 - ✅ seams — the theme-tokens Check missed the `font:` shorthand; it now flags a literal size or quoted family in `font:` too.
-- ⬜ rules (needs-judgment) — built-in Theme ids `builtin/light` / `builtin/dark` are written in both `src-tauri/src/settings/mod.rs:33-34` and `src-tauri/src/themes/catalog.rs:86-87`. Renaming one leaves saved defaults matching no picker option, silently. Fix: let `themes` own the ids (constants or `builtin_id(kind)`) and have `Settings::default()` use them, or make the default "no choice" resolved by the catalog. The dependency direction (settings → themes, while themes listens to settings) is the design call.
+- ✅ rules (needs-judgment) — built-in Theme ids `builtin/light` / `builtin/dark` are written in both `src-tauri/src/settings/mod.rs:33-34` and `src-tauri/src/themes/catalog.rs:86-87`. Renaming one leaves saved defaults matching no picker option, silently. Fix: let `themes` own the ids (constants or `builtin_id(kind)`) and have `Settings::default()` use them, or make the default "no choice" resolved by the catalog. The dependency direction (settings → themes, while themes listens to settings) is the design call. **Resolved** in 87043b5: `themes` owns `BUILTIN_LIGHT` / `BUILTIN_DARK`; `Settings::default()` uses them.
 
 ## PR review (#21, refactor/shell-settings)
 Applied (refactor(shell-settings): PR review fixes): the Spotlight field's literal 17px now reads `--ui-size` and the theme-tokens doc lists its two Check exceptions [seams]; window-view doc says `AtLogin` [seams]; `Applied::follow` snapshots plain fields instead of `read()` (which spends a revision) and names `status_changed` / `hotkey_changed` [rules]; `ProjectsPanel` takes `onAddProject` / `onCloseAddCard` instead of a boolean `onAdding` [rules]. Security: clean. No open findings.

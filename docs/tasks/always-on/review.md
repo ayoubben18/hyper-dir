@@ -34,9 +34,9 @@ Applied in place (check-docs green): always-on and window-view seams `settled` (
 
 Resolves earlier open items: open-from-cli's "always-on seam vs lost events" (requests go in the view as `menuRequest`, stamped `at`; `window_view::open` exported); window-views' "closing the last Window never quits is a target" (`on_run_event` prevents that exit).
 
-Open ⬜:
-- **window-view seam Interface** misses `on_run_event` (Dock click / relaunch with no Window → `lastUsed`) and `focused(app)`; the doc is at 400/400, so adding them means cutting (proposed: the Followed paths sentence, the `window_view_set_search` line, part of **Files**) → `/update-architecture`.
-- **tech-stack Run events**: `ExitRequested` (last close prevented) and `Reopen` → `reach(lastUsed)` are not listed; at 1499/1500, needs cuts elsewhere (proposed: Stack › Core parenthetical, Geist family names, `GitStatusChanged` parenthetical) → `/update-architecture`.
+Resolved ✅:
+- **window-view seam Interface** misses `on_run_event` (Dock click / relaunch with no Window → `lastUsed`) and `focused(app)`; the doc is at 400/400, so adding them means cutting (proposed: the Followed paths sentence, the `window_view_set_search` line, part of **Files**) → `/update-architecture`. **Resolved** (docs/close-open-findings): `on_run_event` in Invariants, `focused(app)` beside `window_focus`; cut the title invariant and the newcomers sentence (in CONTEXT.md).
+- **tech-stack Run events**: `ExitRequested` (last close prevented) and `Reopen` → `reach(lastUsed)` are not listed; at 1499/1500, needs cuts elsewhere (proposed: Stack › Core parenthetical, Geist family names, `GitStatusChanged` parenthetical) → `/update-architecture`. **Resolved** (docs/close-open-findings): a **Run events** line replaces Opened paths (links ADR-0002); cut the Geist names, the `GitStatusChanged` parenthetical and four other short phrases.
 - ✅ **Domain term for the login launch**: **Launch at login** in CONTEXT.md, UI copy, `LaunchAtLoginStatus`, `AlwaysOn.launchAtLogin`, `Launch::AtLogin` and the seam docs — be720a6.
 
 ## PR review

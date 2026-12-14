@@ -104,6 +104,10 @@ _Avoid_: Filter, search target
 A named set of colour and font values the UI reads, either light or dark; built-in or a user file.
 _Avoid_: Skin, colour scheme
 
+**Missing Theme**:
+A chosen **Theme** whose file is gone. The built-in **Theme** of its kind shows, and the choice is kept until the file returns.
+_Avoid_: Deleted theme, broken theme
+
 **Appearance**:
 Whether the light or the dark **Theme** is shown, or macOS decides (System). The user chooses which **Theme** fills each side.
 _Avoid_: Theme mode, colour mode
@@ -131,7 +135,7 @@ _Avoid_: Tray, status item
 ## Relationships
 
 - The **Registry** holds many **Projects**; a **Project** has one **Main worktree** and zero or more linked **Worktrees**.
-- Each **Window** has exactly one **Window view**; hiding a **Project** changes only that view.
+- Each **Window** has exactly one **Window view**; hiding a **Project** changes only that view. Closing a **Window** forgets its view, unless it is the last; quitting keeps every view.
 - A **Project** or **Worktree** that appears after a **Window** opened shows in it, unless that **Window** was opened for a chosen set of **Projects**, one **Worktree**, a folder in one, or one file; there it starts hidden.
 - A **Window view** holds many **Tabs**, at most one **Preview tab**, and one to three **Splits**; a **Tab** shows in at most one **Split**.
 - A **Search scope** never includes a **Hidden project** of the searching **Window**.
@@ -144,3 +148,4 @@ _Avoid_: Tray, status item
 ## Flagged ambiguities
 
 - "workspace" was used for both the **Registry** and a **Window view**: resolved, the word is not used.
+- A **Split**'s view switch reads `File | Changes +a −d`: on screen, "Changes" names that file's **Diff**. The label stays (it shows the file's own **Changes**); in the language the view is the **Diff**, and **Changes** stays a **Worktree**'s differences.

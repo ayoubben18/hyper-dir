@@ -32,13 +32,15 @@
 ## Architecture sync
 Applied in place (`docs(window-views): sync architecture docs`): Window view seam Interface rewritten to the built shape (one view per Window, what it holds, `window_view_get` / `WindowViewChanged` to that Window only, Followed paths; `window_open` returns a label; `file(worktree, path)`), Files line names `mod.rs`, `view.rs`, `visibility.rs`, `lifecycle.rs`; Status `introducing` → `settled` (Check prints nothing; `tauri.conf.json` counts 0). This resolves file-reader's open item "Window view seam doc omits the per-Window view". Entry Points and Constraints in tech-stack were already current.
 
-### ⬜ [needs-judgment] The seam's "closing the last Window never quits" is a target, not today's behaviour
+### ✅ [needs-judgment] The seam's "closing the last Window never quits" is a target, not today's behaviour
 - **Doc**: docs/seams/window-view.md `Invariants:` (at its 400-word budget)
 - **What**: the code still quits when the last Window closes (task constraint "until always-on"); tech-stack Constraints says so correctly. Either keep the line as the target always-on must meet, or reword to "keeps its view and quits for now; always-on stops that quit" → `/update-architecture`.
+- **Resolved** by always-on (PR #12): `window_view::on_run_event` prevents that exit, so the line is true; the seam now names `on_run_event`.
 
-### ⬜ [needs-judgment] CONTEXT.md does not say closing a Window forgets its view
+### ✅ [needs-judgment] CONTEXT.md does not say closing a Window forgets its view
 - **Doc**: CONTEXT.md § Relationships (830/2000 words)
 - **What**: a user close drops that Window's view unless it is the last; a quit keeps every view. Suggested: extend "Each **Window** has exactly one **Window view**…" with "Closing a **Window** forgets its view, unless it is the last; quitting keeps every view." → `/domain-model`.
+- **Resolved** (docs/close-open-findings): the suggested sentence, in Relationships.
 
 ## PR review
 PR #8 · seams 1 · rules 4 · security 0. Worst per axis: seams — the seam doc showed unbuilt `reach` / `Launch` as settled; rules — `WindowView::title` matched on `Showing`'s variants outside `visibility.rs`; security — clean.

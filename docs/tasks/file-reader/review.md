@@ -32,10 +32,11 @@
 ## Architecture sync
 Applied in place (commit 44f79e6): tech-stack opener use, Highlighter → settled, Worktree files → settled (`listed`, `open` still introducing).
 
-### ⬜ Window view seam doc omits the per-Window view this task built
+### ✅ Window view seam doc omits the per-Window view this task built
 - **Doc**: docs/seams/window-view.md `**Interface:**` (at its 400-word budget)
 - **Missing**: the view holds expanded Projects and folders, Tabs, Splits and the focused Split; `window_view_get` reads the calling Window's view, each `window_view_*` change saves it and emits `WindowViewChanged` to that Window only; ignored folders expanded and files opened become its Followed paths (`WorktreeWatchState::follow`). Files line could name `view.rs`.
 - **Why open**: fitting it needs a cut elsewhere in the doc → `/update-architecture`.
+- **Resolved** in 5875a0f (window-views sync): the seam's Interface states one view per Window, `window_view_get`, `WindowViewChanged` to that Window only and Followed paths.
 
 ## PR review
 PR #6. Applied (refactor(file-reader): PR review fixes): `file_read` returns `binary` for a non-regular file instead of blocking on a FIFO [security]; one `touches(path)` stale check for `file` and `filesExist` [rules]; `showHere` / `tabKey` in `labels.ts` replace three inline copies each [rules]; `search.md` records Find's UI-side matcher under **Exceptions** [seams].
