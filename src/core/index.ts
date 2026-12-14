@@ -45,6 +45,8 @@ export {
   type ResolvedFrom,
   registry,
   type TopLevelEntry,
+  type TopLevelItem,
+  topLevel,
   type Worktree,
 } from "./registry";
 export { defineResource, type ResourceState, useResource, useResources } from "./resource";

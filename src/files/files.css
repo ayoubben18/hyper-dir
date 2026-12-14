@@ -1,45 +1,372 @@
-/* The Files tree, ported from the Rail prototype's `.root`, `.wt` and `.tr`. Rows are
+/* The Files panel, from the Drill-down prototype (`.prototypes/sidebar-navigation/drill-down.html`):
+   a bar (Back, Forward, Jump), a breadcrumb and one level at a time. The tree's rows (`.tr`) and
+   the Worktree row (`.wt`, which the Git panel reuses) come from the Rail prototype. Tree rows are
    virtualized, so each is one flat line indented by `--d`. */
+.fp {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fp-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px 4px;
+  flex: none;
+}
+.fp-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.fp-crumbs {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 26px;
+  padding: 0 10px 6px 8px;
+  flex: none;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--ui-size-xs);
+  color: var(--text-3);
+}
+.fp-crumb-at {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.fp-crumb-at:first-child {
+  flex-shrink: 0;
+}
+.fp-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: var(--radius-s);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.fp-crumb span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fp-crumb.here {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* One level at a time; a new one slides in from the side it came from. */
+.fp-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.fp-level {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fp-level[data-enter="forward"] {
+  animation: fp-in-forward 200ms var(--ease-out);
+}
+.fp-level[data-enter="back"] {
+  animation: fp-in-back 200ms var(--ease-out);
+}
+@keyframes fp-in-forward {
+  from {
+    transform: translateX(28px);
+    opacity: 0;
+  }
+}
+@keyframes fp-in-back {
+  from {
+    transform: translateX(-28px);
+    opacity: 0;
+  }
+}
+
+.fp-head {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  flex: none;
+  border-bottom: 1px solid var(--border);
+}
+.fp-id {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.fp-id > div {
+  display: grid;
+  min-width: 0;
+}
+.fp-title {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--ui-size);
+  font-weight: 650;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fp-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.fp-head > .pth {
+  padding-left: 18px;
+}
+.fp-acts {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+.fp-acts .btn[aria-pressed="true"] {
+  color: var(--accent);
+}
+.fp-count {
+  color: var(--text-3);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin-top: 4px;
+  padding: 0 6px 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  color: var(--text-3);
+  --icon: 14px;
+}
+.fp-filter:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+}
+.fp-filter input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-size: var(--ui-size-s);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.fp-filter input::placeholder {
+  color: var(--text-3);
+}
+.fp-clear {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-s);
+  color: var(--text-3);
+}
+
+/* Rows that go somewhere: a Project, a Group's heading, a Worktree. */
+.fp-list {
+  padding: 4px 6px 12px;
+}
+.fp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  border-radius: var(--radius-m);
+  color: var(--text);
+  --icon: 14px;
+}
+.fp-row:focus-visible {
+  outline-offset: -2px;
+}
+.fp-project {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.fp-project > .fp-row {
+  flex: 1;
+  min-height: 44px;
+  padding: 5px 8px;
+}
+.fp-project > .fp-row:disabled {
+  cursor: default;
+  color: var(--text-3);
+}
+.fp-t {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+.fp-name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fp-sub {
+  font-size: var(--ui-size-xs);
+  color: var(--text-3);
+}
+.fp-group-h {
+  min-height: var(--row-h-l);
+  margin-top: 6px;
+  padding: 0 8px 0 4px;
+  color: var(--text-2);
+}
+.fp-group-h .fp-name {
+  font-weight: 600;
+}
+.fp-group > .fp-project {
+  padding-left: 14px;
+}
+.fp-worktree {
+  display: grid;
+  gap: 1px;
+  padding: 6px 8px 7px;
+}
+.fp-worktree .pth {
+  padding-left: 18px;
+}
+.fp-pin {
+  display: inline-flex;
+  --icon: 12px;
+  color: var(--accent);
+}
+
+/* Jump and Switch worktree: a menu under its button. */
+.fp-menu-at {
+  position: relative;
+}
+.fp-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  z-index: 20;
+  width: calc(var(--side-w) - 12px);
+  max-height: 60vh;
+  padding: 4px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-l);
+  box-shadow:
+    0 10px 30px var(--shadow-raise),
+    0 2px 6px var(--shadow-raise);
+  transform-origin: top center;
+  animation: fp-menu-in 160ms var(--ease-out);
+}
+.fp-menu[data-align="start"] {
+  left: 0;
+}
+.fp-menu[data-align="end"] {
+  right: 0;
+}
+@keyframes fp-menu-in {
+  from {
+    transform: scale(0.97) translateY(-4px);
+    opacity: 0;
+  }
+}
+.fp-sec {
+  margin: 0;
+  padding: 8px 8px 3px;
+  font-size: var(--ui-size-2xs);
+  font-weight: 600;
+  color: var(--text-3);
+}
+.fp-sec:first-child {
+  padding-top: 4px;
+}
+.fp-note {
+  margin: 0;
+  padding: 8px;
+  font-size: var(--ui-size-s);
+  color: var(--text-2);
+}
+.fp-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: var(--row-h-l);
+  padding: 0 8px;
+  border-radius: var(--radius-m);
+  font-size: var(--ui-size-s);
+  --icon: 13px;
+}
+.fp-item:focus-visible {
+  outline-offset: -2px;
+}
+.fp-item-t {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+.fp-item-p {
+  flex: 0 4 auto;
+  min-width: 2ch;
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+}
+.fp-item-s {
+  flex: none;
+  color: var(--text-3);
+}
+.fp-item-b {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+.fp-item kbd {
+  width: 18px;
+  text-align: right;
+}
+.fp-item[aria-checked="true"] .brn,
+.fp-item[aria-checked="true"] .fp-item-b {
+  font-weight: 600;
+}
+.fp-all {
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--radius-m) var(--radius-m);
+  color: var(--text-2);
+}
+
 .ftree {
-  padding: 0 6px 6px;
+  padding: 4px 6px 6px;
 }
 /* Focused only so keys reach it; the row it steps from shows as selected. */
 .ftree:focus {
   outline: none;
-}
-
-.root-h {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin-top: 4px;
-  padding-right: 2px;
-  border-radius: var(--radius-m);
-}
-.root-t {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  min-height: 30px;
-  padding: 4px 6px 4px 4px;
-  border-radius: var(--radius-m);
-}
-.root-t .rn {
-  font-weight: 600;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.root-t .bdg,
-.root-t .pill {
-  margin-left: auto;
-}
-.root-t.off {
-  cursor: default;
-  color: var(--text-3);
 }
 
 .wt {
@@ -90,21 +417,18 @@
   background: var(--surface);
 }
 
-/* Hidden in this Window: a Worktree row under its Project, and the Hidden projects section. */
+/* Hidden in this Window: a Project's hidden Worktrees, and the Hidden projects section. */
 .hid-wt {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 8px 2px 38px;
+  padding: 4px 8px;
   color: var(--text-3);
   font-size: var(--ui-size-s);
 }
 .hid-wt span {
   flex: 1;
   min-width: 0;
-}
-.hid-wt svg.i {
-  --icon: 12px;
 }
 .hid-h {
   display: flex;
@@ -125,6 +449,9 @@
   gap: 7px;
   padding: 3px 4px 3px 23px;
 }
+.hid-h + .hint {
+  margin: 4px 8px 6px 23px;
+}
 .hid-r .t {
   flex: 1;
   min-width: 0;
@@ -140,8 +467,12 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  /* The whole row, its Hide button included. */
-  .root-h:has(> .root-t:not(.off)):hover,
+  /* A Project's whole row, its Hide button included. */
+  .fp-project:has(> .fp-row:enabled):hover,
+  .fp-group-h:hover,
+  .fp-worktree:hover,
+  .fp-crumb:not(.here):hover,
+  .fp-clear:hover,
   .hid-h:hover,
   .wt:hover,
   .tr:not(.note):hover {
@@ -150,6 +481,17 @@
   .tr.on:hover {
     background: var(--surface);
   }
+  .fp-item:hover {
+    background: var(--surface-2);
+  }
+  /* Hide shows on the row the pointer is on. */
+  .fp-project > .btn {
+    opacity: 0;
+  }
+  .fp-project:hover > .btn,
+  .fp-project > .btn:focus-visible {
+    opacity: 1;
+  }
 }
 
 /* Icons last, in rising specificity: chevrons turn when their row is expanded. */
@@ -157,15 +499,35 @@
   --icon: 14px;
   color: var(--text-3);
 }
-.root-t > svg.i:first-child,
-.hid-h > svg.i:first-child {
+.hid-wt svg.i {
+  --icon: 12px;
+}
+.fp-crumb-at > svg.i {
+  --icon: 10px;
+  color: var(--text-3);
+}
+.fp-row > svg.i:last-child {
+  --icon: 12px;
+  color: var(--text-3);
+}
+.fp-item > svg.i:first-child {
+  color: var(--accent);
+}
+.fp-all > svg.i:first-child {
+  color: var(--text-3);
+}
+.fp-group-h > svg.i:nth-child(2) {
+  color: var(--text-3);
+}
+.hid-h > svg.i:first-child,
+.fp-group-h > svg.i:first-child {
   --icon: 12px;
 }
 .wt > svg.i:first-child {
   --icon: 10px;
 }
-.root-t > svg.i:first-child,
 .hid-h > svg.i:first-child,
+.fp-group-h > svg.i:first-child,
 .wt > svg.i:first-child,
 .tr.dir > svg.i:first-child {
   color: var(--text-3);
@@ -174,12 +536,34 @@
 .tr.dir > svg.i:first-child {
   --icon: 10px;
 }
-.root-t.off > svg.i:first-child {
+.fp-item[role="menuitemradio"] > svg.i:first-child {
   visibility: hidden;
 }
-.root-t[aria-expanded="true"] > svg.i:first-child,
+.fp-item[aria-checked="true"] > svg.i:first-child {
+  visibility: visible;
+}
+.fp-acts .btn[aria-pressed="true"] svg.i {
+  color: var(--accent);
+}
 .hid-h[aria-expanded="true"] > svg.i:first-child,
+.fp-group-h[aria-expanded="true"] > svg.i:first-child,
 .wt[aria-expanded="true"] > svg.i:first-child,
 .tr.dir[aria-expanded="true"] > svg.i:first-child {
   transform: rotate(90deg);
+}
+.fp-project > .fp-row:disabled > svg.i:last-child {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-level,
+  .fp-menu {
+    animation: none;
+  }
+  .hid-h > svg.i:first-child,
+  .fp-group-h > svg.i:first-child,
+  .wt > svg.i:first-child,
+  .tr.dir > svg.i:first-child {
+    transition: none;
+  }
 }

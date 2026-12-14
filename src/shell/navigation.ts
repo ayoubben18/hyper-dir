@@ -25,7 +25,7 @@ export type Navigate = {
   /** The Projects panel with the add card open, on `request`'s folder when given. */
   addProject: (request?: AddRequest) => void;
   closeAddCard: () => void;
-  /** The Files tree, expanded and scrolled to `reveal`. */
+  /** The Files panel, scrolled to `reveal`'s folder once its Worktree's tree shows. */
   revealInFiles: (reveal: Reveal) => void;
   /** The Projects panel, scrolled to the card of the Project at `path`. */
   revealProject: (path: string) => void;

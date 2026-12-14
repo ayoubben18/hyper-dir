@@ -27,8 +27,8 @@ test("the sidebar opens on Files, and a rail button toggles its panel", () => {
 
 test("leaving a panel drops where it pointed: its reveal and its add card", () => {
   const { now, go } = navigation();
-  go((n) => n.revealInFiles({ kind: "project", path: "/code/app" }));
-  expect(now()).toEqual({ mode: "files", reveal: { kind: "project", path: "/code/app" } });
+  go((n) => n.revealInFiles({ worktree: "/code/app", folder: "src" }));
+  expect(now()).toEqual({ mode: "files", reveal: { worktree: "/code/app", folder: "src" } });
   go((n) => n.toggle("projects"));
   go((n) => n.toggle("files"));
   expect(now()).toEqual({ mode: "files", reveal: null });
