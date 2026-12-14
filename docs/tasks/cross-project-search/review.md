@@ -26,7 +26,7 @@
 - [reusability-inspector] `live.rs` coalescing vs `git_status`'s scheduler — per-Window pending changes vs per-Worktree recompute
 
 ## Architecture sync
-Applied (commit below): search seam and Worktree files `listed`/`open` → settled (both Checks print nothing); tech-stack Events heading names the per-Window events; CONTEXT.md gains **Search panel**.
+Applied (commit 2d6b1da): search seam and Worktree files `listed`/`open` → settled (both Checks print nothing); tech-stack Events heading names the per-Window events; CONTEXT.md gains **Search panel**.
 
 Open ⬜
 - **Core bridge: request-and-answer hook not in the interface** — `useFoundInLines(lines, query)` (`src/core/search.ts`) calls a command per args and drops stale replies; `docs/seams/core-bridge.md` lists only resources, `useCommand` and `useCoreEvent`. The doc is at 399/400 words, so documenting it needs a cut → `/update-architecture`.
