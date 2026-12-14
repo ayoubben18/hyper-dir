@@ -98,9 +98,12 @@ test("each option opens a Window for its Opening and an open Window is focused o
   fireEvent.click(screen.getByRole("button", { name: /^This project/ }));
   fireEvent.click(screen.getByRole("button", { name: /^This worktree/ }));
   fireEvent.click(screen.getByRole("button", { name: /^This file/ }));
+  const group = screen.getByRole("button", { name: "Tick projects to open together" });
+  expect((group as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByRole("checkbox", { name: "api" }));
+  expect(screen.getByRole("button", { name: "Open 1 project in a new window" })).toBeTruthy();
   fireEvent.click(screen.getByRole("checkbox", { name: "app" }));
-  fireEvent.click(screen.getByRole("button", { name: "Open 2 in a new window" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open 2 projects in a new window" }));
   await waitFor(() => expect(opened).toHaveLength(5));
   expect(opened).toEqual([
     { kind: "everything" },
