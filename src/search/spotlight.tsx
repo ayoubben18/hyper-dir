@@ -143,12 +143,7 @@ function Panel({ shown, results, asked, onClose }: PanelProps) {
       : scopedProject.name
     : "all projects";
 
-  const openEntry = (
-    entry: NameEntry | ContentEntry,
-    worktree: string,
-    line: number | null,
-    how: How,
-  ) => {
+  const openEntry: OpenResult = (entry, worktree, line, how) => {
     open(entry, worktree, line, how);
     onClose();
   };
@@ -272,13 +267,21 @@ function how(event: MouseEvent, keep: boolean): How {
   return { keep, beside: event.metaKey };
 }
 
+/** Opens one copy of a result: in `worktree`, at `line` when it has one. */
+type OpenResult = (
+  entry: NameEntry | ContentEntry,
+  worktree: string,
+  line: number | null,
+  how: How,
+) => void;
+
 /**
  * Opens a result: the Preview tab at `line` in the focused Split (`keep` keeps it, `beside`
  * opens it in the next Split). A content result fills that Split's Find with the query.
  */
-function useOpen(search: Search) {
+function useOpen(search: Search): OpenResult {
   const open = useCommand((c) => c.windowViewOpen);
-  return (entry: NameEntry | ContentEntry, worktree: string, line: number | null, how: How) => {
+  return (entry, worktree, line, how) => {
     const file = { worktree, path: entry.path };
     if (entry.kind === "content") askFind(file, queryOf(search));
     void open.run({ ...file, line, where: how.beside ? "beside" : "here", keep: how.keep });
@@ -463,12 +466,7 @@ type ResultRowProps = {
   /** The keyboard selection's `pick`. */
   selected: number | null;
   onOpen: (how: How) => void;
-  onChip: (
-    entry: NameEntry | ContentEntry,
-    worktree: string,
-    line: number | null,
-    how: How,
-  ) => void;
+  onChip: OpenResult;
 };
 
 function ResultRow({ row, projects, many, first, selected, onOpen, onChip }: ResultRowProps) {
