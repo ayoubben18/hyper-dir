@@ -41,6 +41,10 @@ export function Shell() {
   };
 
   useSearchOpen(view.status === "ready" ? view.data : null, mode, setMode);
+  useLanding(view.status === "ready" ? view.data : null, (landed) => {
+    setReveal(landed);
+    setMode("files");
+  });
   const askSearch = (changes: SearchChanges) => {
     setMode("search");
     setSearchAsked((asked) => asked + 1);
@@ -94,7 +98,7 @@ export function Shell() {
           onPopover={() => setPopover((open) => !open)}
           onProject={(path) => {
             setLastProject(path);
-            setReveal({ path });
+            setReveal({ kind: "project", path });
             setMode("files");
           }}
         />
@@ -126,6 +130,19 @@ export function Shell() {
 function currentProject(view: WindowView): string | null {
   const shown = view.splits[view.focused]?.tab;
   return view.tabs.find((tab) => tab.file.worktree === shown?.worktree)?.project ?? null;
+}
+
+/** Calls `onLanding` once per folder the core lands this Window on (`landing.at`). */
+function useLanding(view: WindowView | null, onLanding: (reveal: Reveal) => void) {
+  const landing = view?.landing;
+  const landed = useRef<number | null>(null);
+  const latest = useRef(onLanding);
+  latest.current = onLanding;
+  useEffect(() => {
+    if (!landing || landed.current === landing.at) return;
+    landed.current = landing.at;
+    latest.current({ kind: "folder", worktree: landing.worktree, folder: landing.folder });
+  }, [landing]);
 }
 
 /**

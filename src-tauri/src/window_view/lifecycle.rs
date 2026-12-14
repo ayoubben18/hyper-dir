@@ -1,43 +1,22 @@
 //! The native Windows, one per stored Window view: opened at launch for every stored view
-//! (or one showing everything), opened by `open`, and closed by the user, which drops the
+//! (or one showing everything), opened by `open` with the view `reach` seeds, and closed by the user, which drops the
 //! view unless it is the last Window. A quit (⌘Q, the Dock, logout) terminates the app
 //! without asking any Window to close, so it sends no `CloseRequested` and every view
 //! survives it. `tauri-plugin-window-state` restores each Window's frame by label.
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use std::path::PathBuf;
 use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
 };
 use tauri_specta::Event;
 
-use super::view::{OpenTarget, Place, WindowView};
-use super::visibility::{Hideable, Visibility};
-use super::{WindowViewState, not_registered, registered};
+use super::WindowViewState;
+use super::view::WindowView;
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
-use crate::registry::{Registry, RegistryState};
+use crate::registry::RegistryState;
 use crate::revision;
-use crate::worktree_files;
-
-/// What a new Window shows.
-#[derive(Debug, Clone, Deserialize, Type)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum Opening {
-    /// Every Project; newcomers show.
-    Everything,
-    /// One Project with all its Worktrees.
-    Project { path: PathBuf },
-    /// One Worktree of a Project.
-    Worktree { path: PathBuf },
-    /// One Worktree, with `folder` (relative) expanded in its tree.
-    Folder { worktree: PathBuf, folder: PathBuf },
-    /// One Worktree, with the file (relative) as a kept Tab.
-    File { worktree: PathBuf, path: PathBuf },
-    /// Several Projects, each with all its Worktrees.
-    Group { paths: Vec<PathBuf> },
-}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 pub struct OpenWindow {
@@ -82,12 +61,9 @@ pub fn restore(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Makes a Window view for `opening` and its Window, cascaded from the focused Window.
-/// Paths are checked against the Registry (`notRegistered`); a file or folder is confined
-/// to its Worktree first.
-pub fn open(app: &AppHandle, opening: Opening) -> CoreResult<String> {
+/// Stores `view` for a new Window and opens it, cascaded from the focused Window.
+pub fn open(app: &AppHandle, view: WindowView) -> CoreResult<String> {
     let registry = app.state::<RegistryState>().current();
-    let view = seeded(app, &registry, opening)?;
     let state = app.state::<WindowViewState>();
     // A Window still closing has dropped its view but keeps its label a moment longer.
     let open: Vec<String> = app.webview_windows().into_keys().collect();
@@ -176,62 +152,6 @@ pub fn refresh(app: &AppHandle, gone: Option<&str>) {
     *listed = next;
     drop(listed);
     let _ = WindowsChanged(windows(app)).emit(app);
-}
-
-/// The view a new Window starts from.
-fn seeded(app: &AppHandle, registry: &Registry, opening: Opening) -> CoreResult<WindowView> {
-    let mut view = WindowView::default();
-    match opening {
-        Opening::Everything => {}
-        Opening::Project { path } => {
-            registered(app, &Hideable::Project(path.clone()))?;
-            view.visibility = Visibility::only_projects([path]);
-        }
-        Opening::Group { paths } => {
-            if paths.is_empty() {
-                return Err(not_registered("a group names at least one Project".into()));
-            }
-            for path in &paths {
-                registered(app, &Hideable::Project(path.clone()))?;
-            }
-            view.visibility = Visibility::only_projects(paths);
-        }
-        Opening::Worktree { path } => {
-            let Some(project) = registry.owner_of(&path) else {
-                return Err(not_registered(format!(
-                    "{} is not a Worktree of a registered Project",
-                    path.display()
-                )));
-            };
-            view.visibility = Visibility::only_worktree(project.path.clone(), path);
-        }
-        Opening::Folder { worktree, folder } => {
-            let confined = worktree_files::confine(app, &worktree, &folder)?;
-            let project = confined.project().to_owned();
-            view.visibility = Visibility::only_worktree(project.clone(), worktree.clone());
-            let expanded = view.projects.entry(project).or_default();
-            expanded.open = true;
-            // `ancestors` ends with `""`, the Worktree's own row.
-            (expanded.folders.entry(worktree).or_default())
-                .extend(confined.relative().ancestors().map(PathBuf::from));
-        }
-        Opening::File { worktree, path } => {
-            let confined = worktree_files::confine(app, &worktree, &path)?;
-            let project = confined.project().to_owned();
-            view.visibility = Visibility::only_worktree(project.clone(), worktree.clone());
-            let target = OpenTarget {
-                worktree,
-                path: confined.relative().to_owned(),
-                line: None,
-                place: Place::Here,
-                keep: true,
-                view: None,
-                against: None,
-            };
-            view.open(project, target);
-        }
-    }
-    Ok(view)
 }
 
 /// The only place a native Window is built. A restored Window shows at once, its frame

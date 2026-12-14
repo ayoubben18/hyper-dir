@@ -9,6 +9,7 @@
 //! view changed is told.
 
 mod lifecycle;
+mod reach;
 mod view;
 mod visibility;
 
@@ -28,7 +29,13 @@ use crate::settings::{DiffStyle, SettingsChanged, SettingsState};
 use crate::store::Store;
 use crate::worktree_files;
 use crate::worktree_watch::WorktreeWatchState;
-pub use lifecycle::{OpenWindow, Opening, Windows, WindowsChanged};
+pub use lifecycle::{OpenWindow, Windows, WindowsChanged};
+pub use reach::Opening;
+#[expect(
+    unused_imports,
+    reason = "used by open_paths, mission 2 of open-from-cli"
+)]
+pub use reach::{Reach, reach};
 use view::WindowViews;
 pub use view::{
     OpenTarget, SearchChanges, SearchScope, SplitMode, SplitView, TabFile, WindowView,
@@ -88,7 +95,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
 /// Opens a new Window showing `opening` (see `Opening`) and returns its label.
 #[tauri::command]
 pub async fn window_open(app: AppHandle, opening: Opening) -> CoreResult<String> {
-    off_main(move || lifecycle::open(&app, opening)).await
+    off_main(move || reach::open(&app, opening)).await
 }
 
 /// Fronts the Window `label`.

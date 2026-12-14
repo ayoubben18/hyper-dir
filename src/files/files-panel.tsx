@@ -20,8 +20,13 @@ import { BranchName, headName } from "../shell/worktree-row";
 import { type Row, shownFolders, treeRows } from "./rows";
 import "./files.css";
 
-/** A request to expand one Project and scroll it into view; a new object for every request. */
-export type Reveal = { path: string };
+/**
+ * A request to scroll a row into view, a new object for every request: a Project (expanded
+ * too), or a folder the core landed on (`""` is the Worktree's row), once its row is listed.
+ */
+export type Reveal =
+  | { kind: "project"; path: string }
+  | { kind: "folder"; worktree: string; folder: string };
 
 export function FilesPanel({ reveal }: { reveal: Reveal | null }) {
   const shown = useShown();
@@ -63,13 +68,16 @@ function Tree({ shown, reveal }: { shown: Shown; reveal: Reveal | null }) {
 
   useEffect(() => {
     if (!reveal || revealed.current === reveal) return;
+    const index = rows.findIndex((row) => isRevealed(row, reveal));
+    // A landed folder's row shows once its listing and its parents' have loaded.
+    if (index < 0 && reveal.kind === "folder") return;
     revealed.current = reveal;
-    const index = rows.findIndex(
-      (row) => row.kind === "project" && row.project.path === reveal.path,
-    );
     const row = rows[index];
-    if (row?.kind !== "project") return;
-    if (!row.open && !row.project.missing) void expandProject.run(row.project.path, true);
+    if (!row) return;
+    if (row.kind === "project" && !row.open && !row.project.missing) {
+      void expandProject.run(row.project.path, true);
+    }
+    if (row.kind === "entry") setSelected(row.key);
     list.current?.reveal(index);
   }, [reveal, rows, expandProject]);
 
@@ -283,6 +291,12 @@ function TreeRow(props: TreeRowProps) {
         </p>
       );
   }
+}
+
+function isRevealed(row: Row, reveal: Reveal): boolean {
+  if (reveal.kind === "project") return row.kind === "project" && row.project.path === reveal.path;
+  if (reveal.folder === "") return row.kind === "worktree" && row.worktree.path === reveal.worktree;
+  return row.kind === "entry" && row.worktree === reveal.worktree && row.path === reveal.folder;
 }
 
 function folderKey({ worktree, folder }: FolderArgs): string {

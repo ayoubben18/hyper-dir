@@ -93,7 +93,8 @@ function ProjectCard({ project, shown, visibility, reveal }: ProjectCardProps) {
   const remove = useCommand((c) => c.registryRemove);
 
   useEffect(() => {
-    if (reveal?.path === project.path) card.current?.scrollIntoView({ block: "nearest" });
+    if (reveal?.kind === "project" && reveal.path === project.path)
+      card.current?.scrollIntoView({ block: "nearest" });
   }, [reveal, project.path]);
 
   return (

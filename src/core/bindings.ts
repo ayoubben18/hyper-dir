@@ -608,6 +608,15 @@ export type Hunk = {
 	newLines: number,
 };
 
+/**  A folder `reach` (or a `folder` Opening) landed on. */
+export type Landing = {
+	worktree: string,
+	/**  Relative; `""` is the Worktree's own row. */
+	folder: string,
+	/**  New for every landing, so landing on the same folder again scrolls again. */
+	at: number,
+};
+
 /**  A type change shows as `M`, a copy as `A`. */
 export type Letter = "M" | "A" | "D" | "R" | "?" | "U";
 
@@ -699,7 +708,10 @@ export type Opening =
 { kind: "project"; path: string } | 
 /**  One Worktree of a Project. */
 { kind: "worktree"; path: string } | 
-/**  One Worktree, with `folder` (relative) expanded in its tree. */
+/**
+ *  One Worktree, landed on `folder` (relative): it and its ancestors expanded, scrolled
+ *  into view.
+ */
 { kind: "folder"; worktree: string; folder: string } | 
 /**  One Worktree, with the file (relative) as a kept Tab. */
 { kind: "file"; worktree: string; path: string } | 
@@ -1257,6 +1269,11 @@ export type WindowView_Serialize = {
 	 */
 	shown: ShownProject[],
 	search: Search_Serialize,
+	/**
+	 *  The folder last landed on, for the Files tree to scroll into view. Never read back
+	 *  from disk, so a relaunch does not land again.
+	 */
+	landing?: Landing,
 };
 
 /**  The open Windows, by label. */

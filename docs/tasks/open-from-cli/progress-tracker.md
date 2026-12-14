@@ -1,6 +1,6 @@
 # Task: Open from CLI
 
-**Status**: Validated
+**Status**: In dev
 **Type**: Full-stack
 **Created**: 2026-12-13
 **Roadmap**: mac-daily-driver (depends on project-registry, window-views)
@@ -46,7 +46,7 @@ open_paths: registry::register (if needed) → Opening per path → window_view:
 Hand-written (tweak to existing UI; prototype-ui skipped). Settings panel gains a "Command line and Finder" section in the panel's existing row style: row "`hd` command" with status text and Install / Uninstall button; row "Finder Quick Action" likewise. Install errors (prompt cancelled, write failed) show under the row. The add card gains no new UI: it opens with the path filled and runs inspection.
 
 ## Missions
-- [ ] Mission 1: Reach a Window for a target — verify: build
+- [x] Mission 1: Reach a Window for a target — verify: build
   - `window_view`: `Opening::folder(worktree, folder)` (visibility as `worktree`); `reach(app, Reach::show(Opening))` (seam `Reach`; always-on adds `lastUsed`): find the matching view per the seam rule, focus it or call `open`, then land (`folder` expanded up to the folder and scrolled into view; `file` opened as a kept Tab)
   - UI: the Files tree scrolls a landed folder into view (reuse the rail-avatar reveal)
   - `bridge.rs`, `pnpm bindings` if a type changed
@@ -63,7 +63,14 @@ Hand-written (tweak to existing UI; prototype-ui skipped). Settings panel gains 
   - tech-stack: commands, events, resources, the `/usr/local/bin/hd` and `~/Library/Services` constraints
 
 ## Mission Summaries
-_Filled in as each mission completes._
+### Mission 1: Reach a Window for a target
+- **Files**: `src-tauri/src/window_view/reach.rs` (new), `window_view/{mod,lifecycle,view}.rs`, `src/core/bindings.ts`, `src/files/files-panel.tsx`, `src/shell/shell.tsx`, `src/shell/projects-panel.tsx`, `docs/seams/window-view.md`, `docs/architecture/tech-stack.md`
+- **Built**: `reach.rs` owns `Opening` (moved from `lifecycle.rs`) and a private `Target` (an Opening checked against the Registry: its visibility, a file's Project, where it lands), with the matching rule `shown_exactly_by` (visibility equals what opening the target gives; a `file` also matches `only_projects([its Project])`; a target hiding no Project, `everything`, never matches). `reach` focuses the first match and lands there through `change` + `follow`, else `lifecycle::open(app, target.seed())`; `window_open` now goes through `reach::open`, and `lifecycle::open` takes a seeded `WindowView`. Landing: `folder` → `WindowView::land_on` (Project row open, folder and every ancestor expanded, extracted from the old seed code) and sets `WindowView.landing = { worktree, folder, at: revision::next() }`; `file` → `WindowView::open` with a kept `OpenTarget` (place `here`). The UI learns through the stored view, not an event (an event to a Window still loading is lost): `landing` is serialized to the UI but `skip_deserializing`, so a relaunch never lands again. `Shell`'s `useLanding` turns each new `at` into a folder `Reveal` and shows Files; `Reveal` is now `{ kind: "project", path } | { kind: "folder", worktree, folder }`, and the tree waits for the landed folder's row (listings load), selects it and scrolls it in through the rail reveal's `list.reveal(index)`.
+- **Verified**: `build` — `cargo fmt --check` ok; `cargo clippy --all-targets -D warnings` ok; `cargo test` 95 passed (incl. `committed_bindings_are_current`); `pnpm bindings` diff only adds `Landing`, `WindowView_Serialize.landing?` and the `folder` doc; `pnpm typecheck`, `pnpm lint`, `pnpm build` ok; `pnpm test` 37 passed; window-view and core-bridge seam greps clean; `check-docs` 0 failing
+- **Tests changed**: none (`landing` is optional in TS, so no WindowView literal needed it)
+- **Integrates with**: `window_view::reach(app: &AppHandle, reach: Reach) -> CoreResult<String>` (the label); `pub enum Reach { Show(Opening) }`; `Opening::{Everything, Project { path }, Worktree { path }, Folder { worktree, folder }, File { worktree, path }, Group { paths }}` (folder/file paths relative to the Worktree, or absolute inside it: `confine` handles both). `reach` builds native Windows: call it off the main thread (as `window_open` does with `off_main`). To emit to the reached Window: `SomeEvent(..).emit_to(app, label.as_str())` (as `change` does with `WindowViewChanged`); note a Window `reach` just opened may not be listening yet.
+- **Shortcuts**: `#[expect(dead_code)]` on `Reach` and `reach`, `#[expect(unused_imports)]` on `pub use reach::{Reach, reach}` in `window_view/mod.rs` — all "used by open_paths, mission 2"; Mission 2 must remove them. `projects-panel.tsx` only narrowed its `reveal` check to the new union (Sidebar still passes it `null`).
+- **Gotchas**: an event emitted to a freshly opened Window is lost before its UI listens — Mission 2's `AddProjectRequested` to a Window `reach` just opened needs the same care (stored state or a delayed/acknowledged emit). Matching is by exact stored visibility: a Window whose user hid or showed anything since it opened no longer matches, and a new one opens.
 
 ## Protected
 _Filled in by the protect step after the last mission._

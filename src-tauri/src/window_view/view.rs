@@ -9,6 +9,7 @@ use tauri_specta::Event;
 use super::visibility::{ShownProject, Visibility};
 use crate::git::Against;
 use crate::registry::Registry;
+use crate::revision;
 use crate::settings::DiffStyle;
 use crate::store::Persisted;
 
@@ -33,6 +34,22 @@ pub struct WindowView {
     /// kept but are not drawn.
     pub shown: Vec<ShownProject>,
     pub search: Search,
+    /// The folder last landed on, for the Files tree to scroll into view. Never read back
+    /// from disk, so a relaunch does not land again.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub landing: Option<Landing>,
+}
+
+/// A folder `reach` (or a `folder` Opening) landed on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Landing {
+    pub worktree: PathBuf,
+    /// Relative; `""` is the Worktree's own row.
+    pub folder: PathBuf,
+    /// New for every landing, so landing on the same folder again scrolls again.
+    pub at: u32,
 }
 
 impl Default for WindowView {
@@ -47,6 +64,7 @@ impl Default for WindowView {
             visibility: Visibility::default(),
             shown: Vec::new(),
             search: Search::default(),
+            landing: None,
         }
     }
 }
@@ -345,6 +363,21 @@ impl WindowView {
         if shown.view == SplitView::Diff {
             shown.against = target.against.unwrap_or_default();
         }
+    }
+
+    /// Expands `folder` (confined to `worktree` of `project`) with its ancestors up to the
+    /// Worktree's row and the Project's row, and lands on it.
+    pub fn land_on(&mut self, project: PathBuf, worktree: PathBuf, folder: PathBuf) {
+        let expanded = self.projects.entry(project).or_default();
+        expanded.open = true;
+        // `ancestors` ends with `""`, the Worktree's own row.
+        (expanded.folders.entry(worktree.clone()).or_default())
+            .extend(folder.ancestors().map(PathBuf::from));
+        self.landing = Some(Landing {
+            worktree,
+            folder,
+            at: revision::next(),
+        });
     }
 
     pub fn keep(&mut self, file: &TabFile) {
