@@ -6,15 +6,7 @@
 - [reusability-inspector] one test fixture `Registry::of(&[(project, worktrees)])` (first Worktree Main) replaces three copies of the Worktree JSON — src-tauri/src/registry/project.rs, window_view/{visibility,view}.rs, worktree_files/confine.rs
 
 ## Open — need your judgment ⬜
-### [cleaner-architecture] What a new Window shows is decided in `lifecycle.rs`, behind an `AppHandle`
-- **Files**: src-tauri/src/window_view/lifecycle.rs (`seeded`, `Opening`), window_view/mod.rs (`registered`), worktree_files/confine.rs (`confine` / `within`)
-- **Why it matters**: `seeded` holds Window view rules (visibility per Opening, a `folder` Opening expanding its ancestors, a `file` Opening as a kept Tab, an empty `group` refused) that need no Window, yet take an `AppHandle`, so none of them is tested (`## Protected` covers only the `Visibility` constructors). It also reads the Registry three times per Opening, and builds a `Hideable::Project` only to check registration.
-- **Suggested change**: `lifecycle::open` confines `file` / `folder` paths against the one Registry snapshot; a pure `WindowView::opening(opening, confined, &Registry) -> CoreResult<WindowView>` in `view.rs` seeds visibility, folders and the kept Tab, tested in-process. Optionally expose `within` with a Registry snapshot (a worktree-files seam change).
-
-### [reusability-inspector] The "not registered" check is still written inline beside its new helper
-- **Files**: src-tauri/src/window_view/lifecycle.rs (`seeded`, `Opening::Worktree` arm), window_view/mod.rs (`window_view_expand_project`), helpers `registered` / `not_registered` in mod.rs
-- **Why it matters**: the same check and message live in three places in `window_view` (plus `confine.rs`); `seeded` re-reads the Registry through `registered(app, …)` while holding a snapshot, so one Opening can be checked against two snapshots.
-- **Suggested change**: let the helper take `&Registry` and return the match (`registered_project`, `registered_owner`), and call it from `seeded`, `window_view_adopt` and `window_view_expand_project`. Changes the helper's signature; pairs with the finding above.
+- none left; see Resolved below
 
 ## Clean lenses
 - slop-defender: no further findings. Checked: full diff of window_view/, menu.rs, bridge.rs, lib.rs, src/shell, src/files, src/git, src/reader, src/core; every test maps to a `## Protected` UC.
@@ -57,9 +49,10 @@ Applied ✅ (`refactor(window-views): PR review fixes`):
 - [rules] removed a test comment naming a parameter `before()` does not have — window_view/visibility.rs
 - [rules] boolean `registry(linked, api)` test helper replaced by named fixtures `app`, `app_and_api`, `app_with_feat`, `app_with_feat_and_api` — window_view/view.rs
 
-### ⬜ [rules] Hide / Show failure labels written two ways
-- **Files**: src/files/files-panel.tsx (`[command, "Not hidden"]` table), src/shell/projects-panel.tsx (`failure === hide.error ? "Not hidden" : "Not shown"`)
-- **Why it matters**: one rule (failed command → label) in two shapes; a new visibility command or reworded label is edited twice.
-- **Suggested change**: use one style in both panels, or leave it (two lines each).
-
 Security: clean. Capability `"windows": ["*"]` adds no risk (every Window loads the bundled app under `default-src 'self'`); `window_open`, hide, show and adopt check every path against the Registry, `file` / `folder` through `confine`; labels are made in the core.
+
+## Resolved after review ✅ (refactor/window-view-core)
+- [cleaner-architecture] what a new Window shows: already pure since open-from-cli (`reach::Target::of(&Registry, Opening)`, one snapshot, `seed`); now tested in-process (refusals, folder landing, file as kept Tab) — e06c1b4
+- [reusability-inspector] "not registered": one `registered_project` / `registered_owner(&Registry, path)` pair, used by `Target`, `window_view_expand_project`, `window_view_adopt` and `registered_in` — e06c1b4
+- [rules] Hide / Show failure labels: one `useVisibility()` hook (`src/shell/shown.ts`) gives both panels hide, show and the label — 283fe3f
+- PR review (#19): clean — seams 0 · rules 0 · security 0

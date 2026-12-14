@@ -13,7 +13,7 @@ use tauri_specta::Event;
 const CLOSE_WINDOW: &str = "close-window";
 
 /// A menu item the focused Window handles itself, or an action the menu bar icon and the
-/// Search hotkey ask of a Window (`window_view::request`).
+/// Search hotkey ask of a Window (`Reach::Ask`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum MenuAction {

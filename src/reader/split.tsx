@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   type Change,
   gitStatus,
+  MOST_SPLITS,
   type Registry,
   type Split,
   type SplitMode,
@@ -19,8 +20,6 @@ import { type Find, NO_QUERY, useAskedFind } from "./find";
 import { drawnTabs, identityStyle, labelOf, sameFile, showHere, tabKey } from "./labels";
 import { isMarkdown } from "./markdown";
 import { Seg } from "./seg";
-
-export const MOST_SPLITS = 3;
 
 type SplitPaneProps = { view: WindowView; registry: Registry; split: Split; index: number };
 
@@ -96,7 +95,9 @@ export function SplitPane({ view, registry, split, index }: SplitPaneProps) {
             className="btn ghost sm"
             disabled={view.splits.length >= MOST_SPLITS}
             aria-label="Split"
-            title={view.splits.length >= MOST_SPLITS ? "Up to 3 splits" : "Split (⌘\\)"}
+            title={
+              view.splits.length >= MOST_SPLITS ? `Up to ${MOST_SPLITS} splits` : "Split (⌘\\)"
+            }
             onClick={() => void addSplit.run()}
           >
             <Icon name="split" />
@@ -201,9 +202,7 @@ function ViewSwitch({ split, index, change }: { split: Split; index: number; cha
       name={`view-${index}`}
       value={split.view}
       options={options}
-      onChange={(view) =>
-        void setView.run(index, view, view === "diff" ? "all" : split.against, split.style)
-      }
+      onChange={(view) => void setView.run(index, { view })}
     />
   );
 }

@@ -68,7 +68,7 @@ function DiffBody({
   narrow,
   ...props
 }: DiffViewProps & { diff: FileDiff; style: DiffStyle; narrow: boolean }) {
-  const { file, split, index } = props;
+  const { file, index } = props;
   const setView = useCommand((c) => c.windowViewSplitView);
   const bar = (children?: ReactNode) => (
     <DiffBar diff={diff} {...props}>
@@ -84,7 +84,7 @@ function DiffBody({
         <button
           type="button"
           className="btn sm"
-          onClick={() => void setView.run(index, "file", split.against, split.style)}
+          onClick={() => void setView.run(index, { view: "file" })}
         >
           Show file
         </button>
@@ -186,7 +186,7 @@ function DiffBar({
           name={`against-${index}`}
           value={split.against}
           options={AGAINST}
-          onChange={(against) => void setView.run(index, "diff", against, split.style)}
+          onChange={(against) => void setView.run(index, { against })}
         />
       )}
       {diff.added + diff.removed > 0 && (

@@ -1,9 +1,11 @@
 import { useMemo } from "react";
 import {
+  type Hideable,
   type Project,
   type Registry,
   type ResourceState,
   registry,
+  useCommand,
   useResource,
   type WindowView,
   type Worktree,
@@ -50,4 +52,16 @@ export function useShown(): ResourceState<Shown> {
     if (projects.status !== "ready" || view.status !== "ready") return { status: "loading" };
     return { status: "ready", data: shownIn(projects.data, view.data) };
   }, [projects, view]);
+}
+
+/** Hide and Show in the calling Window; `failure` labels the one that failed, if any. */
+export function useVisibility() {
+  const hide = useCommand((c) => c.windowViewHide);
+  const show = useCommand((c) => c.windowViewShow);
+  const error = hide.error ?? show.error;
+  return {
+    hide: (target: Hideable) => void hide.run(target),
+    show: (target: Hideable) => void show.run(target),
+    failure: error && `${error === hide.error ? "Not hidden" : "Not shown"}: ${error.message}`,
+  };
 }

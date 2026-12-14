@@ -15,6 +15,7 @@ pub const BINDINGS_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../src/cor
 pub fn builder() -> Builder<Wry> {
     Builder::<Wry>::new()
         .error_handling(ErrorHandlingMode::Result)
+        .constant("MOST_SPLITS", window_view::MOST_SPLITS)
         .commands(collect_commands![
             settings::settings_get,
             settings::settings_update,

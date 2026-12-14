@@ -6,11 +6,6 @@
 - [reusability-inspector] one `Reveal` type, in `src/files/files-panel.tsx`; `projects-panel.tsx` imports it
 
 ## Open — need your judgment ⬜
-### [cleaner-architecture] Followed paths updated per command; a replaced Preview tab's path is never released
-- **Files**: src-tauri/src/window_view/mod.rs (`window_view_open`, `_close_tab`, `_expand`, `follow`), window_view/view.rs (`WindowView::open`)
-- **Why it matters**: open an ignored file in Worktree A as the Preview tab, then single-click a file in Worktree B: the A file stays a Followed path for the Window's life, producing watcher events and re-reads for a file nothing shows. Each command must know which Worktrees a rule touched.
-- **Suggested change**: make `change` the one place that pushes follow sets: diff `read_paths` per (Project, Worktree) before and after the closure and call `follow` for each changed set (empty when none left); drop the per-command calls.
-
 ### [cleaner-architecture] Find on rendered Markdown is three exports the caller wires up
 - **Files**: src/reader/find/rendered.ts (`useFoundRendered`, `paintFound`), find/find-bar.tsx (`useCurrentMatch`), src/reader/markdown/index.tsx:87-90
 - **Why it matters**: the ordering, effect dependencies and cleanup of painting are Find internals living in the Markdown module; `paintFound` and `useFoundRendered` have one caller and are always used together.
@@ -43,14 +38,14 @@ Applied in place (commit 44f79e6): tech-stack opener use, Highlighter → settle
 ## PR review
 PR #6. Applied (refactor(file-reader): PR review fixes): `file_read` returns `binary` for a non-regular file instead of blocking on a FIFO [security]; one `touches(path)` stale check for `file` and `filesExist` [rules]; `showHere` / `tabKey` in `labels.ts` replace three inline copies each [rules]; `search.md` records Find's UI-side matcher under **Exceptions** [seams].
 
-### ⬜ [rules] The three-Split limit lives in two places
-- **Files**: src/reader/split.tsx:9 (`MOST_SPLITS = 3`, "Up to 3 splits"), src-tauri/src/window_view/view.rs:116 (`SPLITS = 3`)
-- **Why it matters**: change one and the Split button enables against a limit the core no longer applies.
-- **Suggested change**: let the core own it (e.g. a `canSplit` field on the view) and drop the UI copy.
-
 ### ⬜ [rules] Two modules each ask git which paths it ignores
 - **Files**: src-tauri/src/worktree_files/folder.rs (`mark_ignored`), src-tauri/src/window_view/mod.rs (`follow`)
 - **Why it matters**: both know to discover the repository from the Project and query a Worktree; a change to how ignore marks resolve needs two edits.
 - **Suggested change**: one Worktree files function "ignored paths of a Worktree" that both call (changes that seam's interface).
 
 Seams: clean after the fix. Security: clean after the fix (confinement, `external_open` scheme check, sanitizer, CSP and capabilities verified).
+
+## Resolved after review ✅ (refactor/window-view-core)
+- [cleaner-architecture] Followed paths: `WindowViews::change` returns every Worktree whose read paths changed and `window_view::change` hands those over again (released ones as empty); the per-command `follow` calls are gone; a replaced Preview tab now releases its path (tested) — 0c4074e
+- [rules] three-Split limit: the core exports `MOST_SPLITS` through the bindings; `split.tsx` and the Changes overview read it from `src/core` — 368b4fe
+- PR review (#19): clean — seams 0 · rules 0 · security 0

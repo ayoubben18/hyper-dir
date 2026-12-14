@@ -5,7 +5,7 @@ import { AddProject } from "./add-project";
 import { ProjectAvatar } from "./avatar";
 import { Icon } from "./icons";
 import { plural } from "./plural";
-import { useShown } from "./shown";
+import { useShown, useVisibility } from "./shown";
 import { headName, WorktreeRow } from "./worktree-row";
 
 type ProjectsPanelProps = {
@@ -19,8 +19,7 @@ type ProjectsPanelProps = {
 export function ProjectsPanel({ adding, onAdding, addRequest, reveal }: ProjectsPanelProps) {
   const state = useShown();
   const refresh = useCommand((c) => c.registryRefresh);
-  const hide = useCommand((c) => c.windowViewHide);
-  const show = useCommand((c) => c.windowViewShow);
+  const visibility = useVisibility();
 
   if (state.status === "loading") return null;
   if (state.status === "error") {
@@ -29,11 +28,6 @@ export function ProjectsPanel({ adding, onAdding, addRequest, reveal }: Projects
   const { projects } = state.data.registry;
   const hidden = state.data.hiddenProjects.length;
   const shownWorktrees = new Map(state.data.projects.map((p) => [p.path, p.worktrees]));
-  const visibility = {
-    hide: (target: Hideable) => void hide.run(target),
-    show: (target: Hideable) => void show.run(target),
-  };
-  const failure = hide.error ?? show.error;
   return (
     <div className="side-scroll pms">
       <div className="pm-top">
@@ -60,11 +54,7 @@ export function ProjectsPanel({ adding, onAdding, addRequest, reveal }: Projects
           either way.
         </small>
         {refresh.error && <p className="error">Not refreshed: {refresh.error.message}</p>}
-        {failure && (
-          <p className="error">
-            {failure === hide.error ? "Not hidden" : "Not shown"}: {failure.message}
-          </p>
-        )}
+        {visibility.failure && <p className="error">{visibility.failure}</p>}
       </div>
       {adding && (
         <AddProject

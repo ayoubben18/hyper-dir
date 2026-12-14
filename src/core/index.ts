@@ -82,6 +82,7 @@ export {
   type Hideable,
   type MenuAction,
   type MenuRequest,
+  MOST_SPLITS,
   type OpenTarget,
   type Place,
   type ShownProject,

@@ -1,6 +1,7 @@
 import {
   type GitStatus,
   gitStatus,
+  MOST_SPLITS,
   type Project,
   type TabFile,
   useCommand,
@@ -8,7 +9,6 @@ import {
   type Worktree,
 } from "../core";
 import { sameFile } from "../reader/labels";
-import { MOST_SPLITS } from "../reader/split";
 import { ProjectAvatar } from "../shell/avatar";
 import { Icon } from "../shell/icons";
 import { plural } from "../shell/plural";

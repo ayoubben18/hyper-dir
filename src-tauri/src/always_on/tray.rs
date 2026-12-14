@@ -8,7 +8,6 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Wry};
 
 use super::{ask_last_used, toggle_search};
-use crate::blocking::detach;
 use crate::menu::MenuAction;
 use crate::window_view::{self, OpenWindow, Opening, Reach};
 
@@ -110,7 +109,7 @@ fn menu(app: &AppHandle, windows: &[OpenWindow], hotkey: Option<&str>) -> tauri:
         .build()
 }
 
-// Runs on the main thread; whatever may build a Window goes off it.
+// Runs on the main thread; `reach` queues whatever may build a Window.
 fn on_event(app: &AppHandle, event: MenuEvent) {
     let Some(action) = TrayAction::of(&event.id().0) else {
         return;
@@ -120,18 +119,8 @@ fn on_event(app: &AppHandle, event: MenuEvent) {
         TrayAction::Settings => ask_last_used(app, MenuAction::Settings),
         TrayAction::Focus(label) => window_view::focus(app, &label),
         TrayAction::Quit => app.exit(0),
-        TrayAction::NewWindow => {
-            let app = app.clone();
-            detach(move || {
-                let _ = window_view::open(&app, Opening::Everything);
-            });
-        }
-        TrayAction::ReopenLast => {
-            let app = app.clone();
-            detach(move || {
-                let _ = window_view::reach(&app, Reach::LastUsed);
-            });
-        }
+        TrayAction::NewWindow => window_view::reach(app, Reach::Show(Opening::Everything)),
+        TrayAction::ReopenLast => window_view::reach(app, Reach::LastUsed),
     }
 }
 

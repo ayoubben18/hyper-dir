@@ -11,11 +11,6 @@
 - **Why it matters**: re-recording the same combination saves the same `searchHotkey`, so `hotkey_changed` is false and nothing re-registers; the row stays "In use by another app" until the user picks another key and switches back, or relaunches. The sync logic (diff against last applied, unregister old, skip emit when unchanged) needs an `AppHandle`, so `## Protected` can't reach it.
 - **Suggested change**: move the diffing into `Applied::follow(settings, os: &mut impl AlwaysOnOs)` with a plugin adapter and a recording test adapter; retry registration when the status is `refused`. Decide the retry rule first (retry on every Settings save, or only on a hotkey write).
 
-### [cleaner-architecture] `reach` callers still own the off-main rule
-- **Files**: src-tauri/src/always_on/{mod.rs,tray.rs}, window_view/lifecycle.rs (`on_run_event`), open_paths/mod.rs
-- **Why it matters**: `reach` / `open` must run off the main thread; each caller wraps it in `detach` itself (now one helper, still four call sites). A new tray item or run-event arm that calls `reach` directly would hang the app.
-- **Suggested change**: a window-view seam entry `reach_detached(app, Reach, then)` that owns the thread and the dropped error. A seam interface change → `/extend-task` or a follow-up.
-
 ## Clean lenses
 - slop-defender: no findings. Checked: the full diff of always_on/, window_view/, menu.rs, settings/, lib.rs, bridge.rs, src/core/always-on.ts, src/shell/{shell,settings-panel,hotkey}, src/search/search-panel.tsx and tests; every test maps to a `## Protected` UC.
 - reusability-inspector: two findings, both applied. Checked: blocking.rs, menu.rs, lifecycle.rs, open_paths, integrations.ts, settings-panel.tsx, window-popover.tsx; greps for `off_main`, `spawn_blocking`, `is_focused`, `ActivationPolicy`, `Option<Option`.
@@ -45,3 +40,7 @@ Open ⬜:
 
 ## PR review
 PR review: clean (PR #12) · seams 0 · rules 0 · security 0. Seam Checks for always-on, window-view and core-bridge print nothing; security ledger clean for every changed file (plugin IPC commands not granted in `capabilities/default.json`; `menuRequest` is `skip_deserializing`; `prevent_exit` only on `code: None`).
+
+## Resolved after review ✅ (refactor/window-view-core)
+- [cleaner-architecture] off-main rule: `window_view::reach` now queues and returns; one seam-owned thread runs the queue in order. `Reach::Ask(action)` replaces reach-then-`request`; the four `detach` call sites are gone — e26f499
+- PR review (#19): clean — seams 0 · rules 0 · security 0

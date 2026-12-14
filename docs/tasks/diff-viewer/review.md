@@ -7,10 +7,7 @@
 - [reusability-inspector] `git/diff.rs` maps a raw status code to a Letter through `status::letter` instead of a second copy of the table — src-tauri/src/git/diff.rs, src-tauri/src/git/status.rs
 
 ## Open — need your judgment ⬜
-### [cleaner-architecture] `window_view_split_view` makes every caller resend the Split's other fields
-- **Files**: src-tauri/src/window_view/mod.rs (`window_view_split_view`), src-tauri/src/window_view/view.rs (`WindowView::set_view`); callers src/reader/split.tsx (ViewSwitch), src/reader/diff/index.tsx ("Show file", All / Staged / Not staged), src/reader/diff/text-diff.tsx (StyleSwitch)
-- **Why it matters**: each caller changes one of `view` / `against` / `style` but sends all three from its props. A click from a render taken before `WindowViewChanged` arrives resends an old `style` and restores an override a `diffStyle` change just cleared. "Switching to the Diff resets `against` to all" is applied both in `WindowView::open` and in ViewSwitch.
-- **Suggested change**: make the three arguments optional ("an absent argument keeps its value", as `window_view_git` does), move the `against` reset into `set_view`, and have each caller send only its own field; add a `view.rs` case where an absent `style` stays. Interface change: bindings, `docs/seams/window-view.md`, four call sites.
+- none left; see Resolved below
 
 ## Clean lenses
 - Checked: cleaner-architecture read the diff across content.rs, file_diff, git, settings, window_view, worktree_files and every touched UI file; slop-defender the same plus diff.css and the tests; reusability-inspector searched git/, reader/, git UI, settings panel and search panel for existing copies.
@@ -38,5 +35,9 @@ PR #10 — seams: clean · rules: 1 finding, applied · security: clean (every c
 - [rules] the Diff style options and the 620 px side-by-side minimum were copied into the Settings panel; both now live in `src/reader/diff/style.ts`, used by the Diff bar, the narrow check and the Settings row
 
 ### Open ⬜
-- none new; the open post-implementation finding (`window_view_split_view` resends every field) stands
+- none new
 - [seams, outside this diff] the theme-tokens Check matches `src/search/search.css:243` (`font-size: 0.9em`) while the seam says `settled` — from cross-project-search, on main
+
+## Resolved after review ✅ (refactor/window-view-core)
+- [cleaner-architecture] `window_view_split_view(split, changes)`: `SplitViewChanges` sends only what changes (absent keeps; `style: null` follows the Settings); switching to the Diff resets `against` in `set_view`; a stale click no longer restores a cleared override (tested) — a43f8ff
+- PR review (#19): clean — seams 0 · rules 0 · security 0

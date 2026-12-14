@@ -11,7 +11,7 @@ use crate::git::Against;
 use crate::menu::MenuAction;
 use crate::registry::Registry;
 use crate::revision;
-use crate::settings::DiffStyle;
+use crate::settings::{DiffStyle, present};
 use crate::store::Persisted;
 
 /// What one Window shows.
@@ -258,6 +258,22 @@ pub enum SplitView {
     Diff,
 }
 
+/// The fields of a Split's view to change; an absent field keeps its value, so a click
+/// rendered before the last change never restores what that change cleared.
+#[derive(Debug, Clone, Default, Deserialize, Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SplitViewChanges {
+    #[specta(optional)]
+    pub view: Option<SplitView>,
+    /// Which Diff the `diff` view reads.
+    #[specta(optional)]
+    pub against: Option<Against>,
+    /// The Diff style override; `null` follows the Settings again.
+    #[serde(deserialize_with = "present")]
+    #[specta(optional, type = Option<DiffStyle>)]
+    pub style: Option<Option<DiffStyle>>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum SplitMode {
@@ -298,8 +314,8 @@ pub enum Place {
     Beside,
 }
 
-/// Most Splits a Window view holds.
-const SPLITS: usize = 3;
+/// Most Splits a Window view holds; the UI reads it from the bindings.
+pub const MOST_SPLITS: usize = 3;
 
 /// Context lines shown above a line an open asks for, as an editor jumping to a line does.
 const LEAD_LINES: u32 = 8;
@@ -339,6 +355,16 @@ impl WindowView {
             .filter(|tab| tab.file.worktree == worktree)
             .map(|tab| &tab.file.path);
         folders.chain(files).cloned().collect()
+    }
+
+    /// Every (Project, Worktree) of `worktrees` with its read paths.
+    fn read_paths_by_worktree(&self) -> BTreeMap<(PathBuf, PathBuf), BTreeSet<PathBuf>> {
+        (self.worktrees().into_iter())
+            .map(|(project, worktree)| {
+                let paths = self.read_paths(&project, &worktree).into_iter().collect();
+                ((project, worktree), paths)
+            })
+            .collect()
     }
 
     /// Shows `target` (confined to `project`): in the Split already showing its Tab, which
@@ -398,7 +424,7 @@ impl WindowView {
         let focused = self.focused as usize;
         match self.showing(file) {
             Some(split) => split,
-            None if place == Place::Beside && self.splits.len() < SPLITS => {
+            None if place == Place::Beside && self.splits.len() < MOST_SPLITS => {
                 self.splits.insert(focused + 1, Split::default());
                 focused + 1
             }
@@ -455,7 +481,7 @@ impl WindowView {
 
     /// Adds an empty Split right of the focused one and focuses it; none past three.
     pub fn split(&mut self) {
-        if self.splits.len() < SPLITS {
+        if self.splits.len() < MOST_SPLITS {
             self.focused += 1;
             self.splits.insert(self.focused as usize, Split::default());
         }
@@ -491,16 +517,22 @@ impl WindowView {
         }
     }
 
-    pub fn set_view(
-        &mut self,
-        split: usize,
-        view: SplitView,
-        against: Against,
-        style: Option<DiffStyle>,
-    ) {
-        if let Some(split) = self.splits.get_mut(split) {
+    /// Switching the Split at `split` from its file to its Diff reads all changes, unless
+    /// `changes` names `against` too.
+    pub fn set_view(&mut self, split: usize, changes: SplitViewChanges) {
+        let Some(split) = self.splits.get_mut(split) else {
+            return;
+        };
+        if let Some(view) = changes.view {
+            if view == SplitView::Diff && split.view != SplitView::Diff {
+                split.against = Against::All;
+            }
             split.view = view;
+        }
+        if let Some(against) = changes.against {
             split.against = against;
+        }
+        if let Some(style) = changes.style {
             split.style = style;
         }
     }
@@ -616,18 +648,21 @@ impl WindowViews {
 
     /// Changes the stored view of `label`, inside `Store::update`, which then bumps the
     /// file's revision to the one the view takes here. A label without one (its Window
-    /// closed) is left alone, so a late command never brings a closed Window back.
+    /// closed) is left alone, so a late command never brings a closed Window back. Returns
+    /// each (Project, Worktree) whose read paths the change added, removed or released:
+    /// the Worktrees whose Followed paths must be handed over again.
     pub fn change(
         &mut self,
         label: &str,
         registry: &Registry,
         change: impl FnOnce(&mut WindowView),
-    ) {
+    ) -> BTreeSet<(PathBuf, PathBuf)> {
         let revision = self.revision + 1;
         let Some(view) = self.views.get_mut(label) else {
-            return;
+            return BTreeSet::new();
         };
         let focused = view.focused_tab().cloned();
+        let before = view.read_paths_by_worktree();
         change(view);
         view.resolve(registry);
         // The Git panel follows focus to another Tab.
@@ -637,6 +672,11 @@ impl WindowViews {
             view.git.worktree = Some(now.worktree.clone());
         }
         view.revision = revision;
+        let after = view.read_paths_by_worktree();
+        (before.keys().chain(after.keys()))
+            .filter(|worktree| before.get(*worktree) != after.get(*worktree))
+            .cloned()
+            .collect()
     }
 
     /// Clears every Split's Diff style override, inside `Store::update`; returns the labels
@@ -823,9 +863,10 @@ mod tests {
         open(&mut view, "a.rs", Place::Here, true);
         view.set_view(
             0,
-            SplitView::File,
-            Against::All,
-            Some(DiffStyle::SideBySide),
+            SplitViewChanges {
+                style: Some(Some(DiffStyle::SideBySide)),
+                ..SplitViewChanges::default()
+            },
         );
         view.open(
             PROJECT.into(),
@@ -872,15 +913,79 @@ mod tests {
         views.change("main", &registry, |view| {
             view.set_view(
                 0,
-                SplitView::Diff,
-                Against::All,
-                Some(DiffStyle::SideBySide),
+                SplitViewChanges {
+                    view: Some(SplitView::Diff),
+                    style: Some(Some(DiffStyle::SideBySide)),
+                    ..SplitViewChanges::default()
+                },
             )
         });
 
         assert_eq!(views.clear_styles(), ["main"]);
         assert_eq!(views.view("main", &registry).splits[0].style, None);
         assert!(views.clear_styles().is_empty());
+
+        // A click rendered before the clear names only what it changes.
+        views.change("main", &registry, |view| {
+            view.set_view(
+                0,
+                SplitViewChanges {
+                    against: Some(Against::Staged),
+                    ..SplitViewChanges::default()
+                },
+            )
+        });
+        let split = &views.view("main", &registry).splits[0];
+        assert_eq!((split.against, split.style), (Against::Staged, None));
+    }
+
+    #[test]
+    fn switching_a_split_to_its_diff_reads_all_changes_and_an_absent_field_keeps_its_value() {
+        let mut view = WindowView::default();
+        open(&mut view, "a.rs", Place::Here, true);
+        let change = |view: &mut WindowView, changes| view.set_view(0, changes);
+        change(
+            &mut view,
+            SplitViewChanges {
+                view: Some(SplitView::Diff),
+                against: Some(Against::NotStaged),
+                style: Some(Some(DiffStyle::Unified)),
+            },
+        );
+        change(
+            &mut view,
+            SplitViewChanges {
+                view: Some(SplitView::File),
+                ..SplitViewChanges::default()
+            },
+        );
+        let split = &view.splits[0];
+        assert_eq!(
+            (split.view, split.against, split.style),
+            (
+                SplitView::File,
+                Against::NotStaged,
+                Some(DiffStyle::Unified)
+            )
+        );
+
+        change(
+            &mut view,
+            SplitViewChanges {
+                view: Some(SplitView::Diff),
+                ..SplitViewChanges::default()
+            },
+        );
+        assert_eq!(view.splits[0].against, Against::All);
+
+        change(
+            &mut view,
+            SplitViewChanges {
+                style: Some(None),
+                ..SplitViewChanges::default()
+            },
+        );
+        assert_eq!(view.splits[0].style, None);
     }
 
     #[test]
@@ -1026,6 +1131,41 @@ mod tests {
             against: None,
         };
         view.open(PROJECT.into(), target);
+    }
+
+    fn preview_in(view: &mut WindowView, worktree: &str, path: &str) {
+        let target = OpenTarget {
+            worktree: worktree.into(),
+            path: path.into(),
+            line: None,
+            place: Place::Here,
+            keep: false,
+            view: None,
+            against: None,
+        };
+        view.open(PROJECT.into(), target);
+    }
+
+    #[test]
+    fn a_change_names_every_worktree_whose_read_paths_it_changed_released_ones_too() {
+        let registry = app_with_feat();
+        let mut views = WindowViews::default();
+        views.insert("main", WindowView::default(), &registry);
+        let worktree = |path: &str| (PathBuf::from(PROJECT), PathBuf::from(path));
+
+        let opened = views.change("main", &registry, |view| preview_in(view, PROJECT, "a.log"));
+        assert_eq!(opened, [worktree(PROJECT)].into());
+
+        let replaced = views.change("main", &registry, |view| preview_in(view, FEAT, "b.log"));
+        assert_eq!(replaced, [worktree(PROJECT), worktree(FEAT)].into());
+        let view = views.view("main", &registry);
+        assert!(
+            view.read_paths(Path::new(PROJECT), Path::new(PROJECT))
+                .is_empty()
+        );
+
+        let focused = views.change("main", &registry, |view| view.focus(0));
+        assert!(focused.is_empty());
     }
 
     fn hide_feat(view: &mut WindowView, registry: &Registry) {
