@@ -24,13 +24,16 @@ use tauri_specta::Event;
 use crate::blocking::off_main;
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
 use crate::git::{Against, Repository};
+use crate::menu::MenuAction;
 use crate::registry::{Registry, RegistryChanged, RegistryState};
 use crate::settings::{DiffStyle, SettingsChanged, SettingsState};
 use crate::store::Store;
 use crate::worktree_files;
 use crate::worktree_watch::WorktreeWatchState;
-pub use lifecycle::{OpenWindow, Windows, WindowsChanged};
-pub use reach::{Opening, Reach, reach};
+pub use lifecycle::{
+    Launch, OpenWindow, Windows, WindowsChanged, focus, focused, on_run_event, windows,
+};
+pub use reach::{Opening, Reach, open, reach};
 use view::WindowViews;
 pub use view::{
     OpenTarget, SearchChanges, SearchScope, SplitMode, SplitView, TabFile, WindowView,
@@ -43,6 +46,8 @@ pub struct WindowViewState {
     /// Held from reading a view to handing its Followed paths over, so an older set never
     /// lands after a newer one.
     following: Mutex<()>,
+    /// The Window last focused, kept after it closes, for `reach(lastUsed)`.
+    last_focused: Mutex<Option<String>>,
     /// The open Windows with their titles, as `WindowsChanged` last listed them.
     windows: Mutex<Vec<OpenWindow>>,
     /// The Settings' Diff style as last seen, to tell when a Settings change changes it.
@@ -65,13 +70,14 @@ pub fn views(app: &AppHandle) -> Vec<(String, WindowView)> {
         .collect()
 }
 
-/// Call after `settings::setup`, `registry::setup` and `worktree_watch::setup`. Opens one
-/// Window per stored view, or one showing everything when none is stored.
-pub fn setup(app: &AppHandle) -> tauri::Result<()> {
+/// Call after `settings::setup`, `registry::setup` and `worktree_watch::setup`. Starts as
+/// `launch` says (see `Launch`).
+pub fn setup(app: &AppHandle, launch: Launch) -> tauri::Result<()> {
     let store = Store::open(app.path().app_config_dir()?.join("window-views.json"));
     app.manage(WindowViewState {
         store,
         following: Mutex::new(()),
+        last_focused: Mutex::new(None),
         windows: Mutex::new(Vec::new()),
         diff_style: Mutex::new(app.state::<SettingsState>().current().diff_style),
     });
@@ -81,10 +87,16 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     SettingsChanged::listen_any(app, move |event| {
         follow_diff_style(&handle, event.payload.0.diff_style)
     });
-    lifecycle::restore(app)?;
+    lifecycle::launch(app, launch)?;
     // The Registry may have changed while the app was closed, or before the listener above.
     follow_registry(app, &app.state::<RegistryState>().current());
     Ok(())
+}
+
+/// Stores `action` in the view of the Window `label` as its `menuRequest`, for that Window
+/// to act on once (a Window just opened has no listener for an event yet).
+pub fn request(app: &AppHandle, label: &str, action: MenuAction) -> CoreResult<()> {
+    change(app, label, |view| view.request(action)).map(drop)
 }
 
 /// Opens a new Window showing `opening` (see `Opening`) and returns its label.

@@ -13,6 +13,7 @@ use std::{
 };
 use tauri::{AppHandle, Manager, Url};
 
+use crate::blocking::detach;
 use crate::error::CoreResult;
 use crate::registry::{self, Registration, ResolvedFrom};
 use crate::window_view::{self, Opening, Reach};
@@ -61,7 +62,7 @@ pub fn setup(app: &AppHandle) {
 
 fn spawn(app: &AppHandle, paths: Vec<PathBuf>) {
     let app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || open(&app, paths));
+    detach(move || open(&app, paths));
 }
 
 /// Several paths that are all Projects open as one `group` Window; otherwise each path is

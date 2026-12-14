@@ -1,19 +1,21 @@
 //! The native Windows, one per stored Window view: opened at launch for every stored view
 //! (or one showing everything), opened by `open` with the view `reach` seeds, and closed by the user, which drops the
-//! view unless it is the last Window. A quit (⌘Q, the Dock, logout) terminates the app
-//! without asking any Window to close, so it sends no `CloseRequested` and every view
-//! survives it. `tauri-plugin-window-state` restores each Window's frame by label.
+//! view unless it is the last Window. Closing the last never quits: the app keeps running
+//! with its Dock icon hidden until a Window opens. A quit (⌘Q, the Dock, logout) terminates
+//! the app without asking any Window to close, so it sends no `CloseRequested` and every
+//! view survives it. `tauri-plugin-window-state` restores each Window's frame by label.
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow,
+    AppHandle, LogicalPosition, LogicalSize, Manager, RunEvent, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
 };
 use tauri_specta::Event;
 
 use super::WindowViewState;
 use super::view::WindowView;
+use crate::blocking::detach;
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
 use crate::registry::RegistryState;
 use crate::revision;
@@ -40,8 +42,49 @@ const SIZE: LogicalSize<f64> = LogicalSize::new(1280.0, 800.0);
 /// How far a new Window sits from the focused one, right and down.
 const CASCADE: f64 = 24.0;
 
+/// How the app starts.
+pub enum Launch {
+    /// One Window per stored view, or one `everything` Window.
+    Restore,
+    /// No Window and no Dock icon (a login launch); the stored views wait for the first
+    /// `reach(lastUsed)`.
+    Quiet,
+}
+
+pub fn launch(app: &AppHandle, launch: Launch) -> tauri::Result<()> {
+    match launch {
+        Launch::Restore => restore(app),
+        Launch::Quiet => {
+            show_dock_icon(app, false);
+            Ok(())
+        }
+    }
+}
+
+/// The app outlives its last Window: the exit that follows the last close is prevented
+/// (an `exit(code)` still quits), and a relaunch from Finder or Spotlight or a Dock click
+/// with no Window showing reaches the last used one.
+pub fn on_run_event(app: &AppHandle, event: &RunEvent) {
+    match event {
+        RunEvent::ExitRequested {
+            code: None, api, ..
+        } => api.prevent_exit(),
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen {
+            has_visible_windows: false,
+            ..
+        } => {
+            let app = app.clone();
+            detach(move || {
+                let _ = super::reach(&app, super::Reach::LastUsed);
+            });
+        }
+        _ => {}
+    }
+}
+
 /// Opens one Window per stored view, or one `everything` Window labelled `main`.
-pub fn restore(app: &AppHandle) -> tauri::Result<()> {
+fn restore(app: &AppHandle) -> tauri::Result<()> {
     let state = app.state::<WindowViewState>();
     let registry = app.state::<RegistryState>().current();
     let mut views = state.store.current();
@@ -118,14 +161,44 @@ pub fn front(app: &AppHandle, label: &str) -> CoreResult<()> {
     Ok(())
 }
 
+/// Fronts the last focused Window, else any open one, else reopens every stored view (as a
+/// launch does) and fronts the last focused of them, else the first.
+pub fn last_used(app: &AppHandle) -> CoreResult<String> {
+    let state = app.state::<WindowViewState>();
+    let last = state.last_focused.lock().unwrap().clone();
+    let label = match last_or_first(last.as_ref(), app.webview_windows().keys()) {
+        Some(label) => label,
+        None => {
+            restore(app).map_err(io)?;
+            last_or_first(last.as_ref(), state.store.current().labels())
+                .expect("restore stores a view")
+        }
+    };
+    focus(app, &label);
+    Ok(label)
+}
+
+/// `last` if it is one of `labels`, else the first of them; `None` only when there are none.
+fn last_or_first<'a>(
+    last: Option<&String>,
+    labels: impl IntoIterator<Item = &'a String>,
+) -> Option<String> {
+    let mut first = None;
+    for label in labels {
+        if Some(label) == last {
+            return Some(label.clone());
+        }
+        first.get_or_insert(label);
+    }
+    first.cloned()
+}
+
 /// The label of the focused Window, else of any open one, else of the last Window's view
 /// (kept when the user closed it); `None` only before any view is stored.
 pub fn frontmost(app: &AppHandle) -> Option<String> {
-    let open = app.webview_windows();
-    (open.iter())
-        .find(|(_, window)| window.is_focused().unwrap_or(false))
-        .or_else(|| open.iter().next())
-        .map(|(label, _)| label.clone())
+    focused(app)
+        .map(|window| window.label().to_owned())
+        .or_else(|| app.webview_windows().into_keys().next())
         .or_else(|| {
             let views = app.state::<WindowViewState>().store.current();
             views.labels().next().cloned()
@@ -178,6 +251,7 @@ pub fn refresh(app: &AppHandle, gone: Option<&str>) {
             let _ = window.set_title(&now.title);
         }
     }
+    show_dock_icon(app, !next.is_empty());
     *listed = next;
     drop(listed);
     let _ = WindowsChanged(windows(app)).emit(app);
@@ -198,24 +272,45 @@ fn build(app: &AppHandle, label: &str, title: &str, visible: bool) -> tauri::Res
         .traffic_light_position(LogicalPosition::new(14.0, 22.0));
     let window = builder.build()?;
     let handle = app.clone();
-    let closing = label.to_owned();
+    let label = label.to_owned();
     window.on_window_event(move |event| match event {
-        WindowEvent::CloseRequested { .. } if handle.webview_windows().len() > 1 => {
-            forget(&handle, &closing);
+        WindowEvent::Focused(true) => {
+            *handle
+                .state::<WindowViewState>()
+                .last_focused
+                .lock()
+                .unwrap() = Some(label.clone());
         }
-        WindowEvent::Destroyed => refresh(&handle, Some(&closing)),
+        WindowEvent::CloseRequested { .. } if handle.webview_windows().len() > 1 => {
+            forget(&handle, &label);
+        }
+        WindowEvent::Destroyed => refresh(&handle, Some(&label)),
         _ => {}
     });
     Ok(window)
 }
 
+/// The Window that has focus; `None` when hyper-dir is not the active app.
+pub fn focused(app: &AppHandle) -> Option<WebviewWindow> {
+    (app.webview_windows().into_values()).find(|window| window.is_focused().unwrap_or(false))
+}
+
 /// Where a new Window goes: right of and below the focused one.
 fn cascaded(app: &AppHandle) -> Option<LogicalPosition<f64>> {
-    let focused = (app.webview_windows().into_values())
-        .find(|window| window.is_focused().unwrap_or(false))?;
+    let focused = focused(app)?;
     let scale = focused.scale_factor().ok()?;
     let at = focused.outer_position().ok()?.to_logical::<f64>(scale);
     Some(LogicalPosition::new(at.x + CASCADE, at.y + CASCADE))
+}
+
+/// The Dock icon (and ⌘Tab) shows while a Window is open.
+fn show_dock_icon(app: &AppHandle, shown: bool) {
+    #[cfg(target_os = "macos")]
+    let _ = app.set_activation_policy(if shown {
+        tauri::ActivationPolicy::Regular
+    } else {
+        tauri::ActivationPolicy::Accessory
+    });
 }
 
 fn forget(app: &AppHandle, label: &str) {
@@ -227,4 +322,28 @@ fn forget(app: &AppHandle, label: &str) {
 
 fn io(error: tauri::Error) -> CoreError {
     CoreError::new(CoreErrorKind::Io, error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn labels(labels: &[&str]) -> Vec<String> {
+        labels.iter().map(|label| label.to_string()).collect()
+    }
+
+    #[test]
+    fn the_last_used_window_is_the_last_focused_while_it_is_there_else_the_first() {
+        let last = "w2".to_owned();
+        let open = labels(&["main", "w2", "w3"]);
+        assert_eq!(last_or_first(Some(&last), &open).as_deref(), Some("w2"));
+
+        let without_it = labels(&["main", "w3"]);
+        assert_eq!(
+            last_or_first(Some(&last), &without_it).as_deref(),
+            Some("main")
+        );
+        assert_eq!(last_or_first(None, &without_it).as_deref(), Some("main"));
+        assert_eq!(last_or_first(Some(&last), &[]), None);
+    }
 }

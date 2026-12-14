@@ -8,6 +8,7 @@ use tauri_specta::Event;
 
 use super::visibility::{ShownProject, Visibility};
 use crate::git::Against;
+use crate::menu::MenuAction;
 use crate::registry::Registry;
 use crate::revision;
 use crate::settings::DiffStyle;
@@ -44,6 +45,11 @@ pub struct WindowView {
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub add_request: Option<AddRequest>,
+    /// An action the menu bar icon or the Search hotkey asked of this Window
+    /// (`window_view::request`). Never read back from disk, so a relaunch does not act again.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub menu_request: Option<MenuRequest>,
 }
 
 /// A folder `reach` (or a `folder` Opening) landed on.
@@ -66,6 +72,16 @@ pub struct AddRequest {
     pub at: u32,
 }
 
+/// A menu action asked of a Window from outside it; stored rather than emitted because a
+/// Window just opened has no listener yet.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MenuRequest {
+    pub action: MenuAction,
+    /// New for every request, so asking the same action again acts again.
+    pub at: u32,
+}
+
 impl Default for WindowView {
     fn default() -> Self {
         Self {
@@ -80,6 +96,7 @@ impl Default for WindowView {
             search: Search::default(),
             landing: None,
             add_request: None,
+            menu_request: None,
         }
     }
 }
@@ -399,6 +416,14 @@ impl WindowView {
     pub fn request_add(&mut self, folder: PathBuf) {
         self.add_request = Some(AddRequest {
             folder,
+            at: revision::next(),
+        });
+    }
+
+    /// Asks the Window to act on `action`.
+    pub fn request(&mut self, action: MenuAction) {
+        self.menu_request = Some(MenuRequest {
+            action,
             at: revision::next(),
         });
     }
@@ -1131,18 +1156,24 @@ mod tests {
     }
 
     #[test]
-    fn a_landing_and_an_add_request_reach_the_ui_but_are_never_read_back_from_the_stored_file() {
+    fn requests_reach_the_ui_but_are_never_read_back_from_the_stored_file() {
         let mut view = WindowView::default();
         view.land_on(PROJECT.into(), PROJECT.into(), "docs".into());
         view.request_add("/code/not-a-repo".into());
+        view.request(MenuAction::ToggleSearch { was_active: true });
 
         let sent = serde_json::to_value(&view).unwrap();
         assert_eq!(sent["landing"]["folder"], "docs");
         assert_eq!(sent["addRequest"]["folder"], "/code/not-a-repo");
+        assert_eq!(
+            sent["menuRequest"]["action"],
+            serde_json::json!({ "toggleSearch": { "wasActive": true } })
+        );
 
         let relaunched: WindowView = serde_json::from_value(sent).unwrap();
         assert_eq!(relaunched.landing, None);
         assert_eq!(relaunched.add_request, None);
+        assert_eq!(relaunched.menu_request, None);
         assert!(relaunched.projects[Path::new(PROJECT)].open);
     }
 }

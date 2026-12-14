@@ -88,6 +88,8 @@ test("applyAppearance maps Settings onto the root element", () => {
     darkTheme: "builtin/dark",
     terminalApp: "",
     diffStyle: "unified",
+    searchHotkey: "Ctrl+Alt+Space",
+    launchAtLogin: false,
     revision: 1,
   };
 

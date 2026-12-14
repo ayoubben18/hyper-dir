@@ -36,10 +36,10 @@ hyper-dir is the app kept open all day on the user's Mac: every part of the Rail
       plan: ✅ planned      status: done
 - [ ] **always-on** — launch at login, a global hotkey that opens search from any app, keep running in the menu bar when the last Window closes
       depends-on: [window-views, cross-project-search, open-from-cli]
-      plan: ✅ planned      status: pending
-- [ ] **open-from-cli** — `hd <path>` command and a Finder action that register the folder if needed and open it in a Window
-      depends-on: [project-registry, window-views]
       plan: ✅ planned      status: in-dev
+- [x] **open-from-cli** — `hd <path>` command and a Finder action that register the folder if needed and open it in a Window
+      depends-on: [project-registry, window-views]
+      plan: ✅ planned      status: done
 
 ## Not yet specified
 - Plugins — wanted, but what a first plugin does is unknown. Until then the core keeps clean internal seams; graduates once a first real plugin is named.

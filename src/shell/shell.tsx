@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   type AddRequest,
+  type MenuAction,
   type SearchChanges,
   useCommand,
   useCoreEvent,
@@ -11,6 +12,7 @@ import {
 import type { Reveal } from "../files/files-panel";
 import { Reader } from "../reader/reader";
 import { Tabs } from "../reader/tabs";
+import { searchFieldFocused } from "../search/search-panel";
 import type { Mode } from "./modes";
 import { GitPanel, Sidebar } from "./panels";
 import { Rail } from "./rail";
@@ -31,6 +33,7 @@ export function Shell() {
   const view = useResource(windowView);
   const setSearch = useCommand((c) => c.windowViewSetSearch);
   const setGit = useCommand((c) => c.windowViewGit);
+  const hideApp = useCommand((c) => c.appHide);
   const git = view.status === "ready" ? view.data.git : null;
   const shown = view.status === "ready" ? (view.data.splits[view.data.focused]?.tab ?? null) : null;
   const gitOpen = git?.open ?? false;
@@ -53,27 +56,35 @@ export function Shell() {
     setAddRequest(request);
     showAdding(true);
   });
-  const askSearch = (changes: SearchChanges) => {
+  const focusSearch = () => {
     setMode("search");
     setSearchAsked((asked) => asked + 1);
+  };
+  const askSearch = (changes: SearchChanges) => {
+    focusSearch();
     void setSearch.run(changes);
   };
 
-  // ⌘⇧F, ⌘⌥F and ⌘P reach the UI only as menu items, so a key never acts twice.
-  useCoreEvent("menuRequested", ({ action }) => {
+  // ⌘⇧F, ⌘⌥F and ⌘P reach the UI only as menu items, so a key never acts twice. The menu
+  // bar icon and the Search hotkey ask through the view's `menuRequest` instead.
+  const onMenu = (action: MenuAction) => {
     if (action === "settings") setMode("settings");
     else if (action === "newWindow") setPopover(true);
     else if (action === "searchAll") askSearch({ scope: { kind: "all" }, namesOnly: false });
     else if (action === "goToFile") askSearch({ namesOnly: true });
-    else if (action === "searchProject" && view.status === "ready") {
+    else if (action === "searchProject") {
+      if (view.status !== "ready") return;
       const current = currentProject(view.data) ?? lastProject;
       const { scope } = view.data.search;
       const on = scope.kind === "project" && scope.path === current;
       askSearch(
         current && !on ? { scope: { kind: "project", path: current } } : { scope: { kind: "all" } },
       );
-    }
-  });
+    } else if (action.toggleSearch.wasActive && searchFieldFocused()) void hideApp.run();
+    else focusSearch();
+  };
+  useCoreEvent("menuRequested", ({ action }) => onMenu(action));
+  useEachNew(ready?.menuRequest, (request) => onMenu(request.action));
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!event.metaKey || event.altKey || event.ctrlKey) return;
@@ -143,7 +154,7 @@ function currentProject(view: WindowView): string | null {
 
 /**
  * Calls `on` once per request the core stores in this Window's view (a `landing`, an
- * `addRequest`), told apart by its `at`.
+ * `addRequest`, a `menuRequest`), told apart by its `at`.
  */
 function useEachNew<T extends { at: number }>(stamped: T | undefined, on: (stamped: T) => void) {
   const handled = useRef<number | null>(null);

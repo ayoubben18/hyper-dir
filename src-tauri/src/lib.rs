@@ -1,3 +1,4 @@
+mod always_on;
 mod blocking;
 mod bridge;
 mod content;
@@ -23,6 +24,11 @@ mod worktree_watch;
 use tauri_plugin_window_state::StateFlags;
 
 pub fn run() {
+    let launch = if std::env::args().any(|arg| arg == always_on::LOGIN_ARG) {
+        window_view::Launch::Quiet
+    } else {
+        window_view::Launch::Restore
+    };
     let builder = bridge::builder();
 
     #[cfg(debug_assertions)]
@@ -42,6 +48,8 @@ pub fn run() {
         )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(always_on::hotkey_plugin())
+        .plugin(always_on::login_item_plugin())
         .menu(menu::build)
         .on_menu_event(menu::on_event)
         .manage(open_paths::OpenPathsState::default())
@@ -54,7 +62,8 @@ pub fn run() {
             registry::setup(app.handle())?;
             worktree_watch::setup(app.handle());
             git_status::setup(app.handle());
-            window_view::setup(app.handle())?;
+            window_view::setup(app.handle(), launch)?;
+            always_on::setup(app.handle())?;
             search::setup(app.handle());
             open_paths::setup(app.handle());
             Ok(())
@@ -62,6 +71,7 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("build hyper-dir")
         .run(|app, event| {
+            window_view::on_run_event(app, &event);
             // At a cold launch Opened may come before setup; `open_paths` holds it until then.
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = event {

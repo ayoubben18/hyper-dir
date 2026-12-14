@@ -40,6 +40,9 @@ pub enum Reach {
     /// The focused Window (else any), with the Projects panel's add card inspecting
     /// `folder`: a folder the caller could not open, for the card to show why.
     AddProject { folder: PathBuf },
+    /// The last focused Window if still open, else any open one, else every stored view
+    /// reopened (as a launch does) with the last focused of them in front.
+    LastUsed,
 }
 
 /// `show`: fronts the Window showing exactly the target, else opens one, then lands on it:
@@ -47,12 +50,13 @@ pub enum Reach {
 /// never matches; a `file` matches its Worktree's or its Project's Window, a `folder` its
 /// Worktree's. Errors as `window_open` (`notRegistered`, or the path's confinement).
 /// `addProject`: fronts the focused Window, any open one, or the last Window (closed, its
-/// view kept), and sets its view's `addRequest`. Builds native Windows, so call it off the
-/// main thread.
+/// view kept), and sets its view's `addRequest`. `lastUsed`: see `Reach::LastUsed`. Builds
+/// native Windows, so call it off the main thread.
 pub fn reach(app: &AppHandle, reach: Reach) -> CoreResult<String> {
     match reach {
         Reach::Show(opening) => show(app, opening),
         Reach::AddProject { folder } => add_project(app, folder),
+        Reach::LastUsed => lifecycle::last_used(app),
     }
 }
 

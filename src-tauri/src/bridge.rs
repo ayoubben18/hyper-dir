@@ -5,8 +5,8 @@ use tauri::Wry;
 use tauri_specta::{Builder, ErrorHandlingMode, collect_commands, collect_events};
 
 use crate::{
-    external, file_diff, git_status, integrations, menu, registry, search, settings, themes,
-    window_view, worktree_files, worktree_watch,
+    always_on, external, file_diff, git_status, integrations, menu, registry, search, settings,
+    themes, window_view, worktree_files, worktree_watch,
 };
 
 #[cfg(any(test, debug_assertions))]
@@ -61,6 +61,8 @@ pub fn builder() -> Builder<Wry> {
             integrations::integrations_get,
             integrations::integrations_install,
             integrations::integrations_uninstall,
+            always_on::always_on_get,
+            always_on::app_hide,
         ])
         .events(collect_events![
             settings::SettingsChanged,
@@ -73,6 +75,7 @@ pub fn builder() -> Builder<Wry> {
             menu::MenuRequested,
             search::SearchPatch,
             integrations::IntegrationsChanged,
+            always_on::AlwaysOnChanged,
         ])
 }
 

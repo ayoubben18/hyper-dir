@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{
-    AppHandle, Manager, Wry,
+    AppHandle, Wry,
     menu::{
         Menu, MenuBuilder, MenuEvent, MenuItem, MenuItemBuilder, SubmenuBuilder, WINDOW_SUBMENU_ID,
     },
@@ -12,8 +12,9 @@ use tauri_specta::Event;
 
 const CLOSE_WINDOW: &str = "close-window";
 
-/// A menu item the focused Window handles itself.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, Type)]
+/// A menu item the focused Window handles itself, or an action the menu bar icon and the
+/// Search hotkey ask of a Window (`window_view::request`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum MenuAction {
     /// Settings… (⌘,): open the Settings panel.
@@ -26,6 +27,11 @@ pub enum MenuAction {
     SearchProject,
     /// Go to File (⌘P): the Search panel, names only.
     GoToFile,
+    /// The Search hotkey or the menu bar's Search All Projects: the Search panel, its field
+    /// focused and the query selected; when `was_active` (hyper-dir was the active app) and
+    /// the field already has focus, hide the app instead.
+    #[serde(rename_all = "camelCase")]
+    ToggleSearch { was_active: bool },
 }
 
 /// The user chose a menu item; sent to the focused Window only, and dropped when no Window
@@ -114,14 +120,32 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 }
 
 pub fn on_event(app: &AppHandle, event: MenuEvent) {
-    let focused =
-        (app.webview_windows().into_values()).find(|window| window.is_focused().unwrap_or(false));
-    let Some(window) = focused else {
+    let Some(window) = crate::window_view::focused(app) else {
         return;
     };
     if event.id() == CLOSE_WINDOW {
         let _ = window.close();
     } else if let Ok(action) = serde_json::from_str(&event.id().0) {
         let _ = MenuRequested { action }.emit_to(app, window.label());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_chosen_menu_item_maps_back_to_its_action_from_its_id() {
+        let actions = [
+            MenuAction::Settings,
+            MenuAction::NewWindow,
+            MenuAction::SearchAll,
+            MenuAction::SearchProject,
+            MenuAction::GoToFile,
+        ];
+        for action in actions {
+            let id = serde_json::to_string(&action).unwrap();
+            assert_eq!(serde_json::from_str::<MenuAction>(&id).unwrap(), action);
+        }
     }
 }

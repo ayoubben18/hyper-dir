@@ -153,10 +153,14 @@ export const commands = {
 	 * `integrations_install`.
 	 */
 	integrationsUninstall: (integration: Integration, options?: InvokeOptions) => typedError<Integrations, CoreError>(__TAURI_INVOKE("integrations_uninstall", { integration }, options)),
+	alwaysOnGet: (options?: InvokeOptions) => typedError<AlwaysOn, CoreError>(__TAURI_INVOKE("always_on_get", undefined, options)),
+	/** Hides hyper-dir; macOS brings the previous app forward. */
+	appHide: (options?: InvokeOptions) => typedError<null, CoreError>(__TAURI_INVOKE("app_hide", undefined, options)),
 };
 
 /** Events */
 export const events = {
+	alwaysOnChanged: makeEvent<AlwaysOnChanged, AlwaysOnChanged>("always-on-changed"),
 	gitStatusChanged: makeEvent<GitStatusChanged_Serialize, GitStatusChanged_Deserialize>("git-status-changed"),
 	integrationsChanged: makeEvent<IntegrationsChanged, IntegrationsChanged>("integrations-changed"),
 	menuRequested: makeEvent<MenuRequested, MenuRequested>("menu-requested"),
@@ -221,6 +225,16 @@ export type Against =
 "staged" | 
 /**  The index against the working tree. */
 "notStaged";
+
+export type AlwaysOn = {
+	/**  From `revision::next()` at the read. */
+	revision: number,
+	hotkey: HotkeyStatus,
+	loginItem: LoginItemStatus,
+};
+
+/**  Emitted to every Window when the hotkey or the login item changed. */
+export type AlwaysOnChanged = AlwaysOn;
 
 export type Appearance = "light" | "dark" | "system";
 
@@ -627,6 +641,15 @@ export type Hit = {
 	ranges: Span[],
 };
 
+export type HotkeyStatus = 
+/**  No Search hotkey in the Settings. */
+{ kind: "off" } | { kind: "active" } | 
+/**
+ *  macOS refused the Settings' combination (another app holds it, or it does not
+ *  parse); it stays in the Settings.
+ */
+{ kind: "refused" };
+
 /**
  *  A run of changed lines: `old_lines` removed at `old_start`, `new_lines` added at
  *  `new_start`. Lines count from 1; a start with a zero count is the line before the run.
@@ -681,7 +704,14 @@ export type Lines = {
 	removed: number,
 };
 
-/**  A menu item the focused Window handles itself. */
+export type LoginItemStatus = { kind: "off" } | { kind: "on" } | 
+/**  Writing or removing the LaunchAgent failed. */
+{ kind: "failed"; message: string };
+
+/**
+ *  A menu item the focused Window handles itself, or an action the menu bar icon and the
+ *  Search hotkey ask of a Window (`window_view::request`).
+ */
 export type MenuAction = 
 /**  Settings… (⌘,): open the Settings panel. */
 "settings" | 
@@ -692,7 +722,25 @@ export type MenuAction =
 /**  Search This Project (⌘⌥F): toggle the scope to the current Project. */
 "searchProject" | 
 /**  Go to File (⌘P): the Search panel, names only. */
-"goToFile";
+"goToFile" | 
+/**
+ *  The Search hotkey or the menu bar's Search All Projects: the Search panel, its field
+ *  focused and the query selected; when `was_active` (hyper-dir was the active app) and
+ *  the field already has focus, hide the app instead.
+ */
+{ toggleSearch: {
+	wasActive: boolean,
+} };
+
+/**
+ *  A menu action asked of a Window from outside it; stored rather than emitted because a
+ *  Window just opened has no listener yet.
+ */
+export type MenuRequest = {
+	action: MenuAction,
+	/**  New for every request, so asking the same action again acts again. */
+	at: number,
+};
 
 /**
  *  The user chose a menu item; sent to the focused Window only, and dropped when no Window
@@ -948,10 +996,16 @@ export type SettingsChanged_Deserialize = Settings_Deserialize;
 /**  Emitted to every Window after a change is saved. */
 export type SettingsChanged_Serialize = Settings_Serialize;
 
-/**  The fields to change; an absent field keeps its current value. */
+/**
+ *  The fields to change; an absent field keeps its current value, and `searchHotkey: null`
+ *  turns the hotkey off.
+ */
 export type SettingsChanges = SettingsChanges_Serialize | SettingsChanges_Deserialize;
 
-/**  The fields to change; an absent field keeps its current value. */
+/**
+ *  The fields to change; an absent field keeps its current value, and `searchHotkey: null`
+ *  turns the hotkey off.
+ */
 export type SettingsChanges_Deserialize = {
 	appearance?: Appearance | null,
 	density?: Density | null,
@@ -960,9 +1014,14 @@ export type SettingsChanges_Deserialize = {
 	darkTheme?: string | null,
 	terminalApp?: string | null,
 	diffStyle?: DiffStyle | null,
+	searchHotkey?: string | null,
+	launchAtLogin?: boolean | null,
 };
 
-/**  The fields to change; an absent field keeps its current value. */
+/**
+ *  The fields to change; an absent field keeps its current value, and `searchHotkey: null`
+ *  turns the hotkey off.
+ */
 export type SettingsChanges_Serialize = {
 	appearance?: Appearance | null,
 	density?: Density | null,
@@ -971,6 +1030,8 @@ export type SettingsChanges_Serialize = {
 	darkTheme?: string | null,
 	terminalApp?: string | null,
 	diffStyle?: DiffStyle | null,
+	searchHotkey?: string | null,
+	launchAtLogin?: boolean | null,
 };
 
 export type Settings_Deserialize = {
@@ -984,6 +1045,10 @@ export type Settings_Deserialize = {
 	terminalApp?: string,
 	/**  How a Diff shows, unless its Split overrides it; a change clears every override. */
 	diffStyle?: DiffStyle,
+	/**  The Search hotkey, in the global-shortcut syntax (`Ctrl+Alt+Space`); `None` is off. */
+	searchHotkey?: string | null,
+	/**  Whether the login item starts hyper-dir (quietly) at login. */
+	launchAtLogin?: boolean,
 	/**  Increments on every save; the UI drops any payload older than the one it holds. */
 	revision?: number,
 };
@@ -999,6 +1064,10 @@ export type Settings_Serialize = {
 	terminalApp: string,
 	/**  How a Diff shows, unless its Split overrides it; a change clears every override. */
 	diffStyle: DiffStyle,
+	/**  The Search hotkey, in the global-shortcut syntax (`Ctrl+Alt+Space`); `None` is off. */
+	searchHotkey: string | null,
+	/**  Whether the login item starts hyper-dir (quietly) at login. */
+	launchAtLogin: boolean,
 	/**  Increments on every save; the UI drops any payload older than the one it holds. */
 	revision: number,
 };
@@ -1328,6 +1397,11 @@ export type WindowView_Serialize = {
 	 *  add card to inspect. Never read back from disk, so a relaunch does not ask again.
 	 */
 	addRequest?: AddRequest,
+	/**
+	 *  An action the menu bar icon or the Search hotkey asked of this Window
+	 *  (`window_view::request`). Never read back from disk, so a relaunch does not act again.
+	 */
+	menuRequest?: MenuRequest,
 };
 
 /**  The open Windows, by label. */
