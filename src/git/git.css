@@ -96,26 +96,24 @@
 .cnt .d {
   color: var(--danger);
 }
-/* The folder hint shows at least a few letters or not at all: below that it wraps past the
-   empty first item onto a second line, which the fixed height clips. */
+/* The folder hint shows a readable part of the folder or nothing: the hint is its own
+   container, and below a few characters' width its text hides. */
 .tr .dir-t {
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  height: 1lh;
-  overflow: hidden;
+  container-type: inline-size;
   color: var(--text-3);
   font-size: var(--ui-size-xs);
 }
-.tr .dir-t::before {
-  content: "";
-}
 .tr .dir-t > span {
-  flex: 1;
-  min-width: 5ch;
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+@container (max-width: 8ch) {
+  .tr .dir-t > span {
+    display: none;
+  }
 }
 
 /* when git status was last checked */
