@@ -104,13 +104,21 @@
 .md summary {
   cursor: pointer;
 }
+/* A table scrolls sideways in its own box rather than squeezing its cells: words in a cell
+   never break mid-word (`.md`'s `anywhere` would let a column shrink to one letter). */
 .md .tbl {
   overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 .md table {
   border-collapse: collapse;
   width: 100%;
   font-size: calc(var(--prose-size) * 0.92);
+  overflow-wrap: normal;
+}
+.md th,
+.md td {
+  min-width: 6ch;
 }
 .md th,
 .md td {
