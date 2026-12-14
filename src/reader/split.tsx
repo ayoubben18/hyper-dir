@@ -246,7 +246,9 @@ function Chooser({
                 <span className="pdot" />
                 <span className="nm">{label.name}</span>
                 <span className="dir-t">
-                  {label.project} › {label.worktree} › {label.folder}
+                  {[label.project, label.worktree, label.folder.slice(0, -1)]
+                    .filter(Boolean)
+                    .join(" › ")}
                 </span>
               </button>
             );
