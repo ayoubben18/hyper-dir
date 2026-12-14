@@ -9,4 +9,4 @@ export {
   useCurrentMatch,
 } from "./find-bar";
 export { type FoundLines, useFindInLines } from "./lines";
-export { paintFound, useFoundRendered } from "./rendered";
+export { useFindRendered } from "./rendered";

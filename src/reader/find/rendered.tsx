@@ -1,5 +1,6 @@
-import { type RefObject, useEffect, useMemo, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useMemo, useState } from "react";
 import { type Query, useFoundInLines } from "../../core";
+import { type Find, FindBar, findKey, NO_QUERY, type SetFind, useCurrentMatch } from "./find-bar";
 
 // Elements whose text reads as its own line: a match never runs from one into the next.
 const BLOCKS = new Set([
@@ -30,10 +31,39 @@ type Piece = { node: Text; at: number };
 type Rendered = { lines: string[]; pieces: Piece[][] };
 
 /**
+ * Find over the rendered text under `root` (one line per block element): matches are found
+ * again whenever that DOM changes and painted without touching it; `reveal(range)` brings
+ * the current match into view. Returns the find bar while Find is open.
+ */
+export function useFindRendered(
+  find: Find | null,
+  setFind: SetFind,
+  root: RefObject<HTMLElement | null>,
+  reveal: (match: Range) => void,
+): ReactNode {
+  const query = find ?? NO_QUERY;
+  const { ranges, invalid } = useFoundRendered(root, query);
+  const found = useCurrentMatch(ranges, findKey(query), reveal);
+  useEffect(() => paintFound(ranges, found.current), [ranges, found.current]);
+  return (
+    find && (
+      <FindBar
+        find={find}
+        setFind={setFind}
+        count={ranges.length}
+        invalid={invalid}
+        index={found.index}
+        step={found.step}
+      />
+    )
+  );
+}
+
+/**
  * The matches of `query` in the rendered text under `root`, as DOM Ranges in reading order,
  * found again whenever that DOM changes; `invalid` when the Regex pattern does not compile.
  */
-export function useFoundRendered(
+function useFoundRendered(
   root: RefObject<HTMLElement | null>,
   query: Query,
 ): { ranges: Range[]; invalid: string | null } {
@@ -103,7 +133,7 @@ const CURRENT = "found-current";
  * function runs. Uses the CSS Custom Highlight API, which leaves the DOM untouched; without
  * it only the current match is shown, as the selection.
  */
-export function paintFound(ranges: Range[], current: Range | null): () => void {
+function paintFound(ranges: Range[], current: Range | null): () => void {
   if (!("highlights" in CSS)) {
     if (current)
       getSelection()?.setBaseAndExtent(
