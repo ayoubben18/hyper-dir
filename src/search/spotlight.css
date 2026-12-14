@@ -364,7 +364,6 @@
 .spot-file .r[aria-current],
 .spot-hit[aria-current] {
   background: var(--accent-soft);
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 @media (hover: hover) and (pointer: fine) {
   .spot-name .r:hover:not([aria-current]),
