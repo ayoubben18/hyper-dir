@@ -1,7 +1,7 @@
 # Roadmap: Mac daily driver
 
 **Created**: 2026-12-10
-**Status**: In dev
+**Status**: Completed
 
 ## Objective
 hyper-dir is the app kept open all day on the user's Mac: every part of the Rail prototype (`docs/prototypes/rail-git.html`) works on real projects (Registry, Worktrees, tree, code and Markdown reading, Splits, search across Projects, Changes and diffs, Git panel, hide and show), with multiple Windows, custom Themes and always-on behaviour. Built on Tauri (see ADR-0001) so it can later ship to Windows and Linux.
@@ -34,9 +34,9 @@ hyper-dir is the app kept open all day on the user's Mac: every part of the Rail
 - [x] **custom-themes** — user Theme files (colours and fonts; look only, no branding), hot-reloaded, picked in Settings
       depends-on: [app-foundation]
       plan: ✅ planned      status: done
-- [ ] **always-on** — launch at login, a global hotkey that opens search from any app, keep running in the menu bar when the last Window closes
+- [x] **always-on** — launch at login, a global hotkey that opens search from any app, keep running in the menu bar when the last Window closes
       depends-on: [window-views, cross-project-search, open-from-cli]
-      plan: ✅ planned      status: in-dev
+      plan: ✅ planned      status: done
 - [x] **open-from-cli** — `hd <path>` command and a Finder action that register the folder if needed and open it in a Window
       depends-on: [project-registry, window-views]
       plan: ✅ planned      status: done
