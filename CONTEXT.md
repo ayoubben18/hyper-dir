@@ -112,6 +112,14 @@ _Avoid_: Preferences, config, prefs, Customize
 The key combination that opens search in the last used **Window** from any app; pressed again from that search, it hides hyper-dir.
 _Avoid_: Global shortcut, quick search
 
+**Last used Window**:
+The **Window** focused last, while it is open, else any open one; with none open, every stored **Window view** reopens with the last focused in front.
+_Avoid_: Main window, current window
+
+**Menu bar icon**:
+hyper-dir's icon in the macOS menu bar, there while the app runs, with or without a **Window**: Search All Projects, New Window, each open **Window**, Settings, Quit.
+_Avoid_: Tray, status item
+
 ## Relationships
 
 - The **Registry** holds many **Projects**; a **Project** has one **Main worktree** and zero or more linked **Worktrees**.

@@ -50,7 +50,7 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 - `WindowViewChanged` to one Window after a saved change to its view, a Registry change included.
 - `WindowsChanged(Windows)` when a Window opens, closes or changes its title.
 - `SearchPatch { revision, run, seq, reset, ops }` to one Window as its search runs: ~50 ms batches, `reset` first; ops `upsert` · `remove` · `status`.
-- `MenuRequested { action }` from the native menu (`settings` ⌘,, `newWindow` ⌘N, Edit › Find's `searchAll` ⌘⇧F, `searchProject` ⌘⌥F, `goToFile` ⌘P), to the focused Window only (dropped when none is). The hotkey's `toggleSearch { wasActive }` comes as `menuRequest`. Close Window is ⌘⇧W.
+- `MenuRequested { action }` from the native menu (`settings` ⌘,, `newWindow` ⌘N, Edit › Find's `searchAll` ⌘⇧F, `searchProject` ⌘⌥F, `goToFile` ⌘P), to the focused Window only (dropped when none is). The hotkey's `toggleSearch { wasActive }` and the menu bar icon's actions come as `menuRequest`. Close Window is ⌘⇧W.
 
 **Opened paths:** `RunEvent::Opened` (`hd`, Open With, Dock drops; `src-tauri/Info.plist` document types) → `open_paths`, held until setup: registers, then `window_view::reach` (refusals: `addProject`).
 
@@ -73,7 +73,7 @@ None: no network requests; the CSP allows `'self'`, `data:` images and inline st
 - User Themes: `*.json` in `themes/` in the same folder, created at launch and watched; dotfiles skipped; without a watcher, read only at launch.
 - Watching: every registered Project's Worktrees (hidden too), recursively, one 100 ms debounce; also a git common dir outside the Main worktree and a Missing project's parent folder. A change to git's worktree list, a HEAD or a Project's folder refreshes that Project. A failed watch means no live events.
 - Git reads need the `git` CLI on `PATH` (the Xcode Command Line Tools), else fail as `gitMissing`.
-- Windows are built only in `window_view/lifecycle.rs` (none in `tauri.conf.json`): one per stored view at launch. Frames (position, size, maximized, fullscreen) restore per label through `tauri-plugin-window-state`; decorations and visibility never do.
+- Windows are built only in `window_view/lifecycle.rs` (none in `tauri.conf.json`). Frames (position, size, maximized, fullscreen) restore per label through `tauri-plugin-window-state`; decorations and visibility never do.
 - Overlay titlebar: every Window (`"windows": ["*"]`) gets `core:window:allow-start-dragging` and `core:window:allow-internal-toggle-maximize` (`src-tauri/capabilities/default.json`).
 - `/usr/local/bin/hd`: a symlink to the bundled script via one admin prompt (`osascript`, paths as argv); a foreign `hd` is never touched. The Quick Action is copied into `~/Library/Services/`; only one whose `Info.plist` has `HyperDirQuickAction` is ours to replace or remove.
 - Unsigned build, `.app` bundle only: no `.dmg`, no auto-update.

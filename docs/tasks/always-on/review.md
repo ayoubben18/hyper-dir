@@ -32,3 +32,13 @@
 - [slop-defender] `hotkey_status`'s generic `register` closure, the `present` deserializer — the testability seam for UC1, the absent-vs-null rule for UC3
 - [reusability-inspector] inline `tauri::Error` → `CoreError` in `app_hide` — repo-wide pattern
 - [reusability-inspector] `last_or_first` beside `frontmost` — different fallbacks (last focused vs focused now)
+
+## Architecture sync
+Applied in place (check-docs green): always-on and window-view seams `settled` (both Checks print nothing; `tauri.conf.json` 0), in the seam index too; tech-stack `MenuRequested` line names the menu bar icon's actions as `menuRequest`; Constraints drops "one per stored view at launch" (a `--login` launch opens none); `CONTEXT.md` gains **Last used Window** and **Menu bar icon**.
+
+Resolves earlier open items: open-from-cli's "always-on seam vs lost events" (requests go in the view as `menuRequest`, stamped `at`; `window_view::open` exported); window-views' "closing the last Window never quits is a target" (`on_run_event` prevents that exit).
+
+Open ⬜:
+- **window-view seam Interface** misses `on_run_event` (Dock click / relaunch with no Window → `lastUsed`) and `focused(app)`; the doc is at 400/400, so adding them means cutting (proposed: the Followed paths sentence, the `window_view_set_search` line, part of **Files**) → `/update-architecture`.
+- **tech-stack Run events**: `ExitRequested` (last close prevented) and `Reopen` → `reach(lastUsed)` are not listed; at 1499/1500, needs cuts elsewhere (proposed: Stack › Core parenthetical, Geist family names, `GitStatusChanged` parenthetical) → `/update-architecture`.
+- **Domain term for the login launch**: "Launch at login" vs "quiet launch" vs "login item" (code: `Launch::Quiet`, `--login`, `loginItem`) → `/domain-model`.

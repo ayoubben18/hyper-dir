@@ -25,4 +25,4 @@ Invariants:
 - `window_view/lifecycle.rs` — builds, restores and closes native Windows
 **Callers never:** build a `WebviewWindowBuilder`, list Windows in `tauri.conf.json` or set the activation policy outside `window_view/lifecycle.rs`; open a Window from the UI's Tauri API.
 **Check:** `grep -rnE "WebviewWindowBuilder|set_activation_policy" src-tauri/src | grep -v 'window_view/lifecycle.rs'; grep -c '"label"\|"title"' src-tauri/tauri.conf.json`
-**Status:** settled; `lastUsed`, `Launch` introducing
+**Status:** settled

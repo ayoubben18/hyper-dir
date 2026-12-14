@@ -16,4 +16,4 @@ Invariants:
 **Adapters:** `tauri-plugin-global-shortcut`, `tauri-plugin-autostart` (LaunchAgent), Tauri's tray icon.
 **Callers never:** import `tauri_plugin_global_shortcut`, `tauri_plugin_autostart` or `TrayIconBuilder` outside `src-tauri/src/always_on/`; use either plugin's JS package.
 **Check:** `grep -rnE 'tauri_plugin_global_shortcut|tauri_plugin_autostart|TrayIconBuilder' src-tauri/src | grep -v '^src-tauri/src/always_on/'; grep -rn 'plugin-global-shortcut\|plugin-autostart' package.json src`
-**Status:** introducing
+**Status:** settled
