@@ -31,8 +31,11 @@ pub enum CoreErrorKind {
     /// The path leaves its Worktree: `..`, an absolute path, a symlink pointing outside, or
     /// anything under `.git`.
     OutsideWorktree,
-    /// The Worktree is not one of a registered Project's.
+    /// The Worktree is not one of a registered Project's, or a named Project or Group is
+    /// not in the Registry (or not where the call says it is).
     NotRegistered,
+    /// A Group's name is blank.
+    EmptyName,
     /// A link to open outside the app is not http, https or mailto.
     UnsupportedLink,
     /// Something at an install place is not this app's (an `hd` pointing elsewhere, another

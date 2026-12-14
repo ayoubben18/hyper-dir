@@ -59,7 +59,7 @@ Rail: a Group is one button showing up to four mini avatars (2×2) and its name.
 Projects panel: a **New group** button, and on each Group a heading with Rename and Delete group. Each Project card has a **Group** picker.
 
 ## Missions
-- [ ] Mission 1: Groups and user order in the Registry — verify: build
+- [x] Mission 1: Groups and user order in the Registry — verify: build
   - `Registry.groups`, `Project.group`, user order; `registry/groups.rs` enforces contiguity, never-empty and ungroup-on-delete
   - commands `registry_group_create(name, projects)`, `registry_group_rename(id, name)`, `registry_group_delete(id)`, `registry_move_project(project, group?, before?)`, `registry_move_group(id, before?)`; an old Registry file loads ungrouped in its current order
   - rename `Opening::Group` → `Opening::Projects` and its UI copy; add **Group**, **Pinned worktree** and **Recent worktrees** to CONTEXT.md, extend the **Window view** definition with the Files panel's place, pins, recents and open Groups, and update the moved lines to the seam and tech-stack docs
@@ -76,7 +76,13 @@ Projects panel: a **New group** button, and on each Group a heading with Rename 
   - Projects panel: New group, Rename, Delete group, Group picker per Project
 
 ## Mission Summaries
-_Filled in as each mission completes._
+### Mission 1: Groups and user order in the Registry
+- **Files**: `src-tauri/src/registry/groups.rs` (new), `registry/mod.rs`, `registry/project.rs`, `error.rs`, `bridge.rs`, `window_view/reach.rs`, `open_paths/mod.rs`, `src/core/bindings.ts`, `src/core/registry.ts`, `src/core/index.ts`, `src/shell/window-popover.tsx`, `CONTEXT.md`, `docs/seams/window-view.md`, `docs/architecture/tech-stack.md`, seven UI test fixtures
+- **Built**: `Registry.groups: Group[]` (`{ id, name }`), `Project.group: number | null`, `projects` in the user's order. `groups.rs` keeps the rules (at most one Group, contiguous, never empty) through one `place` primitive; `remove` drops an emptied Group. Five commands, each saving, emitting `RegistryChanged` and returning the Registry. New `CoreErrorKind::EmptyName`; unknown Projects or Groups are `notRegistered`. `Opening::Group` is `Opening::Projects` (`kind: "projects"`), the popover says "Chosen projects"; the `group` icon stays (a 2×2 grid, which also suits Group folders).
+- **Verified**: `build`. `cargo test` (160, 12 new in `groups.rs`), `cargo clippy --all-targets` (clean), `cargo fmt --check`, `pnpm typecheck`, `pnpm lint`, `pnpm test` (79), `check-docs.js` (0 failing), `pnpm bindings`.
+- **Tests changed**: `reach.rs` and `open_paths` tests use `Opening::Projects` / `"projects"` (rename; `open_paths::grouped` is now `together`); `window-popover.test.tsx` expects `{ kind: "projects" }`; Registry fixtures in seven UI tests gained `groups: []` and `group: null`, which the types now require.
+- **Integrates with**: commands `registryGroupCreate(name, projects)`, `registryGroupRename(id, name)`, `registryGroupDelete(id)`, `registryMoveProject(project, to: Destination)`, `registryMoveGroup(id, before: TopLevelEntry | null)`. From `../core`: `Group { id: number; name: string }`, `TopLevelEntry = { kind: "project"; path } | { kind: "group"; id }` (a grouped Project stands for its Group), `Destination = { kind: "topLevel"; before: TopLevelEntry | null } | { kind: "group"; id; before: string | null }` (`before` a Project of that Group). The top-level order is derived by walking `registry.projects` and starting a Group at its first Project; no helper exists yet (Mission 3/4 should add one in `src/core/registry.ts` or the shell, once).
+- **Gotchas**: Group ids are never reused (`Registry.lastGroupId`, added by the parent after review), but Mission 2 should still drop `openGroups` ids the Registry no longer has. `registryGroupCreate` returns the Registry, not the id: find the new Group as the `group` of the first listed Project. New Projects still take the colour after the last Project in the list, which is now the user's order, not registration order.
 
 ## Protected
 _Filled in by the protect step after the last mission._

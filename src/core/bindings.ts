@@ -31,6 +31,22 @@ export const commands = {
 	/** Takes the Project off the list; its files are never touched. */
 	registryRemove: (path: string, options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_remove", { path }, options)),
 	registryRefresh: (options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_refresh", undefined, options)),
+	/**
+	 * Makes a Group of `projects` (at least one), standing where the first of them is.
+	 * `emptyName` for a blank name; `notRegistered` for an unknown Project.
+	 */
+	registryGroupCreate: (name: string, projects: string[], options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_group_create", { name, projects }, options)),
+	/** The name is trimmed; `emptyName` when blank. */
+	registryGroupRename: (id: number, name: string, options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_group_rename", { id, name }, options)),
+	/** Ungroups its Projects, which keep their order. */
+	registryGroupDelete: (id: number, options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_group_delete", { id }, options)),
+	/**
+	 * Moves a Project into a Group or out to the top level (see `Destination`); a Group left
+	 * empty is deleted.
+	 */
+	registryMoveProject: (project: string, to: Destination_Deserialize, options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_move_project", { project, to }, options)),
+	/** Moves a Group, its Projects in order, before the top-level entry `before`, or last. */
+	registryMoveGroup: (id: number, before: TopLevelEntry | null, options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_move_group", { id, before }, options)),
 	/** The entries of `folder` (relative to `worktree`; `""` is the Worktree itself). */
 	folderList: (worktree: string, folder: string, options?: InvokeOptions) => typedError<Folder, CoreError>(__TAURI_INVOKE("folder_list", { worktree, folder }, options)),
 	/**
@@ -464,8 +480,13 @@ export type CoreErrorKind =
  *  anything under `.git`.
  */
 "outsideWorktree" | 
-/**  The Worktree is not one of a registered Project's. */
+/**
+ *  The Worktree is not one of a registered Project's, or a named Project or Group is
+ *  not in the Registry (or not where the call says it is).
+ */
 "notRegistered" | 
+/**  A Group's name is blank. */
+"emptyName" | 
 /**  A link to open outside the app is not http, https or mailto. */
 "unsupportedLink" | 
 /**
@@ -477,6 +498,23 @@ export type CoreErrorKind =
 "promptCancelled";
 
 export type Density = "compact" | "normal" | "roomy";
+
+/**  Where `registry_move_project` puts a Project. */
+export type Destination = Destination_Serialize | Destination_Deserialize;
+
+/**  Where `registry_move_project` puts a Project. */
+export type Destination_Deserialize = 
+/**  Out of any Group, before the entry `before`, or last when `null`. */
+{ kind: "topLevel"; before?: TopLevelEntry | null } | 
+/**  In Group `id`, before its Project `before`, or last in it when `null`. */
+{ kind: "group"; id: number; before?: string | null };
+
+/**  Where `registry_move_project` puts a Project. */
+export type Destination_Serialize = 
+/**  Out of any Group, before the entry `before`, or last when `null`. */
+{ kind: "topLevel"; before: TopLevelEntry | null } | 
+/**  In Group `id`, before its Project `before`, or last in it when `null`. */
+{ kind: "group"; id: number; before: string | null };
 
 /**  What happened to the file between the two versions. */
 export type DiffKind = DiffKind_Serialize | DiffKind_Deserialize;
@@ -732,6 +770,12 @@ export type GitStatuses_Serialize = {
 	worktrees: GitStatus_Serialize[],
 };
 
+/**  A named, ordered set of Projects; its Projects carry its id in `Project.group`. */
+export type Group = {
+	id: number,
+	name: string,
+};
+
 export type Head = 
 /**  The short name, `main` rather than `refs/heads/main`. */
 { kind: "branch"; name: string } | { kind: "detached"; sha: string };
@@ -920,8 +964,8 @@ export type Opening =
 { kind: "folder"; worktree: string; folder: string } | 
 /**  One Worktree, with the file (relative) as a kept Tab. */
 { kind: "file"; worktree: string; path: string } | 
-/**  Several Projects, each with all its Worktrees. */
-{ kind: "group"; paths: string[] };
+/**  Chosen Projects, each with all its Worktrees. */
+{ kind: "projects"; paths: string[] };
 
 /**  An Operation in progress: git stopped part-way and waits for the user. */
 export type Operation = { kind: "merging" } | 
@@ -934,7 +978,9 @@ export type Place =
 /**  A new Split right of the focused one, or the next Split when three are open. */
 "beside";
 
-export type Project = {
+export type Project = Project_Serialize | Project_Deserialize;
+
+export type Project_Deserialize = {
 	/**  The canonical Main worktree path: the Project's identity. */
 	path: string,
 	/**  The folder name, or `parent/folder` while another Project has the same folder name. */
@@ -945,6 +991,23 @@ export type Project = {
 	worktrees: Worktree[],
 	/**  The folder was gone at the last refresh. */
 	missing: boolean,
+	/**  The Group it is in, if any. */
+	group?: number | null,
+};
+
+export type Project_Serialize = {
+	/**  The canonical Main worktree path: the Project's identity. */
+	path: string,
+	/**  The folder name, or `parent/folder` while another Project has the same folder name. */
+	name: string,
+	/**  Identity colour slot 1–6; the UI shows slot N as `var(--pN)`. */
+	colour: number,
+	/**  As git last reported them; kept while the folder is missing or git fails. */
+	worktrees: Worktree[],
+	/**  The folder was gone at the last refresh. */
+	missing: boolean,
+	/**  The Group it is in, if any. */
+	group: number | null,
 };
 
 /**  What to match, as Find and the Spotlight type it. */
@@ -975,15 +1038,23 @@ export type RegistryChanged_Deserialize = Registry_Deserialize;
 export type RegistryChanged_Serialize = Registry_Serialize;
 
 export type Registry_Deserialize = {
-	/**  In registration order. */
-	projects?: Project[],
+	/**  In the user's order, a Group's Projects together; a new Project comes last. */
+	projects?: Project_Deserialize[],
+	/**  In no particular order: the top-level order places each Group at its first Project. */
+	groups?: Group[],
+	/**  The highest Group id ever given, so a deleted Group's id is never reused. */
+	lastGroupId?: number,
 	/**  Increments on every save; the UI drops any payload older than the one it holds. */
 	revision?: number,
 };
 
 export type Registry_Serialize = {
-	/**  In registration order. */
-	projects: Project[],
+	/**  In the user's order, a Group's Projects together; a new Project comes last. */
+	projects: Project_Serialize[],
+	/**  In no particular order: the top-level order places each Group at its first Project. */
+	groups: Group[],
+	/**  The highest Group id ever given, so a deleted Group's id is never reused. */
+	lastGroupId: number,
 	/**  Increments on every save; the UI drops any payload older than the one it holds. */
 	revision: number,
 };
@@ -1432,6 +1503,9 @@ export type Themes_Serialize = {
 	light: Theme,
 	dark: Theme,
 };
+
+/**  One item of the top-level order. A Project in a Group stands for its Group. */
+export type TopLevelEntry = { kind: "project"; path: string } | { kind: "group"; id: number };
 
 export type Upstream = {
 	/**  As git shows it: `origin/main`. */

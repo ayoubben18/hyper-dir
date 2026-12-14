@@ -15,7 +15,7 @@ export function WindowPopover({ onClose }: { onClose: () => void }) {
   const list = useResource(windows);
   const open = useCommand((c) => c.windowOpen);
   const focus = useCommand((c) => c.windowFocus);
-  const [group, setGroup] = useState<ReadonlySet<string>>(new Set());
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const root = useRef<HTMLDivElement>(null);
   const latestClose = useRef(onClose);
   latestClose.current = onClose;
@@ -48,10 +48,10 @@ export function WindowPopover({ onClose }: { onClose: () => void }) {
     if ((await open.run(opening)).status === "ok") onClose();
   };
   const tick = (path: string, on: boolean) => {
-    const next = new Set(group);
+    const next = new Set(chosen);
     if (on) next.add(path);
     else next.delete(path);
-    setGroup(next);
+    setChosen(next);
   };
 
   return (
@@ -87,7 +87,7 @@ export function WindowPopover({ onClose }: { onClose: () => void }) {
       <div className="pop-o static">
         <Icon name="group" />
         <span>
-          <b>A group of projects</b>
+          <b>Chosen projects</b>
         </span>
       </div>
       <div className="grp">
@@ -99,7 +99,7 @@ export function WindowPopover({ onClose }: { onClose: () => void }) {
           >
             <input
               type="checkbox"
-              checked={group.has(project.path)}
+              checked={chosen.has(project.path)}
               onChange={(event) => tick(project.path, event.target.checked)}
             />
             <span className="pdot" />
@@ -109,12 +109,12 @@ export function WindowPopover({ onClose }: { onClose: () => void }) {
         <button
           type="button"
           className="btn sm"
-          disabled={group.size === 0}
-          onClick={() => void launch({ kind: "group", paths: [...group] })}
+          disabled={chosen.size === 0}
+          onClick={() => void launch({ kind: "projects", paths: [...chosen] })}
         >
-          {group.size === 0
+          {chosen.size === 0
             ? "Tick projects to open together"
-            : `Open ${plural(group.size, "project")} in a new window`}
+            : `Open ${plural(chosen.size, "project")} in a new window`}
         </button>
       </div>
       {open.error && <p className="error">{open.error.message}</p>}

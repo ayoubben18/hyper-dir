@@ -14,12 +14,15 @@ import { ProjectsPanel } from "./projects-panel";
 afterEach(cleanup);
 
 const saved: Registry = {
+  groups: [],
+  lastGroupId: 0,
   projects: [
     {
       path: "/code/app",
       name: "app",
       colour: 1,
       missing: false,
+      group: null,
       worktrees: [
         { path: "/code/app", head: { kind: "branch", name: "main" }, locked: false, main: true },
         {
@@ -35,6 +38,7 @@ const saved: Registry = {
       name: "api",
       colour: 2,
       missing: true,
+      group: null,
       worktrees: [
         { path: "/code/api", head: { kind: "branch", name: "dev" }, locked: false, main: true },
       ],
@@ -162,7 +166,7 @@ test("the add card shows the Worktrees found and adds the Project it resolved to
   const registryInspect = vi.fn(() => found);
   const registryAdd = vi.fn(() => saved);
   const windowViewAdopt = vi.fn(() => showing(saved));
-  const empty = { projects: [], revision: 0 };
+  const empty = { projects: [], groups: [], lastGroupId: 0, revision: 0 };
   const onAdded = vi.fn();
   renderPanel(
     fakeCore({

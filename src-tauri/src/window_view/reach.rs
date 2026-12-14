@@ -35,8 +35,8 @@ pub enum Opening {
     Folder { worktree: PathBuf, folder: PathBuf },
     /// One Worktree, with the file (relative) as a kept Tab.
     File { worktree: PathBuf, path: PathBuf },
-    /// Several Projects, each with all its Worktrees.
-    Group { paths: Vec<PathBuf> },
+    /// Chosen Projects, each with all its Worktrees.
+    Projects { paths: Vec<PathBuf> },
 }
 
 /// What a caller outside the app's Windows asks `reach` for.
@@ -163,9 +163,9 @@ impl Target {
                 registered_project(registry, &path)?;
                 shows(Visibility::only_projects([path]))
             }
-            Opening::Group { paths } => {
+            Opening::Projects { paths } => {
                 if paths.is_empty() {
-                    return Err(not_registered("a group names at least one Project".into()));
+                    return Err(not_registered("choose at least one Project".into()));
                 }
                 for path in &paths {
                     registered_project(registry, path)?;
@@ -322,11 +322,11 @@ mod tests {
         assert!(!project.shown_exactly_by(&r.only_projects(&[&r.app, &r.api])));
         assert!(!project.shown_exactly_by(&r.only_worktree(&r.app)));
 
-        let group = r.target(Opening::Group {
+        let chosen = r.target(Opening::Projects {
             paths: vec![r.app.clone(), r.api.clone()],
         });
-        assert!(group.shown_exactly_by(&r.only_projects(&[&r.api, &r.app])));
-        assert!(!group.shown_exactly_by(&r.only_projects(&[&r.app])));
+        assert!(chosen.shown_exactly_by(&r.only_projects(&[&r.api, &r.app])));
+        assert!(!chosen.shown_exactly_by(&r.only_projects(&[&r.app])));
 
         let worktree = r.target(Opening::Worktree {
             path: r.feat.clone(),
@@ -373,11 +373,11 @@ mod tests {
         };
         let stranger = r.app.join("src");
 
-        assert!(refused(Opening::Group { paths: vec![] }));
+        assert!(refused(Opening::Projects { paths: vec![] }));
         assert!(refused(Opening::Project {
             path: stranger.clone()
         }));
-        assert!(refused(Opening::Group {
+        assert!(refused(Opening::Projects {
             paths: vec![r.app.clone(), stranger.clone()]
         }));
         assert!(refused(Opening::Worktree { path: stranger }));

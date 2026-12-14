@@ -65,7 +65,7 @@ fn spawn(app: &AppHandle, paths: Vec<PathBuf>) {
     detach(move || open(&app, paths));
 }
 
-/// Several paths that are all Projects open as one `group` Window; otherwise each path is
+/// Several paths that are all Projects open as one `projects` Window; otherwise each path is
 /// reached on its own. Refusals go to a Window's add card last, so that card is in front;
 /// the rest still open.
 fn open(app: &AppHandle, paths: Vec<PathBuf>) {
@@ -80,7 +80,7 @@ fn open(app: &AppHandle, paths: Vec<PathBuf>) {
     }
     // `reach` runs these in this order; one it refuses after registering (the Project
     // removed meanwhile, a path under `.git`) has nobody to tell.
-    for opening in grouped(openings) {
+    for opening in together(openings) {
         window_view::reach(app, Reach::Show(opening));
     }
     for folder in refused {
@@ -129,8 +129,9 @@ fn relative_to(worktree: &Path, path: &Path) -> Option<PathBuf> {
     path.strip_prefix(worktree).ok().map(Path::to_owned)
 }
 
-/// Two or more Projects become one `group` (each named once); any other mix stays apart.
-fn grouped(openings: Vec<Opening>) -> Vec<Opening> {
+/// Two or more Projects become one `projects` Opening (each named once); any other mix
+/// stays apart.
+fn together(openings: Vec<Opening>) -> Vec<Opening> {
     let all_projects = openings.len() > 1
         && (openings.iter()).all(|opening| matches!(opening, Opening::Project { .. }));
     if !all_projects {
@@ -144,7 +145,7 @@ fn grouped(openings: Vec<Opening>) -> Vec<Opening> {
         })
         .filter(|path| seen.insert(path.clone()))
         .collect();
-    vec![Opening::Group { paths }]
+    vec![Opening::Projects { paths }]
 }
 
 #[cfg(test)]
@@ -216,7 +217,7 @@ mod tests {
                 ("folder", vec![worktree.clone(), folder.clone()])
             }
             Opening::File { worktree, path } => ("file", vec![worktree.clone(), path.clone()]),
-            Opening::Group { paths } => ("group", paths.clone()),
+            Opening::Projects { paths } => ("projects", paths.clone()),
         }
     }
 
@@ -259,15 +260,15 @@ mod tests {
     }
 
     #[test]
-    fn several_projects_open_as_one_group_named_once_and_any_other_mix_opens_one_per_path() {
+    fn several_projects_open_as_one_window_named_once_and_any_other_mix_opens_one_per_path() {
         let f = folders();
         let project = |path: &PathBuf| Opening::Project { path: path.clone() };
         let shapes =
-            |openings: Vec<Opening>| grouped(openings).iter().map(shape).collect::<Vec<_>>();
+            |openings: Vec<Opening>| together(openings).iter().map(shape).collect::<Vec<_>>();
 
         assert_eq!(
             shapes(vec![project(&f.app), project(&f.api), project(&f.app)]),
-            [("group", vec![f.app.clone(), f.api.clone()])]
+            [("projects", vec![f.app.clone(), f.api.clone()])]
         );
         assert_eq!(
             shapes(vec![project(&f.app)]),

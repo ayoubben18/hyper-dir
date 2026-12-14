@@ -4,6 +4,7 @@
 //! `worktree_watch` sees git's worktree list, a HEAD or the Project's folder change.
 
 mod folder;
+mod groups;
 mod project;
 
 use serde::{Deserialize, Serialize};
@@ -22,6 +23,7 @@ use crate::error::{CoreError, CoreErrorKind, CoreResult};
 use crate::git::Worktree;
 use crate::store::Store;
 pub use folder::ResolvedFrom;
+use groups::{Destination, GroupId, TopLevelEntry};
 use project::Refreshed;
 pub use project::{Project, Registry};
 
@@ -176,6 +178,52 @@ pub fn registry_remove(app: AppHandle, path: PathBuf) -> CoreResult<Registry> {
         registry.remove(&path);
         Ok(())
     })
+}
+
+/// Makes a Group of `projects` (at least one), standing where the first of them is.
+/// `emptyName` for a blank name; `notRegistered` for an unknown Project.
+#[tauri::command]
+pub fn registry_group_create(
+    app: AppHandle,
+    name: String,
+    projects: Vec<PathBuf>,
+) -> CoreResult<Registry> {
+    save(&app, |registry| {
+        registry.create_group(&name, &projects).map(|_| ())
+    })
+}
+
+/// The name is trimmed; `emptyName` when blank.
+#[tauri::command]
+pub fn registry_group_rename(app: AppHandle, id: GroupId, name: String) -> CoreResult<Registry> {
+    save(&app, |registry| registry.rename_group(id, &name))
+}
+
+/// Ungroups its Projects, which keep their order.
+#[tauri::command]
+pub fn registry_group_delete(app: AppHandle, id: GroupId) -> CoreResult<Registry> {
+    save(&app, |registry| registry.delete_group(id))
+}
+
+/// Moves a Project into a Group or out to the top level (see `Destination`); a Group left
+/// empty is deleted.
+#[tauri::command]
+pub fn registry_move_project(
+    app: AppHandle,
+    project: PathBuf,
+    to: Destination,
+) -> CoreResult<Registry> {
+    save(&app, |registry| registry.move_project(&project, &to))
+}
+
+/// Moves a Group, its Projects in order, before the top-level entry `before`, or last.
+#[tauri::command]
+pub fn registry_move_group(
+    app: AppHandle,
+    id: GroupId,
+    before: Option<TopLevelEntry>,
+) -> CoreResult<Registry> {
+    save(&app, |registry| registry.move_group(id, before.as_ref()))
 }
 
 #[tauri::command]

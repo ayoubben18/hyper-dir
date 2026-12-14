@@ -22,12 +22,15 @@ const branch = (name: string) => ({ kind: "branch" as const, name });
 
 const registered: Registry = {
   revision: 1,
+  groups: [],
+  lastGroupId: 0,
   projects: [
     {
       path: "/code/app",
       name: "app",
       colour: 1,
       missing: false,
+      group: null,
       worktrees: [
         { path: "/code/app", head: branch("main"), locked: false, main: true },
         { path: "/code/app-feat", head: branch("feat"), locked: false, main: false },
@@ -38,6 +41,7 @@ const registered: Registry = {
       name: "web",
       colour: 2,
       missing: false,
+      group: null,
       worktrees: [{ path: "/code/web", head: branch("main"), locked: false, main: true }],
     },
     {
@@ -45,6 +49,7 @@ const registered: Registry = {
       name: "api",
       colour: 3,
       missing: false,
+      group: null,
       worktrees: [{ path: "/code/api", head: branch("dev"), locked: false, main: true }],
     },
   ],
