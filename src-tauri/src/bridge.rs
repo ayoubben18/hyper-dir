@@ -36,6 +36,7 @@ pub fn builder() -> Builder<Wry> {
             external::worktree_open_terminal,
             git_status::git_status_get,
             git_status::git_status_refresh,
+            git_status::git_commit_get,
             file_diff::file_diff_get,
             window_view::window_view_get,
             window_view::window_view_expand_project,

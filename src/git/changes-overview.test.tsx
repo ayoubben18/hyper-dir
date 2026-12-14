@@ -157,7 +157,7 @@ test("the Git panel without a Worktree asks for one", async () => {
   ).toBeTruthy();
 });
 
-test("Changes reads the oldest check of the Worktrees it lists, as each one's Git panel would", async () => {
+test("Changes says it is watching, with the oldest check of the Worktrees it lists on hover", async () => {
   const now = Date.now() / 1000;
   const checkedAt = (status: GitStatus, ago: number): GitStatus => ({
     ...status,
@@ -184,5 +184,75 @@ test("Changes reads the oldest check of the Worktrees it lists, as each one's Gi
     </CoreProvider>,
   );
 
-  expect(await screen.findByText("Checked 7 min ago")).toBeTruthy();
+  // Status is recomputed on every change on disk, so a check long ago means nothing changed.
+  const line = await screen.findByText("Watching for changes");
+  expect(line.closest(".watch")?.getAttribute("title")).toBe(
+    "Watching every worktree for changes on disk. Last checked 7 min ago.",
+  );
+});
+
+test("a recent commit opens in full: its message, author, hash and the files it changed", async () => {
+  const subject = "fix(job-match): a row's Retry sends the scoring run again with its old inputs";
+  const asked: [string, string][] = [];
+  render(
+    <CoreProvider
+      core={fakeCore({
+        registryGet: () => registered,
+        windowViewGet: () => view,
+        gitStatusGet: () => ({
+          revision: 1,
+          worktrees: [
+            {
+              ...statusOf("/code/app", "/code/app", []),
+              commits: [{ sha: "3356e20", subject, time: 1_700_000_000, unpushed: false }],
+            },
+          ],
+        }),
+        gitCommitGet: (worktree, sha) => {
+          asked.push([worktree, sha]);
+          return {
+            revision: 2,
+            commit: {
+              sha: "3356e20f1a2b3c4d5e6f708192a3b4c5d6e7f809",
+              author: "Ada",
+              email: "ada@example.invalid",
+              time: 1_700_000_000,
+              message: `${subject}\n\nThe old inputs were dropped on retry.`,
+              files: [
+                {
+                  path: "src/jobs/retry.ts",
+                  from: null,
+                  letter: "M",
+                  lines: { added: 12, removed: 3 },
+                },
+                { path: "logo.png", from: null, letter: "A", lines: null },
+              ],
+              total: 2,
+              lines: { added: 12, removed: 3 },
+            },
+          };
+        },
+      })}
+    >
+      <GitStatusPanel worktree="/code/app" shown={null} />
+    </CoreProvider>,
+  );
+
+  const row = await screen.findByRole("button", { name: /3356e20/ });
+  expect(row.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(row);
+
+  expect(
+    await screen.findByText("The old inputs were dropped on retry.", { exact: false }),
+  ).toBeTruthy();
+  expect(asked).toEqual([["/code/app", "3356e20"]]);
+  expect(row.getAttribute("aria-expanded")).toBe("true");
+  expect(screen.getByText("3356e20f1a2b3c4d5e6f708192a3b4c5d6e7f809")).toBeTruthy();
+  expect(screen.getByText("Ada", { exact: false })).toBeTruthy();
+  expect(screen.getByText("2 files changed")).toBeTruthy();
+  expect(screen.getByText("retry.ts")).toBeTruthy();
+  expect(screen.getByText("logo.png")).toBeTruthy();
+
+  fireEvent.click(row);
+  expect(screen.queryByText("retry.ts")).toBeNull();
 });

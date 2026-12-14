@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import {
   type Registry,
   registry,
@@ -32,9 +32,16 @@ function TabStrip({ view, registry }: { view: WindowView; registry: Registry }) 
       ?.querySelector(".tab.focus")
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [focusedFile?.worktree, focusedFile?.path]);
+  const cut = useScrolledPast(strip, view.tabs.length);
 
   return (
-    <div ref={strip} className="tabs" role="tablist" data-tauri-drag-region>
+    <div
+      ref={strip}
+      className={["tabs", cut.start && "cut-start", cut.end && "cut-end"].filter(Boolean).join(" ")}
+      role="tablist"
+      data-tauri-drag-region
+      onScroll={cut.measure}
+    >
       {drawnTabs(view).map((tab) => {
         const label = labelOf(registry, tab);
         const focus = sameFile(tab.file, focusedFile);
@@ -75,4 +82,26 @@ function TabStrip({ view, registry }: { view: WindowView; registry: Registry }) 
       })}
     </div>
   );
+}
+
+/** Which ends of a sideways scroller have content scrolled past them, as it scrolls, resizes or `content` changes. */
+function useScrolledPast(scroller: RefObject<HTMLElement | null>, content: unknown) {
+  const [cut, setCut] = useState({ start: false, end: false });
+  const measure = useCallback(() => {
+    const at = scroller.current;
+    if (!at) return;
+    const start = at.scrollLeft > 1;
+    const end = at.scrollLeft + at.clientWidth < at.scrollWidth - 1;
+    setCut((was) => (was.start === start && was.end === end ? was : { start, end }));
+  }, [scroller]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measures again as `content` changes.
+  useEffect(() => {
+    measure();
+    const at = scroller.current;
+    if (!at) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(at);
+    return () => observer.disconnect();
+  }, [measure, scroller, content]);
+  return { ...cut, measure };
 }

@@ -309,7 +309,9 @@ test("a bad pattern says so", async () => {
   });
   show(core);
 
+  // Where the results would be, in place of "Searching…".
   expect(await screen.findByText("Invalid pattern: unclosed group")).toBeTruthy();
+  expect(screen.queryByText("Searching…")).toBeNull();
   expect(screen.getByRole("searchbox", { name: "Search text" }).getAttribute("aria-invalid")).toBe(
     "true",
   );

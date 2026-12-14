@@ -224,11 +224,6 @@ function Panel({ shown, results, asked, onClose }: PanelProps) {
         <Toggles query={search} disabled={search.namesOnly} onChange={change} />
         <ScopeChips shown={shown} results={results} scoped={scoped} onScope={change} />
       </div>
-      {results.status.kind === "invalidQuery" && (
-        <p className="spot-invalid" title={results.status.message}>
-          Invalid pattern: {results.status.message}
-        </p>
-      )}
       {setSearch.error && <p className="error">Not changed: {setSearch.error.message}</p>}
       {query === "" ? (
         <p className="spot-note">
@@ -409,7 +404,14 @@ function Empty({
   where: string;
 }) {
   const { status } = results;
-  if (rows > 0 || status.kind === "invalidQuery") return null;
+  if (status.kind === "invalidQuery") {
+    return (
+      <p className="spot-note spot-invalid" role="alert">
+        Invalid pattern: {status.message}
+      </p>
+    );
+  }
+  if (rows > 0) return null;
   if (status.kind === "done") {
     return (
       <p className="spot-note">

@@ -80,7 +80,10 @@ export function operationLabel(operation: Operation): string {
 }
 
 /** The file's name and the folder above it, or `old → new` for a rename. */
-export function changeName(change: Change): { name: string; folder: string } {
+export function changeName(change: Pick<Change, "path" | "from">): {
+  name: string;
+  folder: string;
+} {
   if (change.from) return { name: `${change.from} → ${change.path}`, folder: "" };
   const slash = change.path.lastIndexOf("/");
   return { name: change.path.slice(slash + 1), folder: change.path.slice(0, Math.max(slash, 0)) };

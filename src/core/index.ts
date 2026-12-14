@@ -13,6 +13,11 @@ export {
 export {
   type Change,
   type Commit,
+  type CommitArgs,
+  type CommitDetails,
+  type CommitFile,
+  type CommitShown,
+  commitShown,
   type GitStatus,
   type GitStatuses,
   gitStatus,

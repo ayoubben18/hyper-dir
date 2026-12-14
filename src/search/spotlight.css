@@ -92,7 +92,7 @@
   color: var(--text-3);
 }
 
-/* One line that never wraps: the scope chips scroll sideways when they do not fit. */
+/* The switches, then the scope chips, which wrap onto more lines rather than run off the edge. */
 .spot-opts {
   display: flex;
   align-items: center;
@@ -108,17 +108,12 @@
 .spot-scope {
   display: flex;
   flex: 1;
+  flex-wrap: wrap;
   gap: 5px;
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
-}
-.spot-scope::-webkit-scrollbar {
-  display: none;
 }
 @media (max-width: 560px) {
   .spot-opts {
@@ -185,11 +180,17 @@
   opacity: 0.55;
 }
 
-.spot-invalid,
 .spot .error {
   margin: 8px 16px 0;
   color: var(--danger);
   font-size: var(--ui-size-xs);
+}
+.spot-note.spot-invalid {
+  color: var(--danger);
+}
+.spot-q[aria-invalid="true"] {
+  text-decoration: underline wavy var(--danger);
+  text-underline-offset: 4px;
 }
 .spot-note {
   margin: 0;

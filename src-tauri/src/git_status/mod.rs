@@ -3,6 +3,7 @@
 //! Worktree. Computed at launch, for each Worktree new to the Registry (this module listens
 //! to `RegistryChanged`), after each `WorktreeChanged` (files or git) and on
 //! `git_status_refresh`. A Missing project's Worktrees have none. Never fetches.
+//! `git_commit_get` reads one of the listed commits in full.
 
 mod schedule;
 
@@ -18,7 +19,7 @@ use tauri_specta::Event;
 
 use crate::blocking::off_main;
 use crate::error::CoreResult;
-use crate::git::{Commit, Letter, Lines, Operation, Repository, WorktreeStatus};
+use crate::git::{Commit, CommitDetails, Letter, Lines, Operation, Repository, WorktreeStatus};
 use crate::registry::{Registry, RegistryChanged, RegistryState};
 use crate::revision;
 use crate::worktree_files::{confine, line_count};
@@ -91,6 +92,34 @@ pub fn git_status_refresh(app: AppHandle, state: State<'_, GitStatusState>) -> C
     let every = state.0.lock().unwrap().known();
     request(&app, every);
     Ok(())
+}
+
+/// One commit of a Worktree in full, or `None` when `sha` names none there.
+#[derive(Debug, Clone, Serialize, Type)]
+pub struct CommitShown {
+    /// From `revision::next()`: the UI drops a read older than the one it holds.
+    pub revision: u32,
+    pub commit: Option<CommitDetails>,
+}
+
+/// The commit `sha` (as a `Commit` lists it) of `worktree`, a Worktree of a registered
+/// Project (`notRegistered`, `folderMissing` as for `file_read`), in full.
+#[tauri::command]
+pub async fn git_commit_get(
+    app: AppHandle,
+    worktree: PathBuf,
+    sha: String,
+) -> CoreResult<CommitShown> {
+    off_main(move || {
+        let revision = revision::next();
+        let root = confine(&app, &worktree, Path::new(""))?;
+        let repository = Repository::discover(root.project())?;
+        Ok(CommitShown {
+            revision,
+            commit: repository.commit(root.worktree(), &sha)?,
+        })
+    })
+    .await
 }
 
 /// Follows the Registry: Worktrees new to it are computed, those that left it are dropped.

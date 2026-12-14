@@ -18,10 +18,11 @@ export function relativeTime(seconds: number, now: number): string {
   return FORMAT.format(0, "second");
 }
 
-/** `Checked just now`, `Checked 12s ago`, `Checked 3 min ago`. */
+/** `Checked just now`, `Checked 12s ago`, `Checked 3 min ago`, `Checked 2 h ago`. */
 export function checkedAgo(seconds: number, now: number): string {
   const ago = Math.max(Math.round(now - seconds), 0);
   if (ago < 3) return "Checked just now";
   if (ago < 60) return `Checked ${ago}s ago`;
-  return `Checked ${Math.floor(ago / 60)} min ago`;
+  if (ago < 3600) return `Checked ${Math.floor(ago / 60)} min ago`;
+  return `Checked ${Math.floor(ago / 3600)} h ago`;
 }
