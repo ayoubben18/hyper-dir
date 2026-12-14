@@ -1,0 +1,31 @@
+{
+  "name": "Tokyo Night",
+  "kind": "dark",
+  "colors": {
+    "bg": "#1a1b26",
+    "surface": "#1f2030",
+    "surface2": "#24283b",
+    "surface3": "#2c3046",
+    "border": "#292e42",
+    "borderStrong": "#3b4261",
+    "text": "#c0caf5",
+    "text2": "#a9b1d6",
+    "text3": "#858eb5",
+    "accent": "#7aa2f7",
+    "accentSoft": "#283457",
+    "onAccent": "#1a1b26",
+    "match": "#4b4220",
+    "ok": "#9ece6a",
+    "warn": "#e0af68",
+    "danger": "#f7768e",
+    "p1": "#7aa2f7",
+    "p2": "#ff9e64",
+    "p3": "#9ece6a",
+    "p4": "#bb9af7",
+    "p5": "#7dcfff"
+  },
+  "fonts": {
+    "ui": "Geist Sans",
+    "code": "Geist Mono"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "name": "Solarized Light",
+  "kind": "light",
+  "colors": {
+    "bg": "#f5eedb",
+    "surface": "#fdf6e3",
+    "surface2": "#eee8d5",
+    "surface3": "#e6dfcb",
+    "border": "#e2dbc6",
+    "borderStrong": "#d3cbb3",
+    "text": "#073642",
+    "text2": "#4f646b",
+    "text3": "#5a6e75",
+    "accent": "#1a6fab",
+    "accentSoft": "#e0e8ea",
+    "onAccent": "#fdf6e3",
+    "match": "#f6dc8e",
+    "ok": "#6b7c00",
+    "warn": "#a06f00",
+    "danger": "#c9302c",
+    "p1": "#1a6fab",
+    "p2": "#c2410c",
+    "p3": "#6b7c00",
+    "p4": "#c0307a",
+    "p5": "#1d8a83"
+  },
+  "fonts": {
+    "ui": "Geist Sans",
+    "code": "Geist Mono"
+  }
+}

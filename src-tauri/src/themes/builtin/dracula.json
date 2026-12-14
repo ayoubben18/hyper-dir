@@ -1,0 +1,31 @@
+{
+  "name": "Dracula",
+  "kind": "dark",
+  "colors": {
+    "bg": "#282a36",
+    "surface": "#2d2f3d",
+    "surface2": "#343746",
+    "surface3": "#3e4153",
+    "border": "#3a3d4e",
+    "borderStrong": "#4b4f63",
+    "text": "#f8f8f2",
+    "text2": "#d0d1e0",
+    "text3": "#a4acc9",
+    "accent": "#bd93f9",
+    "accentSoft": "#40395e",
+    "onAccent": "#282a36",
+    "match": "#5c5a2a",
+    "ok": "#50fa7b",
+    "warn": "#f1fa8c",
+    "danger": "#ff6e6e",
+    "p1": "#bd93f9",
+    "p2": "#ffb86c",
+    "p3": "#50fa7b",
+    "p4": "#ff79c6",
+    "p5": "#8be9fd"
+  },
+  "fonts": {
+    "ui": "Geist Sans",
+    "code": "Geist Mono"
+  }
+}

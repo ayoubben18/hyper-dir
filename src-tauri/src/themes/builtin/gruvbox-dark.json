@@ -1,0 +1,31 @@
+{
+  "name": "Gruvbox Dark",
+  "kind": "dark",
+  "colors": {
+    "bg": "#1d2021",
+    "surface": "#282828",
+    "surface2": "#32302f",
+    "surface3": "#3c3836",
+    "border": "#3c3836",
+    "borderStrong": "#504945",
+    "text": "#ebdbb2",
+    "text2": "#d5c4a1",
+    "text3": "#a89984",
+    "accent": "#83a598",
+    "accentSoft": "#2f3b3a",
+    "onAccent": "#1d2021",
+    "match": "#5b4a1a",
+    "ok": "#b8bb26",
+    "warn": "#fabd2f",
+    "danger": "#fb4934",
+    "p1": "#83a598",
+    "p2": "#fe8019",
+    "p3": "#b8bb26",
+    "p4": "#d3869b",
+    "p5": "#8ec07c"
+  },
+  "fonts": {
+    "ui": "Geist Sans",
+    "code": "Geist Mono"
+  }
+}
