@@ -15,5 +15,5 @@ Invariants:
 - `src/file-icons/file-icon.tsx` — `FileIcon`; `file-icons.css` — its size
 
 **Callers never:** import `material-icon-theme` outside `src/file-icons/`; pick an icon from a name themselves.
-**Check:** `grep -rl "material-icon-theme" src | grep -v '^src/file-icons/'`
+**Check:** `grep -rlE "material-icon-theme|file-icons/(icon-of|urls)" src | grep -v '^src/file-icons/'`
 **Status:** settled

@@ -185,19 +185,19 @@ const EXTENSIONS = {
 } as const;
 
 type Values<T> = T[keyof T];
-type FolderIcon = "folder" | Values<typeof FOLDER_NAMES>;
-type FileIcon =
+type FolderIconId = "folder" | Values<typeof FOLDER_NAMES>;
+type FileIconId =
   | "file"
   | Values<typeof FILE_NAMES>
   | Values<typeof EXTENSIONS>
   | (typeof NAME_PATTERNS)[number][1];
 
 /** A Material Icon Theme icon this app bundles. */
-export type IconId = FileIcon | FolderIcon | `${FolderIcon}-open`;
+export type IconId = FileIconId | FolderIconId | `${FolderIconId}-open`;
 
-const folderNames = new Map<string, FolderIcon>(Object.entries(FOLDER_NAMES));
-const fileNames = new Map<string, FileIcon>(Object.entries(FILE_NAMES));
-const extensions = new Map<string, FileIcon>(Object.entries(EXTENSIONS));
+const folderNames = new Map<string, FolderIconId>(Object.entries(FOLDER_NAMES));
+const fileNames = new Map<string, FileIconId>(Object.entries(FILE_NAMES));
+const extensions = new Map<string, FileIconId>(Object.entries(EXTENSIONS));
 
 /**
  * The icon for a file or folder, from its name alone (no path, no contents), ignoring case.
