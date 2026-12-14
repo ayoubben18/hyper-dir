@@ -29,3 +29,17 @@ Open ⬜:
 - **`registry_add` doc** (tech-stack Entry Points): if the refresh-before-refusal above is kept, reword to "refreshes a registered Project's Worktrees, then refuses it as `alreadyRegistered`" → `/update-architecture`.
 - **always-on seam vs lost events**: this task found that an event sent to a Window that just opened is lost (why `landing` and `addRequest` are stamped view state). always-on plans `MenuRequested { toggleSearch }` after `reach(lastUsed)`, and names `open(everything)`, which `window_view` doesn't export (`reach(show(everything))` always opens). Decide in always-on's planning; optionally a window-view invariant "requests to one Window are stored in its view and stamped `at`, never emitted".
 - **ADR candidate**: `hd` transport is `open -a` → `RunEvent::Opened` (no socket, no deep link, nothing back to the terminal), installed as a `/usr/local/bin` symlink through one admin prompt → `/domain-model`.
+
+## PR review
+Seams 1 · Rules 2 · Security 0 (PR #11).
+
+Applied ✅:
+- [rules + security] `open_paths::opening_for` handed `reach` absolute folder and file paths; `worktree_files::within` refuses them, so `hd <subfolder|file>` registered the Project and opened nothing (the failure is dropped by design). Now Worktree-relative; UC3 asserts the relative shape — 481c39a
+- [seams] window-view seam listed `addProject` as its own entry point and left out its last fallback (a new Window); folded into the `reach` line, paths noted relative — next commit
+
+Open ⬜:
+- none new. Still open from above: `registry_add` refresh before refusal; always-on lost-events design; `hd` transport ADR candidate.
+
+Checked, dropped:
+- [rules] `ProjectsPanel`'s optional `addRequest?`: `projects-panel.test.tsx` renders it without the prop.
+- [security] all changed files clean: osascript paths only in argv, `ln` without `-f`, only `file://` URLs, openings confined through `within`.

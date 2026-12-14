@@ -4,8 +4,8 @@
 - One **Window view** per **Window**. `window_view_get` reads the caller's; each change saves it and emits `WindowViewChanged` to it only. Ignored paths expanded or opened are Followed paths.
 - Split `view` (`file` · `diff`), `against`, `style` (`null` follows `diffStyle`; a `diffStyle` change clears every `style`): set by `window_view_split_view`, and by `window_view_open`'s `view` and `against`; another file resets them.
 - `window_open(opening)` → a new Window's label. `Opening`: `everything` · `project(path)` · `worktree(path)` · `folder(worktree, folder)` · `file(worktree, path)` · `group(paths)`.
-- `window_view::reach(app, Reach) -> CoreResult<Label>`: `show(Opening)` fronts the Window showing exactly the target (never `everything`; `file` matches its Worktree or Project), else opens one, then lands (`folder` as `landing`; `file` a kept Tab); `lastUsed` fronts the last focused Window, else reopens every view.
-- `addProject(folder)` sets `addRequest` on the focused, else any open, else the last Window. `landing` and `addRequest` act once per `at`; never read from disk.
+- `window_view::reach(app, Reach) -> CoreResult<Label>`: `show(Opening)` fronts the Window showing exactly the target (never `everything`; a `file` also its Project), else opens one, then lands (`folder` as `landing`; `file` a kept Tab; both relative); `addProject(folder)` sets `addRequest` on the focused, else any open, else the last, else a new Window; `lastUsed` fronts the last focused Window, else reopens all.
+- `landing`, `addRequest`: once per `at`, never read from disk.
 - Launch: `window_view::setup(app, Launch)` opens a **Window** per stored view, else one `everything`; `Launch::Quiet` opens none.
 - Visibility is `{ projects, worktrees }`, each `all { hidden }` or `only { shown }`. `everything` → both `all`; `project` / `group` → projects `only`; `worktree` / `folder` / `file` → both `only`. Newcomers show under `all`, not `only`.
 - `window_view_hide` / `window_view_show(target)`; `window_view_adopt(project, hiddenWorktrees)` after `registry_add`. The UI never recomputes `shown`.
