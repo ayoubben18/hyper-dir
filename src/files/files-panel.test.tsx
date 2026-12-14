@@ -228,6 +228,34 @@ test("Back and Forward retrace the places the panel went, and the breadcrumb goe
   await screen.findByRole("button", { name: "Hide api" });
 });
 
+test("drilling from the Projects into a Worktree opens a clicked file in the Preview tab, and Back returns to the Worktrees", async () => {
+  const windowViewOpen = vi.fn(() => view);
+  const { windowViewGo } = mount(view, {
+    windowViewOpen,
+    folderList: () => ({
+      revision: 1,
+      entries: [{ name: "README.md", kind: "file" as const, ignored: false }],
+    }),
+  });
+
+  fireEvent.click(await screen.findByRole("button", { name: /^app/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^main/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "README.md" }));
+  await waitFor(() =>
+    expect(windowViewOpen).toHaveBeenCalledWith({
+      worktree: "/code/app",
+      path: "README.md",
+      line: null,
+      where: "here",
+      keep: false,
+    }),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
+  await screen.findByText("feat is hidden");
+  expect(windowViewGo).toHaveBeenLastCalledWith({ kind: "project", path: "/code/app" });
+});
+
 test("the Jump menu lists shown Pinned then Recent worktrees, and ⌥ digits go to them", async () => {
   const sidebar = {
     ...view.sidebar,

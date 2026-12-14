@@ -109,4 +109,28 @@ Projects panel: a **New group** button, and on each Group a heading with Rename 
 - **Gotchas**: drag is pointer-only by design; keyboard reordering is the panel's Move up/down. Rail drags see only shown Projects, so a move lands relative to shown neighbours and hidden Projects keep their Registry slots around them. Rail command failures show as a one-line "Not moved" / "Not opened" with the message in its title (no room for more). The drop line is drawn from rects measured on every move, so rail scrolling mid-drag stays right.
 
 ## Protected
-_Filled in by the protect step after the last mission._
+- UC1 Group rules: a Group's Projects stay together, a Group is never empty, deleting a Group ungroups its Projects in place, ids are never reused → Registry · `src-tauri/src/registry/groups.rs` (existing tests)
+  red: `move_group` moved only the Group's first Project → `moving_a_group_keeps_its_projects_together_in_order`: "[c] a b [d]" vs "[c d] a b" · green after restore
+  red: dropped `drop_empty_groups` from `place` → `moving_out_the_last_project_of_a_group_deletes_it` and `a_new_group_from_a_grouped_project_…` fail on the emptied Group still listed · green after restore
+  red: `delete_group` left its Projects' `group` set → `deleting_a_group_ungroups_its_projects_in_place`: "a [b c]" vs "a b c" · green after restore
+  red: new ids ignored `last_group_id` → `a_deleted_groups_id_is_never_given_again`: id 1 given twice · green after restore
+- UC2 Old data still loads: a `registry.json` from before Groups loads ungrouped in its order; a stored Window view from before `sidebar` loads at Projects → Registry · `src-tauri/src/registry/groups.rs` (`an_old_registry_file_loads_ungrouped_in_its_order`), Window view · `src-tauri/src/window_view/view.rs` (`a_view_saved_before_the_sidebar_loads_at_the_projects_and_drops_its_open_rows`), both existing
+  red: removed `default` from `Registry`'s serde attributes → "missing field `groups`" · green after restore
+  red: `WindowView::default()` sidebar placed at a Worktree → "left: Sidebar { place: Worktree … } right: Sidebar { place: Projects … }" · green after restore
+- UC3 The Window view stays consistent with the Registry: gone pins, recents and open Groups are dropped, a place whose target is gone or hidden becomes Projects, recents capped at 8, newest first, never pinned → Window view seam · `src-tauri/src/window_view/sidebar.rs` and `view.rs` (existing tests)
+  red: kept gone pins / gone recents / gone open Groups (one at a time) → `what_left_the_registry_is_forgotten_…`: "/code/gone-too", "/code/gone", group 2 still listed · green after restore
+  red: `forget_gone` kept a place not shown → same test: "Worktree /code/app-feat" vs "Projects" · green after restore
+  red: cap 9, then recents appended oldest first → `going_to_a_worktree_puts_it_first_in_at_most_eight_recents`: nine entries, then w0 first · green after restore
+  red: going to a pinned Worktree recorded it → `a_pinned_worktree_is_never_also_a_recent_one`: recents "w1, w2" vs "w2" · green after restore
+  red: `resolve` stopped calling `Sidebar::forget_gone` → `an_open_here_lands_the_files_panel_on_its_worktree_…` fails (hiding the Worktree left the place on it) · green after restore
+- UC4 A rail drag resolves to the right action: onto a Project makes a Group, onto a Group moves into it, between items moves, a no-op is null → `dropTarget` · `src/shell/rail-drag.test.ts` (existing tests)
+  red: onto a Project returned a top-level move → "a Project dropped onto an ungrouped Project makes a Group with it" fails · green after restore
+  red: onto a Group returned a top-level move → "a Project dropped onto a Group folder goes last in that Group" fails · green after restore
+  red: every between-drop taken as "before" → four between/inside tests fail ("expected null to deeply equal …") · green after restore
+  red: removed the unchanged check → "dropping where nothing changes is no drop": "expected { drop … } to be null" · green after restore
+- UC5 The drill-down flow end to end: Projects, a Project, a Worktree, a file opens the Preview tab; Back returns to the Worktrees → Files panel · `src/files/files-panel.test.tsx` (new test "drilling from the Projects into a Worktree opens a clicked file in the Preview tab, and Back returns to the Worktrees")
+  red: a single click opened with `keep: true` → `windowViewOpen` called with `"keep": true` instead of `false` · green after restore
+  red: a file click opened nothing → "Number of calls: 0" · green after restore
+  red: Back went to the oldest place → "Unable to find an element with the text: feat is hidden" · green after restore
+
+No defects found. Skipped: rail folder drawing and drag wiring (`useRailDrag`), Projects panel Group management UI, Jump menu and filter (covered by mission tests, no new protection needed).
