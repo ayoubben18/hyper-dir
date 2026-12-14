@@ -178,11 +178,6 @@
 .confirm p {
   margin: 0;
 }
-.confirm div {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
 .confirm .error {
   margin: 0;
 }

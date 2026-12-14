@@ -1,22 +1,24 @@
 import { useEffect, useRef, useState } from "react";
-import { type AddRequest, type Hideable, type Project, useCommand } from "../core";
-import type { Reveal } from "../files/files-panel";
+import { type Hideable, type Project, useCommand } from "../core";
 import { AddProject } from "./add-project";
 import { ProjectAvatar } from "./avatar";
 import { Icon } from "./icons";
+import type { AddCard } from "./navigation";
 import { plural } from "./plural";
 import { useShown, useVisibility } from "./shown";
 import { headName, WorktreeRow } from "./worktree-row";
 
 type ProjectsPanelProps = {
-  adding: boolean;
-  onAdding: (adding: boolean) => void;
-  /** The folder the core last asked the add card to inspect. */
-  addRequest?: AddRequest | null;
-  reveal: Reveal | null;
+  /** The add card, while it is open. */
+  adding: AddCard | null;
+  onAdding: (open: boolean) => void;
+  /** Called with the Project the add card just added, to scroll to its card. */
+  onAdded: (path: string) => void;
+  /** The Project whose card is scrolled into view. */
+  reveal: string | null;
 };
 
-export function ProjectsPanel({ adding, onAdding, addRequest, reveal }: ProjectsPanelProps) {
+export function ProjectsPanel({ adding, onAdding, onAdded, reveal }: ProjectsPanelProps) {
   const state = useShown();
   const refresh = useCommand((c) => c.registryRefresh);
   const visibility = useVisibility();
@@ -58,9 +60,10 @@ export function ProjectsPanel({ adding, onAdding, addRequest, reveal }: Projects
       </div>
       {adding && (
         <AddProject
-          key={addRequest?.at}
-          folder={addRequest?.folder}
+          key={adding.request?.at}
+          folder={adding.request?.folder}
           onClose={() => onAdding(false)}
+          onAdded={onAdded}
         />
       )}
       {projects.map((project) => (
@@ -69,7 +72,7 @@ export function ProjectsPanel({ adding, onAdding, addRequest, reveal }: Projects
           project={project}
           shown={shownWorktrees.get(project.path) ?? null}
           visibility={visibility}
-          reveal={reveal}
+          revealed={reveal === project.path}
         />
       ))}
     </div>
@@ -82,18 +85,18 @@ type ProjectCardProps = {
   /** Its Worktrees this Window shows; null when it hides the Project. */
   shown: Project["worktrees"] | null;
   visibility: { hide: (target: Hideable) => void; show: (target: Hideable) => void };
-  reveal: Reveal | null;
+  /** Scrolled into view, once each time it turns true. */
+  revealed: boolean;
 };
 
-function ProjectCard({ project, shown, visibility, reveal }: ProjectCardProps) {
+function ProjectCard({ project, shown, visibility, revealed }: ProjectCardProps) {
   const card = useRef<HTMLDivElement>(null);
   const [confirming, setConfirming] = useState(false);
   const remove = useCommand((c) => c.registryRemove);
 
   useEffect(() => {
-    if (reveal?.kind === "project" && reveal.path === project.path)
-      card.current?.scrollIntoView({ block: "nearest" });
-  }, [reveal, project.path]);
+    if (revealed) card.current?.scrollIntoView({ block: "nearest" });
+  }, [revealed]);
 
   return (
     <div ref={card} className={project.missing ? "pm off" : "pm"}>
@@ -149,7 +152,7 @@ function ProjectCard({ project, shown, visibility, reveal }: ProjectCardProps) {
             Remove <b>{project.name}</b> from the list? Its files stay in{" "}
             <span className="cmd">{project.path}</span>.
           </p>
-          <div>
+          <div className="row">
             <button
               type="button"
               className="btn sm danger"

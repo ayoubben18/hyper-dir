@@ -69,10 +69,18 @@ const showing = (registry: Registry): WindowView => ({
   })),
 });
 
-function renderPanel(core: FakeCore, adding = false) {
+function renderPanel(
+  core: FakeCore,
+  { adding = false, reveal = null as string | null, onAdded = (_path: string) => {} } = {},
+) {
   render(
     <CoreProvider core={core}>
-      <ProjectsPanel adding={adding} onAdding={() => {}} reveal={null} />
+      <ProjectsPanel
+        adding={adding ? { request: null } : null}
+        onAdding={() => {}}
+        onAdded={onAdded}
+        reveal={reveal}
+      />
     </CoreProvider>,
   );
 }
@@ -154,6 +162,7 @@ test("the add card shows the Worktrees found and adds the Project it resolved to
   const registryAdd = vi.fn(() => saved);
   const windowViewAdopt = vi.fn(() => showing(saved));
   const empty = { projects: [], revision: 0 };
+  const onAdded = vi.fn();
   renderPanel(
     fakeCore({
       registryGet: () => empty,
@@ -162,7 +171,7 @@ test("the add card shows the Worktrees found and adds the Project it resolved to
       registryAdd,
       windowViewAdopt,
     }),
-    true,
+    { adding: true, onAdded },
   );
 
   await screen.findByText("0 projects registered.", { exact: false });
@@ -179,6 +188,23 @@ test("the add card shows the Worktrees found and adds the Project it resolved to
   await waitFor(() =>
     expect(windowViewAdopt).toHaveBeenCalledWith("/code/app", ["/code/app-hotfix"]),
   );
+  await waitFor(() => expect(onAdded).toHaveBeenCalledWith("/code/app"));
+});
+
+test("the revealed Project's card scrolls into view", async () => {
+  const scrolled: Element[] = [];
+  const spy = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
+    this: Element,
+  ) {
+    scrolled.push(this);
+  });
+  renderPanel(fakeCore({ registryGet: () => saved, windowViewGet: () => showing(saved) }), {
+    reveal: "/code/api",
+  });
+
+  await waitFor(() => expect(scrolled).toHaveLength(1));
+  expect(scrolled[0].querySelector(".pm-h b")?.textContent).toBe("api");
+  spy.mockRestore();
 });
 
 test("the add card shows why a folder is refused", async () => {
@@ -186,7 +212,7 @@ test("the add card shows why a folder is refused", async () => {
     registryGet: () => saved,
     windowViewGet: () => showing(saved),
   });
-  renderPanel(core, true);
+  renderPanel(core, { adding: true });
   await screen.findByText("2 projects registered.", { exact: false });
 
   core.fail("registryInspect", { kind: "alreadyRegistered", message: "app is already registered" });
