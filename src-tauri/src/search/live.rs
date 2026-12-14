@@ -189,7 +189,7 @@ impl Worker {
                 return;
             }
             let ops = held.replace(rescanned);
-            runs::send(&self.app, label, held.commit(ops));
+            runs::commit(&self.app, label, &mut held, ops);
         }
     }
 }

@@ -37,3 +37,6 @@ PR #9. Seams: clean (all six Checks print nothing). Security: clean (every chang
 
 Resolved ✅
 - **[rules] `Status::Done { capped }` didn't say which cap was hit** → `capped: Vec<Cap>` (`names`/`hits { limit }`); the Spotlight foot says "Showing the first 20,000 matches" / "the best 500 names" (commit a2a502a)
+
+PR #17 (Held patch protocol, named caps). Seams: clean (both Checks print nothing). Security: clean (all 15 files in the ledger). Rules: 1 finding, applied:
+- ✅ `runs::send(Option<SearchPatch>)` kept send-under-lock only by comment → `runs::commit(app, label, &mut Held, ops)` takes the locked `Held`, so the order is enforced by the signature

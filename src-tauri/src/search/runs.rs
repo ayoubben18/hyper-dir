@@ -19,7 +19,7 @@ use super::engine::{self, Plan, Scoped};
 use super::held::Held;
 use super::live;
 use super::source::WorktreeFiles;
-use super::{Query, SearchPatch, SearchResults, Status};
+use super::{Op, Query, SearchResults, Status};
 use crate::registry::{Registry, RegistryChanged, RegistryState};
 use crate::window_view::{self, WindowView, WindowViewChanged};
 
@@ -107,7 +107,7 @@ fn narrow(app: &AppHandle, label: &str, run: &mut WindowRun, plan: Plan) {
     let mut held = run.held.lock().unwrap();
     let ops = held.retain(&plan);
     run.plan = Some(plan);
-    send(app, label, held.commit(ops));
+    commit(app, label, &mut held, ops);
 }
 
 /// What the view asks to search: nothing while the panel is closed or the query blank.
@@ -152,7 +152,7 @@ pub(super) fn restart(app: &AppHandle, label: String, run: &mut WindowRun, plan:
         let mut held = run.held.lock().unwrap();
         let reset = held.restart(status);
         let number = reset.run;
-        send(app, &label, Some(reset));
+        let _ = reset.emit_to(app, &label);
         number
     };
     let Some(plan) = plan else {
@@ -168,17 +168,18 @@ pub(super) fn restart(app: &AppHandle, label: String, run: &mut WindowRun, plan:
             if cancel.load(Relaxed) || !held.is_run(number) {
                 return;
             }
-            send(&app, &label, held.commit(ops));
+            commit(&app, &label, &mut held, ops);
         });
         // Changes that arrived while it scanned apply now.
         let _ = live.send(live::Message::Settled);
     });
 }
 
-/// Sends `patch` to the Window. Call it under the Window's lock, as `Held` made it, so
-/// patches leave in `seq` order.
-pub(super) fn send(app: &AppHandle, label: &str, patch: Option<SearchPatch>) {
-    if let Some(patch) = patch {
+/// Folds `ops` into the Window's held results and sends the patch they make, if any.
+/// Taking the locked `Held` keeps the send under the Window's lock, so patches leave in `seq`
+/// order.
+pub(super) fn commit(app: &AppHandle, label: &str, held: &mut Held, ops: Vec<Op>) {
+    if let Some(patch) = held.commit(ops) {
         let _ = patch.emit_to(app, label);
     }
 }

@@ -41,7 +41,7 @@ impl Held {
     }
 
     /// Folds `ops` into the results and returns the patch that carries them, numbered after
-    /// the last one; none when there are no ops. Send it before the next commit.
+    /// the last one; none when there are no ops. Send it before the lock is released.
     pub fn commit(&mut self, ops: Vec<Op>) -> Option<SearchPatch> {
         if ops.is_empty() {
             return None;
