@@ -27,7 +27,7 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 - `themes_get` → `Themes { revision, entries, light, dark }`; entries carry `status` (`ok` · `invalid` · `missing`), its `problems` lines, and `kind: null` for a file broken since launch.
 - `theme_create_from_current(kind)` writes the shown Theme to a new file, revealed; `themes_open_folder`.
 - `registry_get` → `Registry`; `registry_pick_folder` → folder path or `null` (native sheet); `registry_inspect(path)` → `Candidate` (Main worktree, name, Worktrees, how the path resolved).
-- `registry_add(path)`, `registry_remove(path)`, `registry_refresh` → `Registry`; inspect/add refuse a registered folder as `alreadyRegistered` (`Registry::ensure_new`), saving nothing; `registry::register` (`open_paths`) refreshes it.
+- `registry_add(path)`, `registry_remove(path)`, `registry_refresh` → `Registry`; inspect/add refuse a registered folder (`alreadyRegistered`), saving nothing; `open_paths`'s `registry::register` refreshes it.
 - `folder_list(worktree, folder)` → `Folder { revision, entries }` (`name`, `kind`, `ignored`; folders first, `.git` left out); paths confined, else `outsideWorktree` / `notRegistered`.
 - `file_read(worktree, path)` → `ReadFile { revision, content }`, `content` `text { text, lossy, plain }` · `image { mime, base64 }` · `binary { size }` · `tooLarge { size }` · `missing`; a gone Worktree fails as `folderMissing` / `notRegistered`.
 - `file_reveal(worktree, path)` reveals it in Finder; `files_exist(worktree, paths)` → `FilesExist { revision, exist }` (per path: a file inside the Worktree).

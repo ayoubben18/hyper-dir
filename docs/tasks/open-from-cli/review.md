@@ -10,7 +10,7 @@
 - **Files**: src-tauri/src/registry/mod.rs (`registry_add` → `register`)
 - **Why it matters**: for an already-registered Project whose Worktrees changed, `registry_add` now saves a Worktree refresh (and emits `RegistryChanged`) and still answers `alreadyRegistered`. Before, the refusal had no side effect. Harmless in practice (the refresh is what the watcher would do), but the command no longer reads as a pure refusal.
 - **Suggested change**: keep it and say so in the command's doc, or have `registry_add` check `alreadyRegistered` before calling `register`.
-- **Resolved** in 2616e79: `registry_add` adds through `Registry::add`, whose refusal saves nothing (test `a_refused_update_saves_nothing`); `register` stays for `open_paths`.
+- **Resolved** in e2306b0: `registry_add` adds through `Registry::add`, whose refusal saves nothing (test `a_refused_update_saves_nothing`); `register` stays for `open_paths`.
 
 ## Clean lenses
 - cleaner-architecture: no findings. Checked: reach, open_paths, registry::register, integrations against the deletion test and Placement.
@@ -27,7 +27,7 @@
 Applied in place (check-docs green): `worktree_files::within` in the worktree-files seam; window-view Status `lastUsed`, `Launch` introducing (Check empty); `addProject` fallback order; `folder` Openings in `CONTEXT.md` Relationships; the `hd` test pattern in tech-stack Testing.
 
 Open ⬜:
-- ✅ **`registry_add` doc** — moot: the refresh was not kept; tech-stack updated in 2616e79. (Was: if the refresh-before-refusal above is kept, reword to "refreshes a registered Project's Worktrees, then refuses it as `alreadyRegistered`".)
+- ✅ **`registry_add` doc** — moot: the refresh was not kept; tech-stack updated in e2306b0. (Was: if the refresh-before-refusal above is kept, reword to "refreshes a registered Project's Worktrees, then refuses it as `alreadyRegistered`".)
 - **always-on seam vs lost events**: this task found that an event sent to a Window that just opened is lost (why `landing` and `addRequest` are stamped view state). always-on plans `MenuRequested { toggleSearch }` after `reach(lastUsed)`, and names `open(everything)`, which `window_view` doesn't export (`reach(show(everything))` always opens). Decide in always-on's planning; optionally a window-view invariant "requests to one Window are stored in its view and stamped `at`, never emitted".
 - **ADR candidate**: `hd` transport is `open -a` → `RunEvent::Opened` (no socket, no deep link, nothing back to the terminal), installed as a `/usr/local/bin` symlink through one admin prompt → `/domain-model`.
 

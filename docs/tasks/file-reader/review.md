@@ -42,7 +42,7 @@ PR #6. Applied (refactor(file-reader): PR review fixes): `file_read` returns `bi
 - **Files**: src-tauri/src/worktree_files/folder.rs (`mark_ignored`), src-tauri/src/window_view/mod.rs (`follow`)
 - **Why it matters**: both know to discover the repository from the Project and query a Worktree; a change to how ignore marks resolve needs two edits.
 - **Suggested change**: one Worktree files function "ignored paths of a Worktree" that both call (changes that seam's interface).
-- **Resolved** in e7e6361: `worktree_files::ignored(project, worktree, paths)`, called by `folder::list` and `window_view::follow`; seam doc updated.
+- **Resolved** in 7ea2543: `worktree_files::ignored(project, worktree, paths)`, called by `folder::list` and `window_view::follow`; seam doc updated.
 
 Seams: clean after the fix. Security: clean after the fix (confinement, `external_open` scheme check, sanitizer, CSP and capabilities verified).
 
