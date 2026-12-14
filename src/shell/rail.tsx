@@ -2,7 +2,7 @@ import { gitStatus, type Project, useResource, windows } from "../core";
 import { byWorktree, changedInProjects } from "../git/changes";
 import { ProjectAvatar } from "./avatar";
 import { Icon } from "./icons";
-import { MODES, type Mode } from "./modes";
+import { GIT, MODES, type Mode, type PanelLabel } from "./modes";
 import { plural } from "./plural";
 import { useShown } from "./shown";
 import { WINDOW_BUTTON } from "./window-popover";
@@ -64,7 +64,7 @@ export function Rail({
         />
       ))}
       <div className="rail-grow" />
-      <RailButton label="Git" icon="git" keys="⌘⇧G" pressed={gitOpen} onClick={onGit} />
+      <RailButton {...GIT} pressed={gitOpen} onClick={onGit} />
       <RailButton
         label="Window"
         icon="window"
@@ -87,7 +87,7 @@ function RailButton({
   onClick,
   badge,
   ...data
-}: (typeof MODES)[Mode] & {
+}: PanelLabel & {
   pressed: boolean;
   onClick: () => void;
   /** A count on the button; `neutral` for one that is not a warning. */

@@ -24,7 +24,7 @@ pub struct Settings {
     pub diff_style: DiffStyle,
     /// The Search hotkey, in the global-shortcut syntax (`Ctrl+Alt+Space`); `None` is off.
     pub search_hotkey: Option<String>,
-    /// Whether the login item starts hyper-dir (quietly) at login.
+    /// Launch at login: macOS starts hyper-dir, with no Window, when the user logs in.
     pub launch_at_login: bool,
     /// Increments on every save; the UI drops any payload older than the one it holds.
     pub revision: u32,

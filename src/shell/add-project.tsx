@@ -6,10 +6,18 @@ import { BranchName, LockedBadge } from "./worktree-row";
 
 /**
  * The add card: choose a folder, see the Worktrees git found, untick the ones to add hidden,
- * then confirm. The Project is shown in this Window. A `folder` given (one the core could not
- * open) is filled in and inspected at once, so the card shows why.
+ * then confirm. The Project is shown in this Window, and `onAdded` gets its path. A `folder`
+ * given (one the core could not open) is filled in and inspected at once, so the card shows why.
  */
-export function AddProject({ folder: asked, onClose }: { folder?: string; onClose: () => void }) {
+export function AddProject({
+  folder: asked,
+  onClose,
+  onAdded,
+}: {
+  folder?: string;
+  onClose: () => void;
+  onAdded: (path: string) => void;
+}) {
   const [folder, setFolder] = useState(asked ?? "");
   const [candidate, setCandidate] = useState<Candidate | null>(null);
   /** Worktree paths unticked: added hidden in this Window. */
@@ -40,7 +48,7 @@ export function AddProject({ folder: asked, onClose }: { folder?: string; onClos
     if (result.status === "error") return setRefusal(result.error.message);
     // Registered either way; a failure here only leaves it as this Window's view decides.
     await adopt.run(path, [...unticked]);
-    onClose();
+    onAdded(path);
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: inspects the asked folder once, on mount.
   useEffect(() => {

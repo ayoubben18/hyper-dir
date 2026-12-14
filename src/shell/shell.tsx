@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  type AddRequest,
   type MenuAction,
   type SearchChanges,
   useCommand,
@@ -9,11 +8,10 @@ import {
   type WindowView,
   windowView,
 } from "../core";
-import type { Reveal } from "../files/files-panel";
 import { Reader } from "../reader/reader";
 import { Tabs } from "../reader/tabs";
 import { Spotlight, spotlightFieldFocused } from "../search/spotlight";
-import type { Mode } from "./modes";
+import { useNavigation } from "./navigation";
 import { GitPanel, Sidebar } from "./panels";
 import { Rail } from "./rail";
 import { WindowPopover } from "./window-popover";
@@ -22,11 +20,8 @@ import "./projects.css";
 
 /** One Window: titlebar strip, rail, sidebar, reading area, the Git panel and the Spotlight. */
 export function Shell() {
-  const [mode, setMode] = useState<Mode | null>("files");
-  const [adding, setAdding] = useState(false);
-  const [addRequest, setAddRequest] = useState<AddRequest | null>(null);
+  const [navigation, navigate] = useNavigation();
   const [popover, setPopover] = useState(false);
-  const [reveal, setReveal] = useState<Reveal | null>(null);
   const [spotlight, setSpotlight] = useState(false);
   const [searchAsked, setSearchAsked] = useState(0);
   // The Project last picked in the rail: ⌘⌥F's fallback when no Split shows a file.
@@ -41,22 +36,13 @@ export function Shell() {
   const toggleGit = () => void setGit.run(!gitOpen, null);
   const latestToggle = useRef(toggleGit);
   latestToggle.current = toggleGit;
-  const showAdding = (open: boolean) => {
-    setAdding(open);
-    if (open) setMode("projects");
-    else setAddRequest(null);
-  };
 
   const ready = view.status === "ready" ? view.data : null;
   useSearchOpen(ready, spotlight);
-  useEachNew(ready?.landing, (landing) => {
-    setReveal({ kind: "folder", worktree: landing.worktree, folder: landing.folder });
-    setMode("files");
-  });
-  useEachNew(ready?.addRequest, (request) => {
-    setAddRequest(request);
-    showAdding(true);
-  });
+  useEachNew(ready?.landing, (landing) =>
+    navigate.revealInFiles({ kind: "folder", worktree: landing.worktree, folder: landing.folder }),
+  );
+  useEachNew(ready?.addRequest, (request) => navigate.addProject(request));
   const focusSearch = () => {
     setSpotlight(true);
     setSearchAsked((asked) => asked + 1);
@@ -69,7 +55,7 @@ export function Shell() {
   // ⌘⇧F, ⌘⌥F and ⌘P reach the UI only as menu items, so a key never acts twice. The menu
   // bar icon and the Search hotkey ask through the view's `menuRequest` instead.
   const onMenu = (action: MenuAction) => {
-    if (action === "settings") setMode("settings");
+    if (action === "settings") navigate.show("settings");
     else if (action === "newWindow") setPopover(true);
     else if (action === "searchAll") askSearch({ scope: { kind: "all" }, namesOnly: false });
     else if (action === "goToFile") askSearch({ namesOnly: true });
@@ -86,12 +72,12 @@ export function Shell() {
   };
   useCoreEvent("menuRequested", ({ action }) => onMenu(action));
   useEachNew(ready?.menuRequest, (request) => onMenu(request.action));
+  // ⌘, is a menu item too (`settings` above); ⌘⇧G is not, so it is caught here.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!event.metaKey || event.altKey || event.ctrlKey) return;
-      if (event.shiftKey && event.code === "KeyG") latestToggle.current();
-      else if (!event.shiftKey && event.code === "Comma") setMode("settings");
-      else return;
+      if (!event.metaKey || !event.shiftKey || event.altKey || event.ctrlKey) return;
+      if (event.code !== "KeyG") return;
+      latestToggle.current();
       event.preventDefault();
     };
     document.addEventListener("keydown", onKey);
@@ -107,33 +93,20 @@ export function Shell() {
       </header>
       <main className="window-body">
         <Rail
-          mode={mode}
+          mode={navigation?.mode ?? null}
           searchOpen={spotlight}
           onSearch={() => (spotlight ? setSpotlight(false) : focusSearch())}
-          onMode={(m) => {
-            setReveal(null);
-            setMode((current) => (current === m ? null : m));
-          }}
+          onMode={navigate.toggle}
           gitOpen={gitOpen}
           onGit={toggleGit}
           popover={popover}
           onPopover={() => setPopover((open) => !open)}
           onProject={(path) => {
             setLastProject(path);
-            setReveal({ kind: "project", path });
-            setMode("files");
+            navigate.revealInFiles({ kind: "project", path });
           }}
         />
-        {mode && (
-          <Sidebar
-            mode={mode}
-            onHide={() => setMode(null)}
-            adding={adding}
-            onAdding={showAdding}
-            addRequest={addRequest}
-            reveal={reveal}
-          />
-        )}
+        {navigation && <Sidebar navigation={navigation} navigate={navigate} />}
         <Reader />
         {popover && <WindowPopover onClose={() => setPopover(false)} />}
         {spotlight && <Spotlight asked={searchAsked} onClose={() => setSpotlight(false)} />}

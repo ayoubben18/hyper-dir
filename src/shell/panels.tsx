@@ -1,40 +1,37 @@
-import type { AddRequest, TabFile } from "../core";
-import { FilesPanel, type Reveal } from "../files/files-panel";
+import type { TabFile } from "../core";
+import { FilesPanel } from "../files/files-panel";
 import { ChangesOverview } from "../git/changes-overview";
 import { GitStatusPanel } from "../git/git-panel";
 import { Icon } from "./icons";
-import { MODES, type Mode } from "./modes";
+import { GIT, MODES } from "./modes";
+import type { Navigate, Navigation } from "./navigation";
 import { ProjectsPanel } from "./projects-panel";
 import { SettingsPanel } from "./settings-panel";
 
-type SidebarProps = {
-  mode: Mode;
-  onHide: () => void;
-  /** Whether the Projects panel shows the add card; `onAdding(true)` also opens that panel. */
-  adding: boolean;
-  onAdding: (adding: boolean) => void;
-  /** The folder the core last asked the add card to inspect. */
-  addRequest: AddRequest | null;
-  /** Which Project the Files tree expands and scrolls to. */
-  reveal: Reveal | null;
-};
-
-export function Sidebar({ mode, onHide, adding, onAdding, addRequest, reveal }: SidebarProps) {
-  const { label, keys } = MODES[mode];
+export function Sidebar({ navigation, navigate }: { navigation: Navigation; navigate: Navigate }) {
+  const { label, keys } = MODES[navigation.mode];
   return (
     <aside className="side" aria-label={label}>
-      <PanelHeader title={label} keys={keys} onHide={onHide} />
-      {mode === "settings" && <SettingsPanel />}
-      {mode === "projects" && (
-        <ProjectsPanel adding={adding} onAdding={onAdding} addRequest={addRequest} reveal={null} />
+      <PanelHeader title={label} keys={keys} onHide={navigate.hide} />
+      {navigation.mode === "settings" && <SettingsPanel />}
+      {navigation.mode === "projects" && (
+        <ProjectsPanel
+          adding={navigation.adding}
+          reveal={navigation.reveal}
+          onAddProject={() => navigate.addProject()}
+          onCloseAddCard={navigate.closeAddCard}
+          onAdded={navigate.revealProject}
+        />
       )}
-      {mode === "changes" && <ChangesOverview />}
-      {mode === "files" && <FilesPanel reveal={reveal} />}
-      {mode === "files" && (
-        <button type="button" className="btn side-action" onClick={() => onAdding(true)}>
-          <Icon name="plus" />
-          Add project
-        </button>
+      {navigation.mode === "changes" && <ChangesOverview />}
+      {navigation.mode === "files" && (
+        <>
+          <FilesPanel reveal={navigation.reveal} />
+          <button type="button" className="btn side-action" onClick={() => navigate.addProject()}>
+            <Icon name="plus" />
+            Add project
+          </button>
+        </>
       )}
     </aside>
   );
@@ -50,8 +47,8 @@ type GitPanelProps = {
 
 export function GitPanel({ onHide, worktree, shown }: GitPanelProps) {
   return (
-    <aside className="gitp" aria-label="Git">
-      <PanelHeader title="Git" keys="⌘⇧G" onHide={onHide} />
+    <aside className="gitp" aria-label={GIT.label}>
+      <PanelHeader title={GIT.label} keys={GIT.keys} onHide={onHide} />
       <GitStatusPanel worktree={worktree} shown={shown} />
     </aside>
   );

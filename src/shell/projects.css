@@ -148,7 +148,7 @@
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   column-gap: 6px;
-  padding: 3px 0 3px 26px;
+  padding: var(--row-pad) 0 var(--row-pad) 26px;
   font-size: var(--ui-size-s);
 }
 .pm-w .pth {
@@ -177,11 +177,6 @@
 }
 .confirm p {
   margin: 0;
-}
-.confirm div {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
 }
 .confirm .error {
   margin: 0;

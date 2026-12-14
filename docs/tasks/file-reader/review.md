@@ -6,15 +6,17 @@
 - [reusability-inspector] one `Reveal` type, in `src/files/files-panel.tsx`; `projects-panel.tsx` imports it
 
 ## Open — need your judgment ⬜
-### [cleaner-architecture] Find on rendered Markdown is three exports the caller wires up
+### ✅ [cleaner-architecture] Find on rendered Markdown is three exports the caller wires up
 - **Files**: src/reader/find/rendered.ts (`useFoundRendered`, `paintFound`), find/find-bar.tsx (`useCurrentMatch`), src/reader/markdown/index.tsx:87-90
 - **Why it matters**: the ordering, effect dependencies and cleanup of painting are Find internals living in the Markdown module; `paintFound` and `useFoundRendered` have one caller and are always used together.
 - **Suggested change**: one hook `useRenderedFind(root, query, reveal) -> { count, index, step }` in rendered.ts; export it instead.
+- **Resolved** in ed5f2f8: `useFindRendered(find, setFind, root, reveal)` returns the find bar, like `useFindInLines`; tested through `MarkdownView`.
 
-### [slop-defender, reusability-inspector] `ProjectsPanel`'s `reveal` prop is dead
+### ✅ [slop-defender, reusability-inspector] `ProjectsPanel`'s `reveal` prop is dead
 - **Files**: src/shell/panels.tsx:23 (`reveal={null}`), src/shell/projects-panel.tsx (`reveal` prop, `ProjectCard` scroll effect), projects-panel.test.tsx:42
 - **Why it matters**: the only caller passes a constant `null`, so the scroll-into-view effect never runs; readers see a feature that does not exist.
 - **Suggested change**: delete the prop, effect and test argument, or give the panel the in-panel caller the constraint describes. Left open because the task constraint keeps the Projects panel's reveal.
+- **Resolved** in 3a9b763: its caller is now real: adding a Project calls `revealProject(path)`, which scrolls to the new card (tested).
 
 ## Clean lenses
 - slop-defender: no further findings. Checked: all Rust and UI files in the diff, comments sampled, every added test mapped to `## Protected`.

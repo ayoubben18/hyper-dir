@@ -1,4 +1,4 @@
-export { type AlwaysOn, alwaysOn, type HotkeyStatus, type LoginItemStatus } from "./always-on";
+export { type AlwaysOn, alwaysOn, type HotkeyStatus, type LaunchAtLoginStatus } from "./always-on";
 export type { Core, CoreError, Result } from "./core";
 export { type FakeCore, fakeCore } from "./fake-core";
 export {

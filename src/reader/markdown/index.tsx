@@ -1,20 +1,11 @@
 // The only importer of react-markdown, remark-gfm, rehype-raw and rehype-sanitize.
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo, useRef } from "react";
 import Markdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import { filesExist, type Split, type TabFile, useResources } from "../../core";
-import {
-  type Find,
-  FindBar,
-  findKey,
-  NO_QUERY,
-  paintFound,
-  type SetFind,
-  useCurrentMatch,
-  useFoundRendered,
-} from "../find";
+import { type Find, type SetFind, useFindRendered } from "../find";
 import { languageOf } from "../highlight";
 import { useTopLine } from "../top-line";
 import { ELEMENTS, MarkdownContext } from "./elements";
@@ -86,25 +77,13 @@ export function MarkdownView({ text, file, split, index, find, setFind }: Markdo
   );
 
   const article = useRef<HTMLElement>(null);
-  const query = find ?? NO_QUERY;
-  const { ranges, invalid } = useFoundRendered(article, query);
-  const onMatch = useCurrentMatch(ranges, findKey(query), (range) =>
+  const findBar = useFindRendered(find, setFind, article, (range) =>
     reveal(scroller.current, range),
   );
-  useEffect(() => paintFound(ranges, onMatch.current), [ranges, onMatch.current]);
 
   return (
     <>
-      {find && (
-        <FindBar
-          find={find}
-          setFind={setFind}
-          count={ranges.length}
-          invalid={invalid}
-          index={onMatch.index}
-          step={onMatch.step}
-        />
-      )}
+      {findBar}
       <div
         ref={scroller}
         className="md-scroll"

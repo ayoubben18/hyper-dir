@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { CoreProvider, fakeCore, type OpenTarget, type Split } from "../../core";
+import type { Find } from "../find";
 import { MarkdownView } from ".";
 
 afterEach(cleanup);
@@ -17,9 +18,20 @@ const split: Split = {
   style: null,
 };
 
-function renderMarkdown(text: string) {
+function renderMarkdown(text: string, find: Find | null = null) {
   const opened: OpenTarget[] = [];
   const core = fakeCore({
+    // Plain, case-sensitive matching is enough here: the core's matcher has its own tests.
+    searchInLines: (lines, query) => ({
+      kind: "found",
+      matches: lines.flatMap((line, at) =>
+        [...line.matchAll(new RegExp(query.text, "g"))].map((m) => ({
+          line: at,
+          start: m.index,
+          end: m.index + query.text.length,
+        })),
+      ),
+    }),
     filesExist: (_worktree, paths) => ({
       revision: 1,
       exist: paths.map((path) => path === "docs/x.md"),
@@ -57,7 +69,7 @@ function renderMarkdown(text: string) {
         file={file}
         split={split}
         index={0}
-        find={null}
+        find={find}
         setFind={() => {}}
       />
     </CoreProvider>,
@@ -101,4 +113,13 @@ test("a link to a file in the Worktree opens it beside, at its line, and a missi
   const gone = screen.getByText("gone");
   expect(gone.closest("a")).toBeNull();
   expect(gone.closest(".missing")?.textContent).toBe("gonenot found");
+});
+
+test("Find counts the matches in the rendered text, not the source, and steps through them", async () => {
+  const find: Find = { text: "plan", regex: false, matchCase: false, wholeWord: false, asked: 1 };
+  renderMarkdown("# The plan\n\nA [plan](https://example.com) and `plan`s.\n\n<!-- plan -->", find);
+
+  const count = await screen.findByText("1 of 3");
+  fireEvent.keyDown(screen.getByRole("textbox", { name: "Find in file" }), { key: "Enter" });
+  await waitFor(() => expect(count.textContent).toBe("2 of 3"));
 });

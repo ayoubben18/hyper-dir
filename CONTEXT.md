@@ -109,12 +109,16 @@ Whether the light or the dark **Theme** is shown, or macOS decides (System). The
 _Avoid_: Theme mode, colour mode
 
 **Settings**:
-The user's app-wide preferences (**Appearance**, the light and dark **Theme**, density, text size, the **Diff style**, the **Search hotkey**, the terminal app, launch at login), shared by every **Window** and kept across relaunches.
+The user's app-wide preferences (**Appearance**, the light and dark **Theme**, density, text size, the **Diff style**, the **Search hotkey**, the terminal app, **Launch at login**), shared by every **Window** and kept across relaunches.
 _Avoid_: Preferences, config, prefs, Customize
 
 **Search hotkey**:
 The key combination that opens the **Spotlight** in the **Last used Window** from any app; pressed again from it, it hides hyper-dir.
 _Avoid_: Global shortcut, quick search
+
+**Launch at login**:
+The **Setting** that has macOS start hyper-dir when the user logs in, with no **Window** open until one is asked for.
+_Avoid_: Login item, quiet launch, open at login
 
 **Last used Window**:
 The **Window** focused last, while it is open, else any open one; with none open, every stored **Window view** reopens with the last focused in front.

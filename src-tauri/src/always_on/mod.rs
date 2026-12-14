@@ -1,7 +1,7 @@
-//! Always on: the Search hotkey, the menu bar icon and the login item. The Settings are the
-//! truth: at launch and on every `SettingsChanged` the hotkey is registered (or not) and the
-//! login item enabled (or not) to match them; `alwaysOn` says how that went. Windows are
-//! reached only through `window_view`.
+//! Always on: the Search hotkey, the menu bar icon and Launch at login. The Settings are the
+//! truth: at launch and on every `SettingsChanged` the hotkey is registered (or not) and
+//! Launch at login turned on (or off) to match them; `alwaysOn` says how that went. Windows
+//! are reached only through `window_view`.
 
 mod tray;
 
@@ -20,7 +20,7 @@ use crate::revision;
 use crate::settings::{Settings, SettingsChanged, SettingsState};
 use crate::window_view::{self, Reach, WindowsChanged};
 
-/// The argument the login item launches hyper-dir with: that launch starts quietly.
+/// The argument Launch at login starts hyper-dir with: that launch opens no Window.
 pub const LOGIN_ARG: &str = "--login";
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -29,23 +29,25 @@ pub struct AlwaysOn {
     /// From `revision::next()` at the read.
     pub revision: u32,
     pub hotkey: HotkeyStatus,
-    pub login_item: LoginItemStatus,
+    pub launch_at_login: LaunchAtLoginStatus,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum HotkeyStatus {
     /// No Search hotkey in the Settings.
+    #[default]
     Off,
     Active,
     /// macOS refused the Settings' combination (another app holds it, or it does not
-    /// parse); it stays in the Settings.
+    /// parse); it stays in the Settings and is tried again on the next Settings change.
     Refused,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
-pub enum LoginItemStatus {
+pub enum LaunchAtLoginStatus {
+    #[default]
     Off,
     On,
     /// Writing or removing the LaunchAgent failed.
@@ -54,19 +56,62 @@ pub enum LoginItemStatus {
     },
 }
 
-/// Emitted to every Window when the hotkey or the login item changed.
+/// Emitted to every Window when the hotkey or Launch at login changed.
 #[derive(Debug, Clone, Serialize, Type, Event)]
 pub struct AlwaysOnChanged(pub AlwaysOn);
 
 pub struct AlwaysOnState(Mutex<Applied>);
 
+/// What macOS is asked to do; the plugins in the app, a recording fake in tests.
+trait AlwaysOnOs {
+    fn register(&mut self, combination: &str) -> Result<(), String>;
+    fn unregister(&mut self, combination: &str);
+    fn set_launch_at_login(&mut self, on: bool) -> Result<(), String>;
+}
+
+/// The global-shortcut and autostart plugins.
+struct Plugins<'a>(&'a AppHandle);
+
+impl AlwaysOnOs for Plugins<'_> {
+    fn register(&mut self, combination: &str) -> Result<(), String> {
+        let shortcuts = self.0.global_shortcut();
+        shortcuts
+            .register(combination)
+            .map_err(|error| error.to_string())
+    }
+
+    fn unregister(&mut self, combination: &str) {
+        let _ = self.0.global_shortcut().unregister(combination);
+    }
+
+    fn set_launch_at_login(&mut self, on: bool) -> Result<(), String> {
+        let autolaunch = self.0.autolaunch();
+        let result = if on {
+            autolaunch.enable()
+        } else {
+            autolaunch.disable()
+        };
+        result.map_err(|error| error.to_string())
+    }
+}
+
 /// What the Settings last asked for and how it went.
+#[derive(Default)]
 struct Applied {
     search_hotkey: Option<String>,
     /// `None` until launch applies it.
     launch_at_login: Option<bool>,
     hotkey: HotkeyStatus,
-    login_item: LoginItemStatus,
+    launch_at_login_status: LaunchAtLoginStatus,
+}
+
+/// What `Applied::follow` changed.
+#[derive(Debug, PartialEq)]
+struct Followed {
+    /// Something the UI reads changed: emit `AlwaysOnChanged`.
+    status_changed: bool,
+    /// The registered combination changed: the menu bar's Search item shows it.
+    hotkey_changed: bool,
 }
 
 impl Applied {
@@ -74,7 +119,7 @@ impl Applied {
         AlwaysOn {
             revision: revision::next(),
             hotkey: self.hotkey.clone(),
-            login_item: self.login_item.clone(),
+            launch_at_login: self.launch_at_login_status.clone(),
         }
     }
 
@@ -83,6 +128,40 @@ impl Applied {
         (self.hotkey == HotkeyStatus::Active)
             .then(|| self.search_hotkey.clone())
             .flatten()
+    }
+
+    /// Makes the hotkey and Launch at login match `settings` where they differ from what
+    /// was last applied. A refused hotkey is registered again on every call, so saving the
+    /// same combination retries it.
+    fn follow(&mut self, settings: &Settings, os: &mut impl AlwaysOnOs) -> Followed {
+        let (was_active, was_hotkey, was_login) = (
+            self.active_hotkey(),
+            self.hotkey.clone(),
+            self.launch_at_login_status.clone(),
+        );
+        let hotkey_asked = self.search_hotkey != settings.search_hotkey;
+        if hotkey_asked || self.hotkey == HotkeyStatus::Refused {
+            if let Some(old) = self.active_hotkey() {
+                os.unregister(&old);
+            }
+            self.hotkey = hotkey_status(settings.search_hotkey.as_deref(), |combination| {
+                os.register(combination)
+            });
+            self.search_hotkey = settings.search_hotkey.clone();
+        }
+        let login_asked = self.launch_at_login != Some(settings.launch_at_login);
+        if login_asked {
+            let on = settings.launch_at_login;
+            self.launch_at_login_status = launch_at_login_status(on, os.set_launch_at_login(on));
+            self.launch_at_login = Some(on);
+        }
+        Followed {
+            status_changed: hotkey_asked
+                || login_asked
+                || self.hotkey != was_hotkey
+                || self.launch_at_login_status != was_login,
+            hotkey_changed: self.active_hotkey() != was_active,
+        }
     }
 }
 
@@ -97,19 +176,15 @@ pub fn hotkey_plugin() -> TauriPlugin<Wry> {
         .build()
 }
 
-/// The autostart plugin: a LaunchAgent in `~/Library/LaunchAgents` passing `LOGIN_ARG`.
-pub fn login_item_plugin() -> TauriPlugin<Wry> {
+/// The autostart plugin behind Launch at login: a LaunchAgent in `~/Library/LaunchAgents`
+/// passing `LOGIN_ARG`.
+pub fn launch_at_login_plugin() -> TauriPlugin<Wry> {
     tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![LOGIN_ARG]))
 }
 
 /// Call after `settings::setup` and `window_view::setup`, with both plugins registered.
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
-    app.manage(AlwaysOnState(Mutex::new(Applied {
-        search_hotkey: None,
-        launch_at_login: None,
-        hotkey: HotkeyStatus::Off,
-        login_item: LoginItemStatus::Off,
-    })));
+    app.manage(AlwaysOnState(Mutex::new(Applied::default())));
     follow_settings(app, &app.state::<SettingsState>().current());
     tray::build(
         app,
@@ -150,40 +225,18 @@ pub fn app_hide(app: AppHandle) -> CoreResult<()> {
     Ok(())
 }
 
-/// Makes the hotkey and the login item match `settings` where they differ from what was
-/// last applied.
+/// Applies `settings` through the plugins, then tells the menu bar and the Windows.
 fn follow_settings(app: &AppHandle, settings: &Settings) {
     let state = app.state::<AlwaysOnState>();
     let mut applied = state.0.lock().unwrap();
-    let hotkey_changed = applied.search_hotkey != settings.search_hotkey;
-    if hotkey_changed {
-        if let Some(old) = applied.active_hotkey() {
-            let _ = app.global_shortcut().unregister(old.as_str());
-        }
-        applied.hotkey = hotkey_status(settings.search_hotkey.as_deref(), |combination| {
-            app.global_shortcut().register(combination)
-        });
-        applied.search_hotkey = settings.search_hotkey.clone();
-    }
-    let login_changed = applied.launch_at_login != Some(settings.launch_at_login);
-    if login_changed {
-        let on = settings.launch_at_login;
-        let autolaunch = app.autolaunch();
-        let result = if on {
-            autolaunch.enable()
-        } else {
-            autolaunch.disable()
-        };
-        applied.login_item = login_item_status(on, result.map_err(|error| error.to_string()));
-        applied.launch_at_login = Some(on);
-    }
-    if !hotkey_changed && !login_changed {
+    let followed = applied.follow(settings, &mut Plugins(app));
+    if !followed.status_changed && !followed.hotkey_changed {
         return;
     }
     let next = applied.read();
     let hotkey = applied.active_hotkey();
     drop(applied);
-    if hotkey_changed {
+    if followed.hotkey_changed {
         tray::rebuild(app, &window_view::windows(app).windows, hotkey.as_deref());
     }
     // A Window that misses the event still reads the state on its next get.
@@ -201,11 +254,11 @@ fn hotkey_status<E>(
     }
 }
 
-fn login_item_status(on: bool, result: Result<(), String>) -> LoginItemStatus {
+fn launch_at_login_status(on: bool, result: Result<(), String>) -> LaunchAtLoginStatus {
     match result {
-        Err(message) => LoginItemStatus::Failed { message },
-        Ok(()) if on => LoginItemStatus::On,
-        Ok(()) => LoginItemStatus::Off,
+        Err(message) => LaunchAtLoginStatus::Failed { message },
+        Ok(()) if on => LaunchAtLoginStatus::On,
+        Ok(()) => LaunchAtLoginStatus::Off,
     }
 }
 
@@ -253,19 +306,139 @@ mod tests {
     }
 
     #[test]
-    fn a_login_item_that_could_not_be_written_reads_failed_with_its_message() {
-        let failed = LoginItemStatus::Failed {
+    fn launch_at_login_that_could_not_be_written_reads_failed_with_its_message() {
+        let failed = LaunchAtLoginStatus::Failed {
             message: "Operation not permitted".into(),
         };
         assert_eq!(
-            login_item_status(true, Err("Operation not permitted".into())),
+            launch_at_login_status(true, Err("Operation not permitted".into())),
             failed
         );
         assert_eq!(
-            login_item_status(false, Err("Operation not permitted".into())),
+            launch_at_login_status(false, Err("Operation not permitted".into())),
             failed
         );
-        assert_eq!(login_item_status(true, Ok(())), LoginItemStatus::On);
-        assert_eq!(login_item_status(false, Ok(())), LoginItemStatus::Off);
+        assert_eq!(
+            launch_at_login_status(true, Ok(())),
+            LaunchAtLoginStatus::On
+        );
+        assert_eq!(
+            launch_at_login_status(false, Ok(())),
+            LaunchAtLoginStatus::Off
+        );
+    }
+
+    /// Records every call; refuses the combinations in `held` (another app holds them).
+    #[derive(Default)]
+    struct FakeOs {
+        held: Vec<String>,
+        calls: Vec<String>,
+    }
+
+    impl AlwaysOnOs for FakeOs {
+        fn register(&mut self, combination: &str) -> Result<(), String> {
+            self.calls.push(format!("register {combination}"));
+            if self.held.iter().any(|held| held == combination) {
+                Err("in use".into())
+            } else {
+                Ok(())
+            }
+        }
+
+        fn unregister(&mut self, combination: &str) {
+            self.calls.push(format!("unregister {combination}"));
+        }
+
+        fn set_launch_at_login(&mut self, on: bool) -> Result<(), String> {
+            self.calls.push(format!("launch at login {on}"));
+            Ok(())
+        }
+    }
+
+    fn asking(hotkey: Option<&str>) -> Settings {
+        Settings {
+            search_hotkey: hotkey.map(String::from),
+            ..Settings::default()
+        }
+    }
+
+    #[test]
+    fn a_refused_hotkey_is_tried_again_when_the_same_combination_is_saved() {
+        let mut applied = Applied::default();
+        let mut os = FakeOs {
+            held: vec!["Ctrl+Alt+Space".into()],
+            ..FakeOs::default()
+        };
+        let settings = asking(Some("Ctrl+Alt+Space"));
+
+        applied.follow(&settings, &mut os);
+        assert_eq!(applied.hotkey, HotkeyStatus::Refused);
+
+        // Still held: tried again, nothing the UI or the menu bar shows changed.
+        let still = applied.follow(&settings, &mut os);
+        assert_eq!(
+            still,
+            Followed {
+                status_changed: false,
+                hotkey_changed: false
+            }
+        );
+
+        // The other app let go of it.
+        os.held.clear();
+        let freed = applied.follow(&settings, &mut os);
+        assert_eq!(applied.hotkey, HotkeyStatus::Active);
+        assert_eq!(
+            freed,
+            Followed {
+                status_changed: true,
+                hotkey_changed: true
+            }
+        );
+        assert_eq!(
+            os.calls,
+            [
+                "register Ctrl+Alt+Space",
+                "launch at login false",
+                "register Ctrl+Alt+Space",
+                "register Ctrl+Alt+Space",
+            ]
+        );
+    }
+
+    #[test]
+    fn an_active_hotkey_is_left_alone_until_the_settings_change_it() {
+        let mut applied = Applied::default();
+        let mut os = FakeOs::default();
+        applied.follow(&asking(Some("Ctrl+Alt+Space")), &mut os);
+        os.calls.clear();
+
+        let same = applied.follow(&asking(Some("Ctrl+Alt+Space")), &mut os);
+        assert_eq!(
+            same,
+            Followed {
+                status_changed: false,
+                hotkey_changed: false
+            }
+        );
+        assert!(os.calls.is_empty());
+
+        let moved = applied.follow(&asking(Some("Cmd+Shift+K")), &mut os);
+        assert_eq!(
+            moved,
+            Followed {
+                status_changed: true,
+                hotkey_changed: true
+            }
+        );
+        assert_eq!(
+            os.calls,
+            ["unregister Ctrl+Alt+Space", "register Cmd+Shift+K"]
+        );
+
+        os.calls.clear();
+        applied.follow(&asking(None), &mut os);
+        assert_eq!(applied.hotkey, HotkeyStatus::Off);
+        assert_eq!(os.calls, ["unregister Cmd+Shift+K"]);
     }
 }

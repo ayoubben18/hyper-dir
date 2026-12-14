@@ -236,10 +236,10 @@ export type AlwaysOn = {
 	/**  From `revision::next()` at the read. */
 	revision: number,
 	hotkey: HotkeyStatus,
-	loginItem: LoginItemStatus,
+	launchAtLogin: LaunchAtLoginStatus,
 };
 
-/**  Emitted to every Window when the hotkey or the login item changed. */
+/**  Emitted to every Window when the hotkey or Launch at login changed. */
 export type AlwaysOnChanged = AlwaysOn;
 
 export type Appearance = "light" | "dark" | "system";
@@ -655,7 +655,7 @@ export type HotkeyStatus =
 { kind: "off" } | { kind: "active" } | 
 /**
  *  macOS refused the Settings' combination (another app holds it, or it does not
- *  parse); it stays in the Settings.
+ *  parse); it stays in the Settings and is tried again on the next Settings change.
  */
 { kind: "refused" };
 
@@ -698,6 +698,10 @@ export type Landing = {
 	at: number,
 };
 
+export type LaunchAtLoginStatus = { kind: "off" } | { kind: "on" } | 
+/**  Writing or removing the LaunchAgent failed. */
+{ kind: "failed"; message: string };
+
 /**  A type change shows as `M`, a copy as `A`. */
 export type Letter = "M" | "A" | "D" | "R" | "?" | "U";
 
@@ -712,10 +716,6 @@ export type Lines = {
 	added: number,
 	removed: number,
 };
-
-export type LoginItemStatus = { kind: "off" } | { kind: "on" } | 
-/**  Writing or removing the LaunchAgent failed. */
-{ kind: "failed"; message: string };
 
 /**
  *  A menu item the focused Window handles itself, or an action the menu bar icon and the
@@ -1051,7 +1051,7 @@ export type Settings_Deserialize = {
 	diffStyle?: DiffStyle,
 	/**  The Search hotkey, in the global-shortcut syntax (`Ctrl+Alt+Space`); `None` is off. */
 	searchHotkey?: string | null,
-	/**  Whether the login item starts hyper-dir (quietly) at login. */
+	/**  Launch at login: macOS starts hyper-dir, with no Window, when the user logs in. */
 	launchAtLogin?: boolean,
 	/**  Increments on every save; the UI drops any payload older than the one it holds. */
 	revision?: number,
@@ -1070,7 +1070,7 @@ export type Settings_Serialize = {
 	diffStyle: DiffStyle,
 	/**  The Search hotkey, in the global-shortcut syntax (`Ctrl+Alt+Space`); `None` is off. */
 	searchHotkey: string | null,
-	/**  Whether the login item starts hyper-dir (quietly) at login. */
+	/**  Launch at login: macOS starts hyper-dir, with no Window, when the user logs in. */
 	launchAtLogin: boolean,
 	/**  Increments on every save; the UI drops any payload older than the one it holds. */
 	revision: number,

@@ -25,7 +25,7 @@ use tauri_plugin_window_state::StateFlags;
 
 pub fn run() {
     let launch = if std::env::args().any(|arg| arg == always_on::LOGIN_ARG) {
-        window_view::Launch::Quiet
+        window_view::Launch::AtLogin
     } else {
         window_view::Launch::Restore
     };
@@ -49,7 +49,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(always_on::hotkey_plugin())
-        .plugin(always_on::login_item_plugin())
+        .plugin(always_on::launch_at_login_plugin())
         .menu(menu::build)
         .on_menu_event(menu::on_event)
         .manage(open_paths::OpenPathsState::default())

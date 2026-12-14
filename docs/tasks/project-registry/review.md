@@ -11,10 +11,11 @@
 - **Suggested change**: let `Repository::discover` keep the parsed Worktrees and report how it resolved (Main / linked worktree / subfolder); `folder::discover` then only maps it into a `Candidate`. A seam interface change: update `docs/seams/git.md`.
 - **Resolved** in 75a7bf4: `Repository::locate(path) -> Located { repository, worktrees, folder, worktree, place: Place }`; `registry/folder.rs` only maps it.
 
-### [cleaner-architecture] sidebar navigation is three separately updated states in `Shell`
+### ✅ [cleaner-architecture] sidebar navigation is three separately updated states in `Shell`
 - **Files**: src/shell/shell.tsx:14-20,43-62, src/shell/panels.tsx:6-30
 - **Why it matters**: `mode`, `adding` and `reveal` are one fact (what the sidebar shows and where it points), passed through `Sidebar` and reset by hand in `onMode` / `showAdding`. The next cross-panel jump (file-reader pointing at the tree) adds another prop and another reset to remember.
 - **Suggested change**: one navigation value, e.g. `{ mode: "projects", adding?, reveal? } | { mode: "files" } | …`, set by intent functions (`openProjects({ adding })`, `revealProject(path)`).
+- **Resolved** in 3a9b763: `useNavigation()` in src/shell/navigation.ts holds one `Navigation`; intents `toggle`, `show`, `hide`, `addProject`, `closeAddCard`, `revealInFiles`, `revealProject` (tested).
 
 ### ✅ [reusability-inspector] "already registered" wording lives in Rust and TS
 - **Files**: src/shell/add-project.tsx:22, src-tauri/src/registry/project.rs (~75)
@@ -22,10 +23,11 @@
 - **Suggested change**: have `registry_inspect` fail with the same `alreadyRegistered` `CoreError` through one `Registry` helper; drop `Candidate.alreadyRegistered`. Changes the `Candidate` interface and bindings.
 - **Resolved** in e2306b0: `Registry::ensure_new` is the one refusal, used by `add` and `registry_inspect`; `Candidate.alreadyRegistered` and the TS copy are gone.
 
-### [reusability-inspector] `.confirm div` repeats `.row`
+### ✅ [reusability-inspector] `.confirm div` repeats `.row`
 - **Files**: src/shell/projects.css:176-180 (vs :109-113)
 - **Why it matters**: two rules for one button-row look; a spacing change misses one.
 - **Suggested change**: give the confirm's button group `className="row"` and delete `.confirm div`. Styling, not test-covered, so left open.
+- **Resolved** in 3a9b763.
 
 ## Clean lenses
 - slop-defender: no further findings (comments, wrappers, `Persisted`, tests checked).
