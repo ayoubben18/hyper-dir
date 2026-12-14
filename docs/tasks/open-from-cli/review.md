@@ -26,10 +26,10 @@
 ## Architecture sync
 Applied in place (check-docs green): `worktree_files::within` in the worktree-files seam; window-view Status `lastUsed`, `Launch` introducing (Check empty); `addProject` fallback order; `folder` Openings in `CONTEXT.md` Relationships; the `hd` test pattern in tech-stack Testing.
 
-Open ⬜:
+Resolved ✅:
 - ✅ **`registry_add` doc** — moot: the refresh was not kept; tech-stack updated in e2306b0. (Was: if the refresh-before-refusal above is kept, reword to "refreshes a registered Project's Worktrees, then refuses it as `alreadyRegistered`".)
-- **always-on seam vs lost events**: this task found that an event sent to a Window that just opened is lost (why `landing` and `addRequest` are stamped view state). always-on plans `MenuRequested { toggleSearch }` after `reach(lastUsed)`, and names `open(everything)`, which `window_view` doesn't export (`reach(show(everything))` always opens). Decide in always-on's planning; optionally a window-view invariant "requests to one Window are stored in its view and stamped `at`, never emitted".
-- **ADR candidate**: `hd` transport is `open -a` → `RunEvent::Opened` (no socket, no deep link, nothing back to the terminal), installed as a `/usr/local/bin` symlink through one admin prompt → `/domain-model`.
+- ✅ **always-on seam vs lost events**: this task found that an event sent to a Window that just opened is lost (why `landing` and `addRequest` are stamped view state). always-on plans `MenuRequested { toggleSearch }` after `reach(lastUsed)`, and names `open(everything)`, which `window_view` doesn't export (`reach(show(everything))` always opens). Decide in always-on's planning; optionally a window-view invariant "requests to one Window are stored in its view and stamped `at`, never emitted". **Resolved** in 16a2d7f (always-on): requests go in the view as `menuRequest`, stamped `at`; `window_view::open` is exported.
+- ✅ **ADR candidate**: `hd` transport is `open -a` → `RunEvent::Opened` (no socket, no deep link, nothing back to the terminal), installed as a `/usr/local/bin` symlink through one admin prompt → `/domain-model`. **Resolved** (docs/close-open-findings): ADR-0002, linked from tech-stack's Run events.
 
 ## PR review
 Seams 1 · Rules 2 · Security 0 (PR #11).
@@ -39,7 +39,7 @@ Applied ✅:
 - [seams] window-view seam listed `addProject` as its own entry point and left out its last fallback (a new Window); folded into the `reach` line, paths noted relative — next commit
 
 Open ⬜:
-- none new. Still open from above: always-on lost-events design; `hd` transport ADR candidate.
+- none new; the two items above are resolved.
 
 Checked, dropped:
 - [rules] `ProjectsPanel`'s optional `addRequest?`: `projects-panel.test.tsx` renders it without the prop.

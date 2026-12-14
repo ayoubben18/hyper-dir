@@ -31,10 +31,11 @@
 ## Architecture sync
 Applied in place (commit below): Core bridge `fold` settled with its exemplar; tech-stack opener use; CONTEXT.md Settings terminal app, **Git panel**, **Changes overview**.
 
-### ⬜ [needs-judgment] `git_status` as its own seam → `/update-architecture`
+### ✅ [needs-judgment] `git_status` as its own seam → `/update-architecture`
 - **What**: `src-tauri/src/git_status/` is the only caller of `Repository::status/operation/log`, owns the ≤4-runs schedule and the app-wide `gitStatus` resource; diff-viewer and always-on will read it.
 - **Candidate**: `docs/seams/git-status.md` + index line; Check `grep -rnE '\.(status|operation|log)\(' src-tauri/src --include='*.rs' | grep -vE '^src-tauri/src/(git|git_status)/'`.
 - **Against**: one feature module behind two existing seams; settings, registry and themes have no seam docs either.
+- **Resolved** (docs/close-open-findings): `docs/seams/git-status.md` + index line, `settled`. The Check matches only calls with an argument (`\.(status|operation|log)\([^)]`), so `held.status()` in `search` is not a false hit; it prints nothing.
 
 ## PR review
 PR #7 · seams 1 · rules 3 · security 1. Worst per axis: seams — worktree-files Check silently exempted `git_status/`; rules — a third copy of the Split cap; security — repository filter drivers ran during `status`/`diff`.

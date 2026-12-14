@@ -24,9 +24,10 @@
 ## Architecture sync
 Applied in place: **Diff style** term and its place in **Settings** — CONTEXT.md (commit "docs(diff-viewer): sync architecture docs"). Seam docs, tech-stack Entry Points and dependencies were already in sync; every seam Check the diff touches is empty (theme-tokens' Check matches `src/search/search.css:243`, already on main, outside this diff).
 
-### ⬜ "Changes" also labels a Split's Diff view on screen → `/domain-model`
+### ✅ "Changes" also labels a Split's Diff view on screen → `/domain-model`
 - **Where**: `src/reader/split.tsx` header switch `File | Changes +a −d`; in CONTEXT.md **Changes** is a Worktree's uncommitted differences.
 - **Proposed**: a Flagged ambiguities line in CONTEXT.md — the label stays, the language calls the view the **Diff**. The task decided "a label only"; recording it in the glossary is a domain call.
+- **Decided** (docs/close-open-findings): a Flagged ambiguities line in `CONTEXT.md`; the label stays "Changes" (it shows that file's own Changes, with its counts), the view is the **Diff** in the language.
 
 ## PR review
 PR #10 — seams: clean · rules: 1 finding, applied · security: clean (every changed file in the ledger).
@@ -36,7 +37,7 @@ PR #10 — seams: clean · rules: 1 finding, applied · security: clean (every c
 
 ### Open ⬜
 - none new
-- [seams, outside this diff] the theme-tokens Check matches `src/search/search.css:243` (`font-size: 0.9em`) while the seam says `settled` — from cross-project-search, on main
+- ✅ [seams, outside this diff] the theme-tokens Check matches `src/search/search.css:243` (`font-size: 0.9em`) while the seam says `settled` — from cross-project-search, on main. **Resolved** in ee6292b (PR #21): the seam's **Exceptions** names `spotlight.css`'s `0.9em` and mask `#000`.
 
 ## Resolved after review ✅ (refactor/window-view-core)
 - [cleaner-architecture] `window_view_split_view(split, changes)`: `SplitViewChanges` sends only what changes (absent keeps; `style: null` follows the Settings); switching to the Diff resets `against` in `set_view`; a stale click no longer restores a cleared override (tested) — a43f8ff

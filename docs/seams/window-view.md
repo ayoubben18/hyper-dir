@@ -8,17 +8,16 @@
 - `Reach`: `show(Opening)` fronts the Window showing exactly the target (never `everything`; a `file` also its Project), else opens one, then lands (`folder` as `landing`; `file` a kept Tab); `addProject(folder)` sets `addRequest` on the focused, else any open, else the last, else a new Window; `lastUsed` fronts the last focused Window, else reopens all; `ask(action)` sets its `menuRequest`.
 - `landing`, `addRequest`, `menuRequest`: once per `at`, never read from disk.
 - Launch: `window_view::setup(app, Launch)` opens a **Window** per stored view, else one `everything`; `AtLogin` none.
-- Visibility is `{ projects, worktrees }`, each `all { hidden }` or `only { shown }`. `everything` → both `all`; `project` / `group` → projects `only`; `worktree` / `folder` / `file` → both `only`. Newcomers show under `all`, not `only`.
+- Visibility is `{ projects, worktrees }`, each `all { hidden }` or `only { shown }`. `everything` → both `all`; `project` / `group` → projects `only`; `worktree` / `folder` / `file` → both `only`.
 - `window_view_hide` / `window_view_show(target)`; `window_view_adopt(project, hiddenWorktrees)` after `registry_add`. The UI never derives `shown`.
 - Git panel `{ open, worktree }` (`window_view_git`): the picked Worktree, else the focused Tab's.
-- `windows_get` / `WindowsChanged` (app-wide) list open Windows `{ label, title }`; `window_focus(label)` fronts one.
+- `windows_get` / `WindowsChanged` list open Windows `{ label, title }`; `window_focus(label)` fronts one; `focused(app)` returns the focused one.
 
 Invariants:
 - Stored views are the open Windows: a user close drops the view unless it is the last Window; a quit keeps every view.
-- Closing the last Window never quits; the Dock icon shows while a Window is open.
+- `on_run_event`: the last close never quits; `Reopen` with no Window showing → `lastUsed`. The Dock icon shows while a Window is open.
 - A shown Project has a shown Worktree: hiding its last one hides the Project.
 - Hiding keeps Tabs and closes their Splits; removing a Project from the Registry deletes its Tabs.
-- The native title names its content.
 
 **Files:**
 - `src-tauri/src/window_view/` — `mod.rs` commands; `view.rs` views; `visibility.rs`; `reach.rs`; `lifecycle.rs` native Windows

@@ -18,9 +18,10 @@ All three lenses clean — no findings.
 ## Architecture sync
 Applied in place (commit below): tech-stack Entry Points (two commands, entry `status`/`problems`, `ThemesChanged` on file changes), Stack (four crates), Constraints (themes folder); theme-tokens seam interface, invariants (canonical colours, installed fonts, last good version) and files. Seam status unchanged: `settled`, Check empty.
 
-### ⬜ [needs-judgment] "Missing Theme" as a domain term → `/domain-model`
+### ✅ [needs-judgment] "Missing Theme" as a domain term → `/domain-model`
 - **What**: a chosen Theme whose file is gone; the built-in of its kind shows and the choice is kept until the file returns (`ThemeStatus::Missing`). Mirrors **Missing project**.
 - **Proposed**: add **Missing Theme** to `CONTEXT.md` Language after **Theme** (_Avoid_: deleted theme, broken theme), or keep it only in the seam doc.
+- **Resolved** (docs/close-open-findings): **Missing Theme** in `CONTEXT.md` after **Theme**.
 
 ## PR review
 PR #3, 2026-12-13. Seams: clean. Rules: 1 applied ✅, 1 open ⬜. Security: clean.
