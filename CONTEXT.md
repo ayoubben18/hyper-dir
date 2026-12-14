@@ -116,7 +116,7 @@ _Avoid_: Global shortcut, quick search
 
 - The **Registry** holds many **Projects**; a **Project** has one **Main worktree** and zero or more linked **Worktrees**.
 - Each **Window** has exactly one **Window view**; hiding a **Project** changes only that view.
-- A **Project** or **Worktree** that appears after a **Window** opened shows in it, unless that **Window** was opened for a chosen set of **Projects**, one **Worktree** or one file; there it starts hidden.
+- A **Project** or **Worktree** that appears after a **Window** opened shows in it, unless that **Window** was opened for a chosen set of **Projects**, one **Worktree**, a folder in one, or one file; there it starts hidden.
 - A **Window view** holds many **Tabs**, at most one **Preview tab**, and one to three **Splits**; a **Tab** shows in at most one **Split**.
 - A **Search scope** never includes a **Hidden project** of the searching **Window**.
 

@@ -21,3 +21,11 @@
 - [reusability-inspector] "not a Worktree of a registered Project" in `owner`, `registered_in`, `rooted`: `owner` was moved, not copied, and returns the Project.
 - [reusability-inspector] inline `tauri::Error` → `CoreError` mapping: repo-wide pattern, not this diff's to fix.
 - [reusability-inspector] `spawn_blocking` in `open_paths` beside `off_main`: fire-and-forget versus awaited.
+
+## Architecture sync
+Applied in place (check-docs green): `worktree_files::within` in the worktree-files seam; window-view Status `lastUsed`, `Launch` introducing (Check empty); `addProject` fallback order; `folder` Openings in `CONTEXT.md` Relationships; the `hd` test pattern in tech-stack Testing.
+
+Open ⬜:
+- **`registry_add` doc** (tech-stack Entry Points): if the refresh-before-refusal above is kept, reword to "refreshes a registered Project's Worktrees, then refuses it as `alreadyRegistered`" → `/update-architecture`.
+- **always-on seam vs lost events**: this task found that an event sent to a Window that just opened is lost (why `landing` and `addRequest` are stamped view state). always-on plans `MenuRequested { toggleSearch }` after `reach(lastUsed)`, and names `open(everything)`, which `window_view` doesn't export (`reach(show(everything))` always opens). Decide in always-on's planning; optionally a window-view invariant "requests to one Window are stored in its view and stamped `at`, never emitted".
+- **ADR candidate**: `hd` transport is `open -a` → `RunEvent::Opened` (no socket, no deep link, nothing back to the terminal), installed as a `/usr/local/bin` symlink through one admin prompt → `/domain-model`.

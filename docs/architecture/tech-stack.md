@@ -34,13 +34,13 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 - `worktree_open_terminal(worktree)` opens a registered Worktree in the Settings' terminal app.
 - `file_diff_get(worktree, path, from, against)` → `FileDiff { revision, kind, old, new, hunks, added, removed, mode }`: `against` `all` · `staged` · `notStaged`; sides are `FileContent` or `null`; `kind` `changed` · `added` · `untracked` · `deleted` · `renamed { from }` · `conflicted` · `submodule { old, new }` · `modeOnly` · `noChanges`.
 - `git_status_get` → `GitStatuses { revision, worktrees }`, every computed Worktree's `GitStatus { project, worktree, revision, checked, status, operation, commits }`; `git_status_refresh` recomputes every Worktree (answers arrive as events).
-- `window_view_get` → the calling Window's `WindowView` (expanded folders, Tabs, Splits, focused Split, `visibility`, resolved `shown: [{ path, worktrees }]`, `landing?`); `window_view_expand_project(project, open)`, `window_view_expand(worktree, folder, open)`, `window_view_open(target)`, `window_view_keep(file)`, `window_view_close_tab(file)`, `window_view_split`, `window_view_close_split(split)`, `window_view_focus(split)`, `window_view_scrolled(split, top)`, `window_view_set_mode(split, mode)` (`rendered` · `source`, for Markdown), `window_view_split_view(split, view, against, style)` (`file` · `diff`; `style` `null` follows Settings), `window_view_git(open?, worktree?)` (the Git panel) → `WindowView`.
+- `window_view_get` → the calling Window's `WindowView` (expanded folders, Tabs, Splits, focused Split, `visibility`, resolved `shown: [{ path, worktrees }]`); `window_view_expand_project(project, open)`, `window_view_expand(worktree, folder, open)`, `window_view_open(target)`, `window_view_keep(file)`, `window_view_close_tab(file)`, `window_view_split`, `window_view_close_split(split)`, `window_view_focus(split)`, `window_view_scrolled(split, top)`, `window_view_set_mode(split, mode)` (`rendered` · `source`, for Markdown), `window_view_split_view(split, view, against, style)` (`file` · `diff`; `style` `null` follows Settings), `window_view_git(open?, worktree?)` (the Git panel) → `WindowView`.
 - `landing?: { worktree, folder, at }` (scrolled to), `addRequest?: { folder, at }` (inspected by the add card): set by `reach`, acted on once per `at`.
 - `window_view_set_search(changes)` → `WindowView`: the Search panel's `open`, `query`, `namesOnly`, `regex`, `matchCase`, `wholeWord`, `scope` (`all` · `project(path)` · `worktree(path)`) and `collapsed`, each optional.
 - `window_view_hide(target)` / `window_view_show(target)` (`{ kind: project | worktree, path }`), `window_view_adopt(project, hiddenWorktrees)` → `WindowView`.
 - `search_results` → the calling Window's `SearchResults { revision, run, seq, entries, status }`; `search_in_lines(lines, query)` → `found { matches }` · `invalidQuery { message }` (`query` is `{ text, regex, matchCase, wholeWord }`; offsets in UTF-16 units).
 - `integrations_get` → `Integrations { revision, hd, quickAction }`, each `installed` · `notInstalled` · `elsewhere { target }`; `integrations_install` / `integrations_uninstall(integration)` (`hd` · `quickAction`) → `Integrations` (fails: `notOurs`, `promptCancelled`).
-- `window_open(opening)` → the new Window's label; `opening` is `{ kind: everything | project(path) | worktree(path) | folder(worktree, folder) | file(worktree, path) | group(paths) }`, checked against the Registry. `window_focus(label)` fronts a Window; `windows_get` → `Windows { revision, windows: [{ label, title }] }`.
+- `window_open(opening)` → the new Window's label; `opening` as in the Window view seam, checked against the Registry. `window_focus(label)` fronts a Window; `windows_get` → `Windows { revision, windows: [{ label, title }] }`.
 
 **Events** (emitted to every Window, except `WindowViewChanged`, `SearchPatch` and `MenuRequested`, each to one Window):
 - `SettingsChanged` after each saved update; `ThemesChanged` when the chosen light or dark Theme changes or a file in the themes folder changes; `RegistryChanged` after each saved add, remove or refresh that changed the Registry; `IntegrationsChanged` after each install or uninstall.
@@ -53,7 +53,7 @@ Rust core in `src-tauri/`, React UI in `src/` (see ADR-0001). Exact pins; bump d
 
 **Opened paths:** `RunEvent::Opened` (`hd`, Open With, Dock drops; `src-tauri/Info.plist` document types) → `open_paths`, held until setup: registers, then `window_view::reach` (refusals: `addProject`).
 
-**Bundled resources** (`src-tauri/resources/` → `Contents/Resources/`): `hd` and the Quick Action `Open in hyper-dir.workflow` (`open -a hyper-dir "$@"`).
+**Bundled resources** (`src-tauri/resources/` → `Contents/Resources/`): `hd` and the Quick Action `Open in hyper-dir.workflow`.
 
 **pnpm scripts:**
 - `pnpm tauri dev` — run the app (Vite, port 1420).
@@ -81,7 +81,7 @@ None: no network requests; the CSP allows `'self'`, `data:` images and inline st
 ## Testing
 
 - **UI:** Vitest, files `src/**/*.test.{ts,tsx}`. DOM tests start with `// @vitest-environment happy-dom` and use `@testing-library/react`; the core is faked with `<CoreProvider core={fakeCore(seed)}>` (exemplar: `src/core/resource.test.tsx`).
-- **Core:** `#[cfg(test)] mod tests` beside the code (exemplar: `src-tauri/src/store.rs`). Git tests use temp repositories with isolated config through `git::fixtures` (`src-tauri/src/git/fixtures.rs`); watcher tests use the real OS watcher (exemplar: `src-tauri/src/watch/mod.rs`). `committed_bindings_are_current` fails when `bindings.ts` is stale.
+- **Core:** `#[cfg(test)] mod tests` beside the code (exemplar: `src-tauri/src/store.rs`). Git tests use temp repositories with isolated config through `git::fixtures` (`src-tauri/src/git/fixtures.rs`); watcher tests use the real OS watcher (exemplar: `src-tauri/src/watch/mod.rs`). `committed_bindings_are_current` fails when `bindings.ts` is stale. `resources/hd`: `sh` with a stub `open` first on `PATH` (`hd_*` tests in `src-tauri/src/open_paths/mod.rs`).
 - **Gate** (all must pass):
   - `pnpm typecheck` · `pnpm lint` · `pnpm build` · `pnpm test`
   - `cargo fmt --check --manifest-path src-tauri/Cargo.toml`
