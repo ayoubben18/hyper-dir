@@ -129,6 +129,17 @@ test("Find counts the matches in the rendered text, not the source, and steps th
 
 test("Find brings a match that sits under the Find bar out from under it", async () => {
   // The view is 400px tall; the match is in it, but in the top 40px the Find bar covers.
+  const bar = (element: HTMLElement, px: number) => (element.classList.contains("find") ? px : 0);
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return bar(this, 8);
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return bar(this, 32);
+  });
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
     DOMRect.fromRect({ x: 0, y: 0, width: 300, height: 400 }),
   );

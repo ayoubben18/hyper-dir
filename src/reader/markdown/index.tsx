@@ -5,7 +5,7 @@ import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import { filesExist, type Split, type TabFile, useResources } from "../../core";
-import { FIND_ROOM, type Find, type SetFind, useFindRendered } from "../find";
+import { type Find, type SetFind, useFindRendered } from "../find";
 import { languageOf } from "../highlight";
 import { useTopInset } from "../top-inset";
 import { useTopLine } from "../top-line";
@@ -78,11 +78,11 @@ export function MarkdownView({ text, file, split, index, find, setFind }: Markdo
   );
 
   const article = useRef<HTMLElement>(null);
-  const inset = find ? FIND_ROOM : 0;
-  useTopInset(scroller, inset);
-  const findBar = useFindRendered(find, setFind, article, (range) =>
+  // Called after the render, once `inset` is set.
+  const { bar: findBar, inset } = useFindRendered(find, setFind, article, (range) =>
     reveal(scroller.current, range, inset),
   );
+  useTopInset(scroller, inset);
 
   return (
     <>

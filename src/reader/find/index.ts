@@ -1,8 +1,6 @@
 export { askFind, useAskedFind } from "./asked";
 export {
-  FIND_ROOM,
   type Find,
-  FindBar,
   findKey,
   NO_QUERY,
   type SetFind,

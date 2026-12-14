@@ -1,6 +1,13 @@
 import { type ReactNode, type RefObject, useEffect, useMemo, useState } from "react";
 import { type Query, useFoundInLines } from "../../core";
-import { type Find, FindBar, findKey, NO_QUERY, type SetFind, useCurrentMatch } from "./find-bar";
+import {
+  type Find,
+  findKey,
+  NO_QUERY,
+  type SetFind,
+  useCurrentMatch,
+  useFindBar,
+} from "./find-bar";
 
 // Elements whose text reads as its own line: a match never runs from one into the next.
 const BLOCKS = new Set([
@@ -33,30 +40,26 @@ type Rendered = { lines: string[]; pieces: Piece[][] };
 /**
  * Find over the rendered text under `root` (one line per block element): matches are found
  * again whenever that DOM changes and painted without touching it; `reveal(range)` brings
- * the current match into view. Returns the find bar while Find is open.
+ * the current match into view. Returns the find bar while Find is open, and the room it
+ * covers at the top of the view (`useFindBar`).
  */
 export function useFindRendered(
   find: Find | null,
   setFind: SetFind,
   root: RefObject<HTMLElement | null>,
   reveal: (match: Range) => void,
-): ReactNode {
+): { bar: ReactNode; inset: number } {
   const query = find ?? NO_QUERY;
   const { ranges, invalid } = useFoundRendered(root, query);
   const found = useCurrentMatch(ranges, findKey(query), reveal);
   useEffect(() => paintFound(ranges, found.current), [ranges, found.current]);
-  return (
-    find && (
-      <FindBar
-        find={find}
-        setFind={setFind}
-        count={ranges.length}
-        invalid={invalid}
-        index={found.index}
-        step={found.step}
-      />
-    )
-  );
+  return useFindBar(find, {
+    setFind,
+    count: ranges.length,
+    invalid,
+    index: found.index,
+    step: found.step,
+  });
 }
 
 /**

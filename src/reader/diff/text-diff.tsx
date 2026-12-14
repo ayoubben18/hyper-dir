@@ -2,7 +2,7 @@ import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useStat
 import { type DiffStyle, type FileDiff, type Span, type TabFile, useCommand } from "../../core";
 import { plural } from "../../shell/plural";
 import { linesOf, marked } from "../code-view";
-import { FIND_ROOM, type Find, type SetFind, useFindInLines } from "../find";
+import { type Find, type SetFind, useFindInLines } from "../find";
 import type { Language } from "../highlight";
 import { showHere } from "../labels";
 import { Seg } from "../seg";
@@ -201,7 +201,7 @@ export function TextDiff({
           ref={list}
           className="code diff"
           focusable
-          inset={find ? FIND_ROOM : 0}
+          inset={found.inset}
           count={rows.length}
           estimate={20}
           rowKey={(at) => keyOf(rows[at])}

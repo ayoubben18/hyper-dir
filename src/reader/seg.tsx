@@ -23,8 +23,8 @@ export function Seg<V extends string>({
   options: [V, ReactNode, Compact?][];
   onChange: (value: V) => void;
 }) {
-  const other = options.length === 2 ? options.find(([option]) => option !== value) : undefined;
-  const toggle = other && options.every(([, , compact]) => compact) ? other : undefined;
+  const twoWay = options.length === 2 && options.every(([, , compact]) => compact);
+  const [otherValue, , otherCompact] = options.find(([option]) => option !== value) ?? [];
   return (
     <>
       <fieldset className="seg sm" aria-label={label}>
@@ -49,15 +49,15 @@ export function Seg<V extends string>({
           </label>
         ))}
       </fieldset>
-      {toggle?.[2] && (
+      {twoWay && otherValue && otherCompact && (
         <button
           type="button"
           className="btn ghost sm seg-toggle"
-          aria-label={`Show ${toggle[2].title}`}
-          title={`Show ${toggle[2].title}`}
-          onClick={() => onChange(toggle[0])}
+          aria-label={`Show ${otherCompact.title}`}
+          title={`Show ${otherCompact.title}`}
+          onClick={() => onChange(otherValue)}
         >
-          {toggle[2].short}
+          {otherCompact.short}
         </button>
       )}
     </>

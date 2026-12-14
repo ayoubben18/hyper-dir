@@ -1,6 +1,13 @@
 import { type ReactNode, useMemo, useRef } from "react";
 import { type LineMatch, useFoundInLines } from "../../core";
-import { type Find, FindBar, findKey, NO_QUERY, type SetFind, useCurrentMatch } from "./find-bar";
+import {
+  type Find,
+  findKey,
+  NO_QUERY,
+  type SetFind,
+  useCurrentMatch,
+  useFindBar,
+} from "./find-bar";
 
 /** Find over lines of text, whichever view draws them (a File's lines, a Diff's). */
 export type FoundLines = {
@@ -10,6 +17,8 @@ export type FoundLines = {
   current: LineMatch | null;
   /** The find bar, while Find is open. */
   bar: ReactNode;
+  /** The room the bar covers at the top of the view, to leave clear (0 while closed). */
+  inset: number;
 };
 
 /**
@@ -46,15 +55,12 @@ export function useFindInLines(
     (match) => latestReveal.current(match.line),
     start,
   );
-  const bar = find && (
-    <FindBar
-      find={find}
-      setFind={setFind}
-      count={matches.length}
-      invalid={invalid}
-      index={found.index}
-      step={found.step}
-    />
-  );
-  return { onLine, current: found.current, bar };
+  const { bar, inset } = useFindBar(find, {
+    setFind,
+    count: matches.length,
+    invalid,
+    index: found.index,
+    step: found.step,
+  });
+  return { onLine, current: found.current, bar, inset };
 }
