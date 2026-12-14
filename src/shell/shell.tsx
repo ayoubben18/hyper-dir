@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  type AddRequest,
   type SearchChanges,
   useCommand,
   useCoreEvent,
@@ -21,6 +22,7 @@ import "./projects.css";
 export function Shell() {
   const [mode, setMode] = useState<Mode | null>("files");
   const [adding, setAdding] = useState(false);
+  const [addRequest, setAddRequest] = useState<AddRequest | null>(null);
   const [popover, setPopover] = useState(false);
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [searchAsked, setSearchAsked] = useState(0);
@@ -38,9 +40,19 @@ export function Shell() {
   const showAdding = (open: boolean) => {
     setAdding(open);
     if (open) setMode("projects");
+    else setAddRequest(null);
   };
 
-  useSearchOpen(view.status === "ready" ? view.data : null, mode, setMode);
+  const ready = view.status === "ready" ? view.data : null;
+  useSearchOpen(ready, mode, setMode);
+  useEachNew(ready?.landing, (landing) => {
+    setReveal({ kind: "folder", worktree: landing.worktree, folder: landing.folder });
+    setMode("files");
+  });
+  useEachNew(ready?.addRequest, (request) => {
+    setAddRequest(request);
+    showAdding(true);
+  });
   const askSearch = (changes: SearchChanges) => {
     setMode("search");
     setSearchAsked((asked) => asked + 1);
@@ -94,7 +106,7 @@ export function Shell() {
           onPopover={() => setPopover((open) => !open)}
           onProject={(path) => {
             setLastProject(path);
-            setReveal({ path });
+            setReveal({ kind: "project", path });
             setMode("files");
           }}
         />
@@ -104,6 +116,7 @@ export function Shell() {
             onHide={() => setMode(null)}
             adding={adding}
             onAdding={showAdding}
+            addRequest={addRequest}
             reveal={reveal}
             searchAsked={searchAsked}
           />
@@ -126,6 +139,21 @@ export function Shell() {
 function currentProject(view: WindowView): string | null {
   const shown = view.splits[view.focused]?.tab;
   return view.tabs.find((tab) => tab.file.worktree === shown?.worktree)?.project ?? null;
+}
+
+/**
+ * Calls `on` once per request the core stores in this Window's view (a `landing`, an
+ * `addRequest`), told apart by its `at`.
+ */
+function useEachNew<T extends { at: number }>(stamped: T | undefined, on: (stamped: T) => void) {
+  const handled = useRef<number | null>(null);
+  const latest = useRef(on);
+  latest.current = on;
+  useEffect(() => {
+    if (!stamped || handled.current === stamped.at) return;
+    handled.current = stamped.at;
+    latest.current(stamped);
+  }, [stamped]);
 }
 
 /**

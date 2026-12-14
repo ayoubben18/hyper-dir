@@ -35,6 +35,11 @@ pub enum CoreErrorKind {
     NotRegistered,
     /// A link to open outside the app is not http, https or mailto.
     UnsupportedLink,
+    /// Something at an install place is not this app's (an `hd` pointing elsewhere, another
+    /// workflow); it is left alone.
+    NotOurs,
+    /// The user cancelled the macOS admin prompt.
+    PromptCancelled,
 }
 
 pub type CoreResult<T> = Result<T, CoreError>;

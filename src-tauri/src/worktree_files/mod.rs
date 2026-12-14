@@ -15,7 +15,7 @@ use crate::error::{CoreError, CoreErrorKind, CoreResult};
 use crate::revision;
 #[cfg(test)]
 pub(crate) use confine::confined_in;
-pub use confine::{Confined, confine, listed};
+pub use confine::{Confined, confine, listed, within};
 pub use file::{FilesExist, Opened, ReadFile, line_count, open, read};
 pub use folder::Folder;
 

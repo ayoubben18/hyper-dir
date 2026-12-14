@@ -22,6 +22,7 @@ use crate::error::{CoreError, CoreErrorKind, CoreResult};
 use crate::git::Worktree;
 use crate::store::Store;
 pub use folder::ResolvedFrom;
+use project::Refreshed;
 pub use project::{Project, Registry};
 
 /// A folder as it would be added; nothing is saved until `registry_add`.
@@ -34,6 +35,18 @@ pub struct Candidate {
     pub worktrees: Vec<Worktree>,
     pub resolved_from: Option<ResolvedFrom>,
     /// `name` is then the registered Project's name.
+    pub already_registered: bool,
+}
+
+/// A folder `register` resolved and saved.
+pub struct Registration {
+    /// The Project's path: its Main worktree.
+    pub project: PathBuf,
+    /// The Worktree the folder is in: the deepest, when one is nested in another.
+    pub worktree: PathBuf,
+    /// Set when the folder is not the Main worktree.
+    pub resolved_from: Option<ResolvedFrom>,
+    /// The Project was registered before; its Worktrees are refreshed from this discovery.
     pub already_registered: bool,
 }
 
@@ -102,15 +115,70 @@ pub async fn registry_inspect(app: AppHandle, path: String) -> CoreResult<Candid
 }
 
 /// Discovers the folder again rather than trusting an earlier `registry_inspect`.
+/// `alreadyRegistered` when its Project is one already.
 #[tauri::command]
 pub async fn registry_add(app: AppHandle, path: String) -> CoreResult<Registry> {
     off_main(move || {
-        let found = folder::discover(&typed_folder(&path)?)?;
-        save(&app, |registry| {
-            registry.add(found.main_worktree, found.worktrees)
-        })
+        let registration = register(&app, &typed_folder(&path)?)?;
+        let registry = app.state::<RegistryState>().0.current();
+        if registration.already_registered {
+            return Err(CoreError::new(
+                CoreErrorKind::AlreadyRegistered,
+                format!(
+                    "{} is already registered",
+                    registry.name_for(&registration.project)
+                ),
+            ));
+        }
+        Ok(registry)
     })
     .await
+}
+
+/// Registers the Project of any folder inside a Repository (its Main worktree, a linked
+/// Worktree, a subfolder), and says where in it the folder is. A Project registered already
+/// is not an error: its Worktrees are refreshed from git's answer, saved only when they
+/// changed. Fails as `registry_inspect` (`folderMissing`, `notARepository` — also for a
+/// file —, `bareRepository`, `gitMissing`, `gitFailed`). Blocks on git: call it off the
+/// main thread.
+pub fn register(app: &AppHandle, folder: &Path) -> CoreResult<Registration> {
+    let found = folder::discover(folder)?;
+    let main = &found.main_worktree;
+    let known = app.state::<RegistryState>().0.current().find(main).cloned();
+    match &known {
+        Some(project) if !project.missing && project.worktrees == found.worktrees => {}
+        Some(_) => {
+            let refreshed =
+                HashMap::from([(main.clone(), Refreshed::Worktrees(found.worktrees.clone()))]);
+            save(app, |registry| {
+                registry.apply(&refreshed);
+                Ok(())
+            })?;
+        }
+        None => {
+            save(app, |registry| {
+                registry.add(main.clone(), found.worktrees.clone())
+            })?;
+        }
+    }
+    Ok(Registration::of(found, known.is_some()))
+}
+
+impl Registration {
+    fn of(found: folder::Discovered, already_registered: bool) -> Self {
+        Self {
+            project: found.main_worktree,
+            worktree: found.worktree,
+            resolved_from: found.resolved_from,
+            already_registered,
+        }
+    }
+}
+
+/// What `register` answers for a folder whose Project is not registered, without saving it.
+#[cfg(test)]
+pub fn discovered(folder: &Path) -> CoreResult<Registration> {
+    folder::discover(folder).map(|found| Registration::of(found, false))
 }
 
 /// Takes the Project off the list; its files are never touched.

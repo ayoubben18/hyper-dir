@@ -1,8 +1,12 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   type Appearance,
+  type CoreError,
   type Density,
   type DiffStyle,
+  type Integration,
+  type IntegrationStatus,
+  integrations,
   type SettingsChanges,
   settings,
   type TextSize,
@@ -82,6 +86,7 @@ export function SettingsPanel() {
         value={current.terminalApp}
         onChange={(terminalApp) => change({ terminalApp })}
       />
+      <Integrations />
       {update.error && <p className="error">Not saved: {update.error.message}</p>}
     </div>
   );
@@ -215,6 +220,86 @@ function TerminalApp({ value, onChange }: { value: string; onChange: (app: strin
       <small>Open in terminal opens a worktree with this app, such as iTerm or Ghostty.</small>
     </label>
   );
+}
+
+const INTEGRATIONS: [Integration, ReactNode, string][] = [
+  [
+    "hd",
+    <>
+      <code>hd</code> command
+    </>,
+    "hd points elsewhere",
+  ],
+  ["quickAction", "Finder Quick Action", "another workflow has its name"],
+];
+
+/** Installs `hd` and the Finder Quick Action; each Uninstall removes only what is this app's. */
+function Integrations() {
+  const state = useResource(integrations);
+  if (state.status === "loading") return null;
+  return (
+    <section className="set-group" aria-label="Command line and Finder">
+      <h3>Command line and Finder</h3>
+      {state.status === "error" ? (
+        <p className="error">Unavailable: {state.error.message}</p>
+      ) : (
+        INTEGRATIONS.map(([integration, label, elsewhere]) => (
+          <IntegrationRow
+            key={integration}
+            integration={integration}
+            label={label}
+            elsewhere={elsewhere}
+            status={state.data[integration]}
+          />
+        ))
+      )}
+    </section>
+  );
+}
+
+function IntegrationRow({
+  integration,
+  label,
+  elsewhere,
+  status,
+}: {
+  integration: Integration;
+  label: ReactNode;
+  elsewhere: string;
+  status: IntegrationStatus;
+}) {
+  const install = useCommand((c) => c.integrationsInstall);
+  const uninstall = useCommand((c) => c.integrationsUninstall);
+  const installed = status.kind === "installed";
+  const action = installed ? uninstall : install;
+  const error = install.error ?? uninstall.error;
+  return (
+    <div className="set-row">
+      <span>{label}</span>
+      <small title={status.kind === "elsewhere" ? status.target : undefined}>
+        {status.kind === "installed"
+          ? "Installed"
+          : status.kind === "notInstalled"
+            ? "Not installed"
+            : `${elsewhere}: ${status.target}`}
+      </small>
+      <div className="set-actions">
+        <button
+          type="button"
+          className="btn sm"
+          disabled={action.pending || status.kind === "elsewhere"}
+          onClick={() => void action.run(integration)}
+        >
+          {installed ? "Uninstall" : "Install"}
+        </button>
+      </div>
+      {error && <p className="error">{installError(error)}</p>}
+    </div>
+  );
+}
+
+function installError(error: CoreError): string {
+  return error.kind === "promptCancelled" ? "Cancelled." : error.message;
 }
 
 /** The kind of Theme on screen now: under System, the one macOS is showing. */

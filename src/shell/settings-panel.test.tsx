@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import {
   CoreProvider,
@@ -120,4 +120,63 @@ test("choosing a Theme saves it, and the buttons start a Theme of the shown kind
   await waitFor(() => expect(themeCreateFromCurrent).toHaveBeenCalledWith("dark"));
   fireEvent.click(screen.getByRole("button", { name: "Open Themes folder" }));
   await waitFor(() => expect(themesOpenFolder).toHaveBeenCalled());
+});
+
+test("Command line and Finder shows each integration's status, and a cancelled install shows under its row", async () => {
+  const integrationsInstall = vi.fn();
+  const core = fakeCore({
+    settingsGet: () => chosen,
+    themesGet: () => listed,
+    integrationsGet: () => ({
+      revision: 1,
+      hd: { kind: "notInstalled" },
+      quickAction: {
+        kind: "elsewhere",
+        target: "/Users/me/Library/Services/Open in hyper-dir.workflow",
+      },
+    }),
+    integrationsInstall,
+  });
+  renderPanel(core);
+
+  const section = await screen.findByRole("region", { name: "Command line and Finder" });
+  const row = (label: string) =>
+    within(section).getByText(label).closest(".set-row") as HTMLElement;
+  await waitFor(() => expect(within(row("command")).getByText("Not installed")).toBeTruthy());
+  const quickAction = row("Finder Quick Action");
+  expect(
+    within(quickAction).getByText(
+      "another workflow has its name: /Users/me/Library/Services/Open in hyper-dir.workflow",
+    ),
+  ).toBeTruthy();
+  expect(within(quickAction).getByRole("button", { name: "Install" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+
+  core.fail("integrationsInstall", {
+    kind: "promptCancelled",
+    message: "The admin prompt was cancelled",
+  });
+  fireEvent.click(within(row("command")).getByRole("button", { name: "Install" }));
+  await waitFor(() => expect(within(row("command")).getByText("Cancelled.")).toBeTruthy());
+  expect(within(quickAction).queryByText("Cancelled.")).toBeNull();
+
+  core.fail("integrationsInstall", null);
+  integrationsInstall.mockReturnValue({
+    revision: 2,
+    hd: { kind: "installed" },
+    quickAction: { kind: "notInstalled" },
+  });
+  fireEvent.click(within(row("command")).getByRole("button", { name: "Install" }));
+  await waitFor(() => expect(integrationsInstall).toHaveBeenCalledWith("hd"));
+  act(() =>
+    core.emit("integrationsChanged", {
+      revision: 2,
+      hd: { kind: "installed" },
+      quickAction: { kind: "notInstalled" },
+    }),
+  );
+  await waitFor(() => expect(within(row("command")).getByText("Installed")).toBeTruthy());
+  expect(within(row("command")).getByRole("button", { name: "Uninstall" })).toBeTruthy();
 });

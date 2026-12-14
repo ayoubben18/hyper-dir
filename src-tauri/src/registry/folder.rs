@@ -21,6 +21,8 @@ pub enum ResolvedFrom {
 pub struct Discovered {
     pub main_worktree: PathBuf,
     pub worktrees: Vec<Worktree>,
+    /// The Worktree the folder is in: the deepest, when one is nested in another.
+    pub worktree: PathBuf,
     pub resolved_from: Option<ResolvedFrom>,
 }
 
@@ -53,8 +55,14 @@ pub fn discover(folder: &Path) -> CoreResult<Discovered> {
     let worktrees = repository.worktrees()?;
     let main_worktree = repository.main_worktree().to_path_buf();
     let chosen = fs::canonicalize(folder)?;
+    let worktree = (worktrees.iter())
+        .map(|worktree| &worktree.path)
+        .filter(|path| chosen.starts_with(path))
+        .max_by_key(|path| path.components().count())
+        .cloned()
+        .unwrap_or_else(|| main_worktree.clone());
     let resolved_from = (chosen != main_worktree).then(|| {
-        if worktrees.iter().any(|worktree| worktree.path == chosen) {
+        if chosen == worktree {
             ResolvedFrom::LinkedWorktree { folder: chosen }
         } else {
             ResolvedFrom::Subfolder { folder: chosen }
@@ -63,6 +71,7 @@ pub fn discover(folder: &Path) -> CoreResult<Discovered> {
     Ok(Discovered {
         main_worktree,
         worktrees,
+        worktree,
         resolved_from,
     })
 }

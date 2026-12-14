@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { type Candidate, type ResolvedFrom, useCommand } from "../core";
 import { Icon } from "./icons";
 import { plural } from "./plural";
@@ -6,10 +6,11 @@ import { BranchName, LockedBadge } from "./worktree-row";
 
 /**
  * The add card: choose a folder, see the Worktrees git found, untick the ones to add hidden,
- * then confirm. The Project is shown in this Window.
+ * then confirm. The Project is shown in this Window. A `folder` given (one the core could not
+ * open) is filled in and inspected at once, so the card shows why.
  */
-export function AddProject({ onClose }: { onClose: () => void }) {
-  const [folder, setFolder] = useState("");
+export function AddProject({ folder: asked, onClose }: { folder?: string; onClose: () => void }) {
+  const [folder, setFolder] = useState(asked ?? "");
   const [candidate, setCandidate] = useState<Candidate | null>(null);
   /** Worktree paths unticked: added hidden in this Window. */
   const [unticked, setUnticked] = useState<Set<string>>(new Set());
@@ -44,6 +45,10 @@ export function AddProject({ onClose }: { onClose: () => void }) {
     await adopt.run(path, [...unticked]);
     onClose();
   };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: inspects the asked folder once, on mount.
+  useEffect(() => {
+    if (asked) void find(asked);
+  }, []);
   const tick = (worktree: string, ticked: boolean) => {
     const next = new Set(unticked);
     if (ticked) next.delete(worktree);

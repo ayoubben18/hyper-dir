@@ -22,6 +22,12 @@ export {
   type Upstream,
 } from "./git-status";
 export { type CommandState, useCommand, useCoreEvent } from "./hooks";
+export {
+  type Integration,
+  type IntegrationStatus,
+  type Integrations,
+  integrations,
+} from "./integrations";
 export { CoreProvider } from "./provider";
 export {
   type Candidate,
@@ -68,6 +74,7 @@ export {
   themes,
 } from "./themes";
 export {
+  type AddRequest,
   type ExpandedProject,
   type GitPanel,
   type Hideable,

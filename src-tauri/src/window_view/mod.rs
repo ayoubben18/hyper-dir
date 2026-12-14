@@ -9,6 +9,7 @@
 //! view changed is told.
 
 mod lifecycle;
+mod reach;
 mod view;
 mod visibility;
 
@@ -28,7 +29,8 @@ use crate::settings::{DiffStyle, SettingsChanged, SettingsState};
 use crate::store::Store;
 use crate::worktree_files;
 use crate::worktree_watch::WorktreeWatchState;
-pub use lifecycle::{OpenWindow, Opening, Windows, WindowsChanged};
+pub use lifecycle::{OpenWindow, Windows, WindowsChanged};
+pub use reach::{Opening, Reach, reach};
 use view::WindowViews;
 pub use view::{
     OpenTarget, SearchChanges, SearchScope, SplitMode, SplitView, TabFile, WindowView,
@@ -88,7 +90,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
 /// Opens a new Window showing `opening` (see `Opening`) and returns its label.
 #[tauri::command]
 pub async fn window_open(app: AppHandle, opening: Opening) -> CoreResult<String> {
-    off_main(move || lifecycle::open(&app, opening)).await
+    off_main(move || reach::open(&app, opening)).await
 }
 
 /// Fronts the Window `label`.
@@ -394,6 +396,12 @@ pub fn window_view_adopt(
 /// The current Registry, when it holds `target`.
 fn registered(app: &AppHandle, target: &Hideable) -> CoreResult<Registry> {
     let registry = app.state::<RegistryState>().current();
+    registered_in(&registry, target)?;
+    Ok(registry)
+}
+
+/// `notRegistered` unless `target` is in `registry`.
+fn registered_in(registry: &Registry, target: &Hideable) -> CoreResult<()> {
     match target {
         Hideable::Project(path) if registry.find(path).is_none() => Err(not_registered(format!(
             "{} is not a registered Project",
@@ -405,7 +413,7 @@ fn registered(app: &AppHandle, target: &Hideable) -> CoreResult<Registry> {
                 path.display()
             )))
         }
-        _ => Ok(registry),
+        _ => Ok(()),
     }
 }
 

@@ -20,7 +20,10 @@ export const commands = {
 	registryPickFolder: (options?: InvokeOptions) => typedError<string | null, CoreError>(__TAURI_INVOKE("registry_pick_folder", undefined, options)),
 	/** Resolves a typed or picked folder to the Project it would add. */
 	registryInspect: (path: string, options?: InvokeOptions) => typedError<Candidate_Serialize, CoreError>(__TAURI_INVOKE("registry_inspect", { path }, options)),
-	/** Discovers the folder again rather than trusting an earlier `registry_inspect`. */
+	/**
+	 * Discovers the folder again rather than trusting an earlier `registry_inspect`.
+	 * `alreadyRegistered` when its Project is one already.
+	 */
 	registryAdd: (path: string, options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_add", { path }, options)),
 	/** Takes the Project off the list; its files are never touched. */
 	registryRemove: (path: string, options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_remove", { path }, options)),
@@ -138,11 +141,24 @@ export const commands = {
 	 * search does.
 	 */
 	searchInLines: (lines: string[], query: Query, options?: InvokeOptions) => typedError<FoundInLines, CoreError>(__TAURI_INVOKE("search_in_lines", { lines, query }, options)),
+	integrationsGet: (options?: InvokeOptions) => typedError<Integrations, CoreError>(__TAURI_INVOKE("integrations_get", undefined, options)),
+	/**
+	 * Installs `integration`; installing one already installed puts a fresh copy in place.
+	 * Fails as `notOurs` when something not this app's is there (it is left alone),
+	 * `promptCancelled` when the admin prompt for `hd` is cancelled, `io` otherwise.
+	 */
+	integrationsInstall: (integration: Integration, options?: InvokeOptions) => typedError<Integrations, CoreError>(__TAURI_INVOKE("integrations_install", { integration }, options)),
+	/**
+	 * Removes `integration` when it is this app's; nothing installed is a no-op. Fails as for
+	 * `integrations_install`.
+	 */
+	integrationsUninstall: (integration: Integration, options?: InvokeOptions) => typedError<Integrations, CoreError>(__TAURI_INVOKE("integrations_uninstall", { integration }, options)),
 };
 
 /** Events */
 export const events = {
 	gitStatusChanged: makeEvent<GitStatusChanged_Serialize, GitStatusChanged_Deserialize>("git-status-changed"),
+	integrationsChanged: makeEvent<IntegrationsChanged, IntegrationsChanged>("integrations-changed"),
 	menuRequested: makeEvent<MenuRequested, MenuRequested>("menu-requested"),
 	registryChanged: makeEvent<RegistryChanged_Serialize, RegistryChanged_Deserialize>("registry-changed"),
 	searchPatch: makeEvent<SearchPatch, SearchPatch>("search-patch"),
@@ -190,6 +206,13 @@ export const tauriEvents = {
 };
 
 /* Types */
+/**  A folder the add card is asked to inspect. */
+export type AddRequest = {
+	folder: string,
+	/**  New for every request, so asking for the same folder again inspects it again. */
+	at: number,
+};
+
 /**  Which two versions of a file a Diff compares. */
 export type Against = 
 /**  The last commit against the working tree. */
@@ -322,7 +345,14 @@ export type CoreErrorKind =
 /**  The Worktree is not one of a registered Project's. */
 "notRegistered" | 
 /**  A link to open outside the app is not http, https or mailto. */
-"unsupportedLink";
+"unsupportedLink" | 
+/**
+ *  Something at an install place is not this app's (an `hd` pointing elsewhere, another
+ *  workflow); it is left alone.
+ */
+"notOurs" | 
+/**  The user cancelled the macOS admin prompt. */
+"promptCancelled";
 
 export type Density = "compact" | "normal" | "roomy";
 
@@ -608,6 +638,34 @@ export type Hunk = {
 	newLines: number,
 };
 
+export type Integration = "hd" | "quickAction";
+
+export type IntegrationStatus = { kind: "installed" } | { kind: "notInstalled" } | 
+/**
+ *  Something not this app's is at the place: `target` is what an `hd` symlink points at,
+ *  or the path itself (a file, or a workflow without this app's marker).
+ */
+{ kind: "elsewhere"; target: string };
+
+export type Integrations = {
+	/**  From `revision::next()` at the read. */
+	revision: number,
+	hd: IntegrationStatus,
+	quickAction: IntegrationStatus,
+};
+
+/**  Emitted to every Window after each install or uninstall. */
+export type IntegrationsChanged = Integrations;
+
+/**  A folder `reach` (or a `folder` Opening) landed on. */
+export type Landing = {
+	worktree: string,
+	/**  Relative; `""` is the Worktree's own row. */
+	folder: string,
+	/**  New for every landing, so landing on the same folder again scrolls again. */
+	at: number,
+};
+
 /**  A type change shows as `M`, a copy as `A`. */
 export type Letter = "M" | "A" | "D" | "R" | "?" | "U";
 
@@ -699,7 +757,10 @@ export type Opening =
 { kind: "project"; path: string } | 
 /**  One Worktree of a Project. */
 { kind: "worktree"; path: string } | 
-/**  One Worktree, with `folder` (relative) expanded in its tree. */
+/**
+ *  One Worktree, landed on `folder` (relative): it and its ancestors expanded, scrolled
+ *  into view.
+ */
 { kind: "folder"; worktree: string; folder: string } | 
 /**  One Worktree, with the file (relative) as a kept Tab. */
 { kind: "file"; worktree: string; path: string } | 
@@ -1257,6 +1318,16 @@ export type WindowView_Serialize = {
 	 */
 	shown: ShownProject[],
 	search: Search_Serialize,
+	/**
+	 *  The folder last landed on, for the Files tree to scroll into view. Never read back
+	 *  from disk, so a relaunch does not land again.
+	 */
+	landing?: Landing,
+	/**
+	 *  A folder the core could not open (`reach`'s `addProject`), for the Projects panel's
+	 *  add card to inspect. Never read back from disk, so a relaunch does not ask again.
+	 */
+	addRequest?: AddRequest,
 };
 
 /**  The open Windows, by label. */

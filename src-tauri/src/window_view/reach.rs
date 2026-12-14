@@ -1,0 +1,336 @@
+//! What a Window opens on (`Opening`), and `reach`: how a caller outside the app's Windows
+//! (`hd`, Finder) gets a Window showing a target without opening a duplicate, or a Window
+//! asked to add a folder it could not open.
+
+use serde::Deserialize;
+use specta::Type;
+use std::path::{Path, PathBuf};
+use tauri::{AppHandle, Manager};
+
+use super::view::{OpenTarget, Place, WindowView};
+use super::visibility::{Hideable, Visibility};
+use super::{change, follow, lifecycle, not_registered, registered_in, views};
+use crate::error::CoreResult;
+use crate::registry::{Registry, RegistryState};
+use crate::worktree_files;
+
+/// What a new Window shows.
+#[derive(Debug, Clone, Deserialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Opening {
+    /// Every Project; newcomers show.
+    Everything,
+    /// One Project with all its Worktrees.
+    Project { path: PathBuf },
+    /// One Worktree of a Project.
+    Worktree { path: PathBuf },
+    /// One Worktree, landed on `folder` (relative): it and its ancestors expanded, scrolled
+    /// into view.
+    Folder { worktree: PathBuf, folder: PathBuf },
+    /// One Worktree, with the file (relative) as a kept Tab.
+    File { worktree: PathBuf, path: PathBuf },
+    /// Several Projects, each with all its Worktrees.
+    Group { paths: Vec<PathBuf> },
+}
+
+/// What a caller outside the app's Windows asks `reach` for.
+pub enum Reach {
+    /// The Window showing exactly the Opening's target, else a new one; then land on it.
+    Show(Opening),
+    /// The focused Window (else any), with the Projects panel's add card inspecting
+    /// `folder`: a folder the caller could not open, for the card to show why.
+    AddProject { folder: PathBuf },
+}
+
+/// `show`: fronts the Window showing exactly the target, else opens one, then lands on it:
+/// a `folder` expanded and scrolled into view, a `file` a kept Tab. An `everything` Window
+/// never matches; a `file` matches its Worktree's or its Project's Window, a `folder` its
+/// Worktree's. Errors as `window_open` (`notRegistered`, or the path's confinement).
+/// `addProject`: fronts the focused Window, any open one, or the last Window (closed, its
+/// view kept), and sets its view's `addRequest`. Builds native Windows, so call it off the
+/// main thread.
+pub fn reach(app: &AppHandle, reach: Reach) -> CoreResult<String> {
+    match reach {
+        Reach::Show(opening) => show(app, opening),
+        Reach::AddProject { folder } => add_project(app, folder),
+    }
+}
+
+fn show(app: &AppHandle, opening: Opening) -> CoreResult<String> {
+    let target = Target::resolve(app, opening)?;
+    let found = views(app)
+        .into_iter()
+        .find(|(_, view)| target.shown_exactly_by(&view.visibility));
+    let Some((label, _)) = found else {
+        return lifecycle::open(app, target.seed());
+    };
+    lifecycle::front(app, &label)?;
+    if let Some(land) = &target.land {
+        change(app, &label, |view| land.apply(view))?;
+        if let Some(window) = app.get_webview_window(&label) {
+            follow(app, &window, &land.project, &land.worktree);
+        }
+    }
+    Ok(label)
+}
+
+fn add_project(app: &AppHandle, folder: PathBuf) -> CoreResult<String> {
+    let Some(label) = lifecycle::frontmost(app) else {
+        let mut view = WindowView::default();
+        view.request_add(folder);
+        return lifecycle::open(app, view);
+    };
+    lifecycle::front(app, &label)?;
+    change(app, &label, |view| view.request_add(folder))?;
+    Ok(label)
+}
+
+/// Opens a new Window showing `opening` and returns its label.
+pub fn open(app: &AppHandle, opening: Opening) -> CoreResult<String> {
+    lifecycle::open(app, Target::resolve(app, opening)?.seed())
+}
+
+/// An Opening checked against the Registry: what a Window showing it shows, and where it
+/// lands.
+struct Target {
+    visibility: Visibility,
+    /// A file's landing also matches a Window showing its whole Project.
+    land: Option<Land>,
+}
+
+/// A folder or file in a Window's view, confined to its Worktree.
+struct Land {
+    project: PathBuf,
+    worktree: PathBuf,
+    /// Relative, symlinks resolved.
+    path: PathBuf,
+    file: bool,
+}
+
+impl Target {
+    /// Paths are checked against the Registry (`notRegistered`); a file or folder is
+    /// confined to its Worktree.
+    fn resolve(app: &AppHandle, opening: Opening) -> CoreResult<Self> {
+        Self::of(&app.state::<RegistryState>().current(), opening)
+    }
+
+    fn of(registry: &Registry, opening: Opening) -> CoreResult<Self> {
+        let shows = |visibility| Self {
+            visibility,
+            land: None,
+        };
+        Ok(match opening {
+            Opening::Everything => shows(Visibility::default()),
+            Opening::Project { path } => {
+                registered_in(registry, &Hideable::Project(path.clone()))?;
+                shows(Visibility::only_projects([path]))
+            }
+            Opening::Group { paths } => {
+                if paths.is_empty() {
+                    return Err(not_registered("a group names at least one Project".into()));
+                }
+                for path in &paths {
+                    registered_in(registry, &Hideable::Project(path.clone()))?;
+                }
+                shows(Visibility::only_projects(paths))
+            }
+            Opening::Worktree { path } => {
+                let project = owner(registry, &path)?;
+                shows(Visibility::only_worktree(project, path))
+            }
+            Opening::Folder { worktree, folder } => {
+                Self::landing(registry, worktree, folder, false)?
+            }
+            Opening::File { worktree, path } => Self::landing(registry, worktree, path, true)?,
+        })
+    }
+
+    fn landing(
+        registry: &Registry,
+        worktree: PathBuf,
+        path: PathBuf,
+        file: bool,
+    ) -> CoreResult<Self> {
+        let confined = worktree_files::within(registry, &worktree, &path)?;
+        let project = confined.project().to_owned();
+        Ok(Self {
+            visibility: Visibility::only_worktree(project.clone(), worktree.clone()),
+            land: Some(Land {
+                project,
+                worktree,
+                path: confined.relative().to_owned(),
+                file,
+            }),
+        })
+    }
+
+    /// The view a new Window for this target starts from.
+    fn seed(&self) -> WindowView {
+        let mut view = WindowView {
+            visibility: self.visibility.clone(),
+            ..WindowView::default()
+        };
+        if let Some(land) = &self.land {
+            land.apply(&mut view);
+        }
+        view
+    }
+
+    /// A Window with `visibility` shows exactly this target: it was opened on it (or on a
+    /// file's Project) and has hidden or shown nothing since. Never an `everything` Window.
+    fn shown_exactly_by(&self, visibility: &Visibility) -> bool {
+        if self.visibility.hides_no_project() {
+            return false;
+        }
+        *visibility == self.visibility
+            || (self.land.as_ref())
+                .filter(|land| land.file)
+                .is_some_and(|land| {
+                    *visibility == Visibility::only_projects([land.project.clone()])
+                })
+    }
+}
+
+impl Land {
+    fn apply(&self, view: &mut WindowView) {
+        if self.file {
+            let target = OpenTarget {
+                worktree: self.worktree.clone(),
+                path: self.path.clone(),
+                line: None,
+                place: Place::Here,
+                keep: true,
+                view: None,
+                against: None,
+            };
+            view.open(self.project.clone(), target);
+        } else {
+            view.land_on(
+                self.project.clone(),
+                self.worktree.clone(),
+                self.path.clone(),
+            );
+        }
+    }
+}
+
+fn owner(registry: &Registry, worktree: &Path) -> CoreResult<PathBuf> {
+    registry
+        .owner_of(worktree)
+        .map(|project| project.path.clone())
+        .ok_or_else(|| {
+            not_registered(format!(
+                "{} is not a Worktree of a registered Project",
+                worktree.display()
+            ))
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::git::fixtures::{TempDir, git};
+    use std::fs;
+
+    /// app (Main worktree and app-feat, with `src/a.rs`) and api, registered.
+    struct Registered {
+        _temp: TempDir,
+        app: PathBuf,
+        feat: PathBuf,
+        api: PathBuf,
+        registry: Registry,
+    }
+
+    fn registered() -> Registered {
+        let temp = TempDir::new();
+        let [app, feat, api] = ["app", "app-feat", "api"].map(|name| temp.0.join(name));
+        for folder in [&app, &feat, &api] {
+            fs::create_dir_all(folder.join("src")).unwrap();
+            git(folder, &["init", "-q", "-b", "main"]);
+        }
+        fs::write(app.join("src/a.rs"), "").unwrap();
+        let text = |path: &PathBuf| path.to_str().unwrap().to_owned();
+        let (app_text, feat_text, api_text) = (text(&app), text(&feat), text(&api));
+        let registry = Registry::of(&[
+            (&app_text, &[&app_text, &feat_text]),
+            (&api_text, &[&api_text]),
+        ]);
+        Registered {
+            _temp: temp,
+            app,
+            feat,
+            api,
+            registry,
+        }
+    }
+
+    impl Registered {
+        fn target(&self, opening: Opening) -> Target {
+            Target::of(&self.registry, opening).unwrap()
+        }
+
+        fn only_projects(&self, projects: &[&PathBuf]) -> Visibility {
+            Visibility::only_projects(projects.iter().map(|path| (*path).clone()))
+        }
+
+        fn only_worktree(&self, worktree: &Path) -> Visibility {
+            Visibility::only_worktree(self.app.clone(), worktree.to_owned())
+        }
+    }
+
+    #[test]
+    fn a_target_is_matched_only_by_a_window_showing_exactly_it_and_never_by_everything() {
+        let r = registered();
+        let everything = Visibility::default();
+
+        let all = r.target(Opening::Everything);
+        assert!(!all.shown_exactly_by(&everything));
+
+        let project = r.target(Opening::Project {
+            path: r.app.clone(),
+        });
+        assert!(project.shown_exactly_by(&r.only_projects(&[&r.app])));
+        assert!(!project.shown_exactly_by(&everything));
+        assert!(!project.shown_exactly_by(&r.only_projects(&[&r.app, &r.api])));
+        assert!(!project.shown_exactly_by(&r.only_worktree(&r.app)));
+
+        let group = r.target(Opening::Group {
+            paths: vec![r.app.clone(), r.api.clone()],
+        });
+        assert!(group.shown_exactly_by(&r.only_projects(&[&r.api, &r.app])));
+        assert!(!group.shown_exactly_by(&r.only_projects(&[&r.app])));
+
+        let worktree = r.target(Opening::Worktree {
+            path: r.feat.clone(),
+        });
+        assert!(worktree.shown_exactly_by(&r.only_worktree(&r.feat)));
+        assert!(!worktree.shown_exactly_by(&r.only_projects(&[&r.app])));
+
+        let mut changed_since = r.only_projects(&[&r.app]);
+        changed_since.hide(&Hideable::Worktree(r.feat.clone()), &r.registry);
+        assert!(!project.shown_exactly_by(&changed_since));
+    }
+
+    #[test]
+    fn a_file_matches_its_worktrees_or_its_projects_window_and_a_folder_only_its_worktrees() {
+        let r = registered();
+
+        let file = r.target(Opening::File {
+            worktree: r.app.clone(),
+            path: "src/a.rs".into(),
+        });
+        assert!(file.shown_exactly_by(&r.only_worktree(&r.app)));
+        assert!(file.shown_exactly_by(&r.only_projects(&[&r.app])));
+        assert!(!file.shown_exactly_by(&r.only_worktree(&r.feat)));
+        assert!(!file.shown_exactly_by(&r.only_projects(&[&r.api])));
+        assert!(!file.shown_exactly_by(&Visibility::default()));
+
+        let folder = r.target(Opening::Folder {
+            worktree: r.app.clone(),
+            folder: "src".into(),
+        });
+        assert!(folder.shown_exactly_by(&r.only_worktree(&r.app)));
+        assert!(!folder.shown_exactly_by(&r.only_projects(&[&r.app])));
+        assert!(!folder.shown_exactly_by(&r.only_worktree(&r.feat)));
+    }
+}
