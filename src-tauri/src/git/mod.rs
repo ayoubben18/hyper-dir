@@ -30,8 +30,14 @@ pub use status::{Letter, Lines, WorktreeStatus};
 pub use worktree::Worktree;
 
 /// Every `git diff` runs with these, so a repository's config never runs an external diff
-/// (`diff.external`, `diff.<driver>.command`) or a textconv command.
-const DIFF_SAFETY: [&str; 2] = ["--no-ext-diff", "--no-textconv"];
+/// (`diff.external`, `diff.<driver>.command`) or a textconv command, and a submodule's
+/// config never runs at all (`SUBMODULES_UNREAD`).
+const DIFF_SAFETY: [&str; 3] = ["--no-ext-diff", "--no-textconv", SUBMODULES_UNREAD];
+
+/// `status` and `diff` check a submodule's working tree by running git inside it, under the
+/// submodule's own config, whose filter drivers `run.rs` never sees. With this a submodule
+/// counts as changed only when it points at another commit, never for edits inside it.
+const SUBMODULES_UNREAD: &str = "--ignore-submodules=dirty";
 
 /// A non-bare repository, held by its Main worktree.
 pub struct Repository {
@@ -140,7 +146,14 @@ impl Repository {
     pub fn status(&self, worktree: &Path) -> CoreResult<WorktreeStatus> {
         let output = run::git(
             worktree,
-            &["status", "--porcelain=v2", "-z", "--branch", "-uall"],
+            &[
+                "status",
+                "--porcelain=v2",
+                "-z",
+                "--branch",
+                "-uall",
+                SUBMODULES_UNREAD,
+            ],
         )?;
         let status::Parsed { mut status, born } = status::parse(&output);
         if status
@@ -566,6 +579,63 @@ mod tests {
                 removed: 0
             })
         );
+    }
+
+    #[test]
+    fn status_and_diff_never_run_a_filter_driver_from_a_submodules_config() {
+        let temp = TempDir::new();
+        let lib = temp.0.join("lib");
+        let app = temp.0.join("app");
+        let ran = temp.0.join("filter ran");
+        for folder in [&lib, &app] {
+            fs::create_dir_all(folder).unwrap();
+            git(folder, &["init", "-q", "-b", "main"]);
+            fs::write(folder.join("f.txt"), "a\n").unwrap();
+            git(folder, &["add", "."]);
+            git(folder, &["commit", "-q", "-m", "first"]);
+        }
+        git(
+            &app,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "add",
+                "-q",
+                lib.to_str().unwrap(),
+                "sub",
+            ],
+        );
+        git(&app, &["commit", "-q", "-m", "sub"]);
+        let sub = app.join("sub");
+        let clean = format!("touch '{}'; cat", ran.display());
+        git(&sub, &["config", "filter.y.clean", &clean]);
+        git(&sub, &["config", "filter.y.required", "true"]);
+        fs::write(sub.join(".gitattributes"), "* filter=y\n").unwrap();
+        // Same size, new content: git has to re-read the file, through its clean filter.
+        fs::write(sub.join("f.txt"), "b\n").unwrap();
+        fs::write(app.join("f.txt"), "a\nb\n").unwrap();
+
+        let repository = Repository::discover(&app).unwrap();
+        let listed = |repository: &Repository| {
+            let status = repository.status(&app).unwrap();
+            (status.changes.iter())
+                .map(|change| change.path.to_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            listed(&repository),
+            ["f.txt"],
+            "edits inside it don't count"
+        );
+        repository
+            .diff(&app, Path::new("sub"), None, Against::All)
+            .unwrap();
+        assert!(!ran.exists(), "a submodule's clean filter ran");
+
+        fs::remove_file(sub.join(".gitattributes")).unwrap();
+        git(&sub, &["commit", "-q", "-am", "b"]);
+        assert_eq!(listed(&repository), ["f.txt", "sub"], "a new commit does");
     }
 
     #[test]
