@@ -4,7 +4,7 @@
 //! arrives as one batch.
 
 use notify_debouncer_full::{
-    DebounceEventResult, Debouncer, RecommendedCache, new_debouncer,
+    Config, DebounceEventResult, Debouncer, NoCache, new_debouncer_opt,
     notify::{RecommendedWatcher, RecursiveMode},
 };
 use std::{
@@ -52,7 +52,7 @@ pub struct Watch {
 /// Lock order: `debouncer`, then `routes`. The debouncer is held across every change to the
 /// OS watch set so concurrent watches on one path agree on its mode.
 struct Shared {
-    debouncer: Mutex<Debouncer<RecommendedWatcher, RecommendedCache>>,
+    debouncer: Mutex<Debouncer<RecommendedWatcher, NoCache>>,
     routes: Arc<Mutex<Routes>>,
 }
 
@@ -80,12 +80,19 @@ impl Watcher {
     fn start() -> Self {
         let routes = Arc::new(Mutex::new(Routes::default()));
         let routing = routes.clone();
-        let debouncer = new_debouncer(DEBOUNCE, None, move |result: DebounceEventResult| {
-            let deliveries = routing.lock().unwrap().route(result);
-            for (on_batch, batch) in deliveries {
-                on_batch(batch);
-            }
-        });
+        // No file-id cache: it stats every file under a recursive watch up front (minutes of
+        // CPU over a few Worktrees' `node_modules`) only to pair renames, and a batch needs
+        // just the paths that changed.
+        let debouncer = new_debouncer_opt::<_, RecommendedWatcher, _>(
+            Config::default().with_timeout(DEBOUNCE),
+            move |result: DebounceEventResult| {
+                let deliveries = routing.lock().unwrap().route(result);
+                for (on_batch, batch) in deliveries {
+                    on_batch(batch);
+                }
+            },
+            NoCache,
+        );
         Watcher(debouncer.ok().map(|debouncer| {
             Arc::new(Shared {
                 debouncer: Mutex::new(debouncer),

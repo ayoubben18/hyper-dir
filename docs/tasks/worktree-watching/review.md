@@ -55,3 +55,6 @@ Seams 0 · Rules 1 · Security 0.
 - **Why it matters**: "armed, and which Worktrees have a live watch" lives in both `Armed.worktrees` and `TrackedWorktree.watched`; an edit that drops one map's entry and not the other leaves stale `watched` roots that `owner` still credits, losing events silently.
 - **Suggested change**: make the field private and give `Projects` `track` / `forget` / `retain_registered`, or have one function build `Armed` and `Tracked` from the same watch results.
 - **Resolved** in b853284: `Projects<W>` is private and holds each Worktree's handle itself (`watched` is `watch.is_some()`); the `Armed` map is gone. Test `a_worktree_owns_its_paths_exactly_while_its_project_holds_its_handle`.
+
+## PR review (#25, debouncer without file-id cache)
+PR review: clean. Seams 0 · Rules 0 · Security 0.
