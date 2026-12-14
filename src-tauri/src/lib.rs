@@ -6,6 +6,7 @@ mod external;
 mod file_diff;
 mod git;
 mod git_status;
+mod integrations;
 mod menu;
 mod open_paths;
 mod registry;

@@ -141,11 +141,24 @@ export const commands = {
 	 * search does.
 	 */
 	searchInLines: (lines: string[], query: Query, options?: InvokeOptions) => typedError<FoundInLines, CoreError>(__TAURI_INVOKE("search_in_lines", { lines, query }, options)),
+	integrationsGet: (options?: InvokeOptions) => typedError<Integrations, CoreError>(__TAURI_INVOKE("integrations_get", undefined, options)),
+	/**
+	 * Installs `integration`; installing one already installed puts a fresh copy in place.
+	 * Fails as `notOurs` when something not this app's is there (it is left alone),
+	 * `promptCancelled` when the admin prompt for `hd` is cancelled, `io` otherwise.
+	 */
+	integrationsInstall: (integration: Integration, options?: InvokeOptions) => typedError<Integrations, CoreError>(__TAURI_INVOKE("integrations_install", { integration }, options)),
+	/**
+	 * Removes `integration` when it is this app's; nothing installed is a no-op. Fails as for
+	 * `integrations_install`.
+	 */
+	integrationsUninstall: (integration: Integration, options?: InvokeOptions) => typedError<Integrations, CoreError>(__TAURI_INVOKE("integrations_uninstall", { integration }, options)),
 };
 
 /** Events */
 export const events = {
 	gitStatusChanged: makeEvent<GitStatusChanged_Serialize, GitStatusChanged_Deserialize>("git-status-changed"),
+	integrationsChanged: makeEvent<IntegrationsChanged, IntegrationsChanged>("integrations-changed"),
 	menuRequested: makeEvent<MenuRequested, MenuRequested>("menu-requested"),
 	registryChanged: makeEvent<RegistryChanged_Serialize, RegistryChanged_Deserialize>("registry-changed"),
 	searchPatch: makeEvent<SearchPatch, SearchPatch>("search-patch"),
@@ -332,7 +345,14 @@ export type CoreErrorKind =
 /**  The Worktree is not one of a registered Project's. */
 "notRegistered" | 
 /**  A link to open outside the app is not http, https or mailto. */
-"unsupportedLink";
+"unsupportedLink" | 
+/**
+ *  Something at an install place is not this app's (an `hd` pointing elsewhere, another
+ *  workflow); it is left alone.
+ */
+"notOurs" | 
+/**  The user cancelled the macOS admin prompt. */
+"promptCancelled";
 
 export type Density = "compact" | "normal" | "roomy";
 
@@ -617,6 +637,25 @@ export type Hunk = {
 	newStart: number,
 	newLines: number,
 };
+
+export type Integration = "hd" | "quickAction";
+
+export type IntegrationStatus = { kind: "installed" } | { kind: "notInstalled" } | 
+/**
+ *  Something not this app's is at the place: `target` is what an `hd` symlink points at,
+ *  or the path itself (a file, or a workflow without this app's marker).
+ */
+{ kind: "elsewhere"; target: string };
+
+export type Integrations = {
+	/**  From `revision::next()` at the read. */
+	revision: number,
+	hd: IntegrationStatus,
+	quickAction: IntegrationStatus,
+};
+
+/**  Emitted to every Window after each install or uninstall. */
+export type IntegrationsChanged = Integrations;
 
 /**  A folder `reach` (or a `folder` Opening) landed on. */
 export type Landing = {

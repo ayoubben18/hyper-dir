@@ -326,6 +326,17 @@ svg.i {
   color: var(--text-3);
   font-size: var(--ui-size-xs);
 }
+.set-group {
+  display: grid;
+  gap: 12px;
+}
+.set-group > h3 {
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: var(--ui-size);
+  font-weight: 600;
+}
 
 .seg {
   display: flex;

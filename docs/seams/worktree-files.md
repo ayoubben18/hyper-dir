@@ -17,6 +17,6 @@ Invariants:
 - `src-tauri/src/worktree_files/` — `confine`, listing, reading, the `folder_list` / `file_read` / `files_exist` / `file_reveal` commands
 - `src-tauri/src/content.rs` — classifies bytes and owns the limits; never reads a file
 **Callers never:** read or list a path under a Worktree with `std::fs` outside this module; take a UI-supplied path without `confine`.
-**Check:** `grep -rnE 'fs::(read|read_dir|read_to_string|File::open)|File::open' src-tauri/src | grep -vE '^src-tauri/src/(worktree_files/|themes/|store\.rs|bridge\.rs|git/)'`
-**Exceptions:** `themes/` reads the themes folder; `store.rs` reads app JSON files; `bridge.rs` reads bindings in a test; `git/` reads operation files in the git dir; none touches a Worktree's files.
+**Check:** `grep -rnE 'fs::(read|read_dir|read_to_string|File::open)|File::open' src-tauri/src | grep -vE '^src-tauri/src/(worktree_files/|themes/|store\.rs|bridge\.rs|git/|integrations/)'`
+**Exceptions:** `themes/` reads the themes folder; `store.rs` reads app JSON files; `bridge.rs` reads bindings in a test; `git/` reads operation files in the git dir; `integrations/` reads `/usr/local/bin/hd` and `~/Library/Services` and copies the bundled workflow; none touches a Worktree's files.
 **Status:** settled
