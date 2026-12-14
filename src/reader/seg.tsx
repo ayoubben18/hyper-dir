@@ -1,6 +1,13 @@
 import type { ReactNode } from "react";
 
-/** A small segmented switch (`.seg sm`) in a Split's header or Diff bar; `name` is unique per Split. */
+/** What an option shows once its Split's header is too narrow for the full label. */
+export type Compact = { short: ReactNode; title: string };
+
+/**
+ * A small segmented switch (`.seg sm`) in a Split's header or Diff bar; `name` is unique per
+ * Split. An option with a `Compact` swaps to it in a narrow Split header, keeping the full
+ * label as its accessible name.
+ */
 export function Seg<V extends string>({
   label,
   name,
@@ -11,20 +18,29 @@ export function Seg<V extends string>({
   label: string;
   name: string;
   value: V;
-  options: [V, ReactNode][];
+  options: [V, ReactNode, Compact?][];
   onChange: (value: V) => void;
 }) {
   return (
     <fieldset className="seg sm" aria-label={label}>
-      {options.map(([option, text]) => (
-        <label key={option}>
+      {options.map(([option, text, compact]) => (
+        <label key={option} title={compact?.title}>
           <input
             type="radio"
             name={name}
             checked={option === value}
             onChange={() => onChange(option)}
           />
-          {text}
+          {compact ? (
+            <>
+              <span className="seg-full">{text}</span>
+              <span className="seg-short" aria-hidden="true">
+                {compact.short}
+              </span>
+            </>
+          ) : (
+            text
+          )}
         </label>
       ))}
     </fieldset>

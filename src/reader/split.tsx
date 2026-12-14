@@ -20,7 +20,7 @@ import { FileView } from "./file-view";
 import { type Find, NO_QUERY, useAskedFind } from "./find";
 import { drawnTabs, identityStyle, labelOf, sameFile, showHere, tabKey } from "./labels";
 import { isMarkdown } from "./markdown";
-import { Seg } from "./seg";
+import { type Compact, Seg } from "./seg";
 
 type SplitPaneProps = { view: WindowView; registry: Registry; split: Split; index: number };
 
@@ -166,9 +166,9 @@ function useFindKey(active: boolean, open: () => void) {
   }, [active]);
 }
 
-const MODES: [SplitMode, string][] = [
-  ["rendered", "Rendered"],
-  ["source", "Source"],
+const MODES: [SplitMode, string, Compact][] = [
+  ["rendered", "Rendered", { short: <Icon name="eye" />, title: "Rendered" }],
+  ["source", "Source", { short: <code>{"</>"}</code>, title: "Source" }],
 ];
 
 /** Rendered / Source, for a Markdown file. */
@@ -188,14 +188,16 @@ function ModeSwitch({ mode, index }: { mode: SplitMode; index: number }) {
 /** File / Changes `+a −d`, while the Tab's file has Changes; the switch reads the whole Diff. */
 function ViewSwitch({ split, index, change }: { split: Split; index: number; change: Change }) {
   const setView = useCommand((c) => c.windowViewSplitView);
-  const options: [SplitView, ReactNode][] = [
-    ["file", "File"],
+  const counts = change.lines ? ` +${change.lines.added} −${change.lines.removed}` : "";
+  const options: [SplitView, ReactNode, Compact][] = [
+    ["file", "File", { short: <Icon name="files" />, title: "File" }],
     [
       "diff",
       <>
         Changes
         <LineCounts lines={change.lines} />
       </>,
+      { short: <Icon name="diff" />, title: `Changes${counts}` },
     ],
   ];
   return (

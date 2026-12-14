@@ -9,6 +9,8 @@
   margin: 28px 24px;
 }
 
+/* Starts a gap clear of the traffic lights; a side with tabs scrolled past it fades out, and
+   the focused tab is kept clear of the fade. */
 .tabs {
   display: flex;
   align-items: center;
@@ -16,10 +18,30 @@
   height: 100%;
   min-width: 0;
   flex: 1;
-  padding: 0 4px 0 12px;
+  margin-left: 6px;
+  padding: 0 4px 0 6px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
+  scroll-padding-inline: 28px;
+  --fade-start: #000;
+  --fade-end: #000;
+  mask-image: linear-gradient(
+    to right,
+    var(--fade-start),
+    #000 28px,
+    #000 calc(100% - 28px),
+    var(--fade-end)
+  );
+}
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+.tabs.cut-start {
+  --fade-start: transparent;
+}
+.tabs.cut-end {
+  --fade-end: transparent;
 }
 .tab {
   display: flex;
@@ -118,20 +140,21 @@
 .pane.focused .pane-h::before {
   background: var(--accent);
 }
-/* One row: the crumb takes what the actions leave, the actions shrink only past its minimum. */
+/* One row: the actions keep their size and the crumb takes what they leave. As the Split
+   narrows the crumb gives up its folders, then the branch, then the project (the shrink
+   weights make them go in that order), the switches turn to icons, and only then does the
+   file name shorten. */
 .pa {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: none;
   display: flex;
   gap: 2px;
-  /* Room for focus rings inside the clip. */
+  /* Room for focus rings inside the header. */
   margin: -3px -3px -3px auto;
   padding: 3px;
-  overflow: hidden;
 }
 .crumb {
-  flex: 1 1 0;
-  min-width: 6ch;
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -143,42 +166,55 @@
 .crumb .wtb {
   color: var(--text-2);
 }
-.crumb .proj {
-  flex: none;
-}
 .crumb .sep {
   flex: none;
   color: var(--text-3);
+}
+.crumb .proj,
+.crumb .wtb,
+.crumb .path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.crumb .proj {
+  flex: 0 100 auto;
 }
 .crumb .wtb {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-width: 5ch;
-  flex: 0 4 auto;
-  overflow: hidden;
+  flex: 0 1000 auto;
   --icon: 12px;
 }
 .crumb .wtb svg.i {
+  flex: none;
   color: var(--text-3);
 }
-.crumb .wtb span,
-.crumb .path {
+.crumb .wtb span {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .crumb .path {
-  min-width: 0;
-  flex: 0 6 auto;
+  flex: 0 10000 auto;
   color: var(--text-3);
 }
-.crumb b {
+.crumb .fi {
   flex: none;
+}
+.crumb b {
+  flex: 0 1 auto;
+  min-width: 3ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 600;
 }
 .pane:not(.focused) .crumb b {
   font-weight: 500;
   color: var(--text-2);
+}
+.seg-short {
+  display: none;
 }
 @container (max-width: 480px) {
   .pa .btn .bl,
@@ -188,11 +224,43 @@
   .pa .btn.sm {
     padding: 0 6px;
   }
-  .crumb b {
-    flex: 0 1 auto;
-    min-width: 4ch;
+}
+@container (max-width: 400px) {
+  .crumb .wtb,
+  .crumb .wtb + .sep {
+    display: none;
+  }
+  /* The full label stays the radio's name; the icon shows. */
+  .pane-h .seg-full {
+    position: absolute;
+    width: 1px;
+    height: 1px;
     overflow: hidden;
-    text-overflow: ellipsis;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .pane-h .seg-short {
+    display: inline-flex;
+    align-items: center;
+    --icon: 13px;
+  }
+  .pane-h .seg-short code {
+    font: 600 var(--ui-size-2xs) / 1 var(--font-code);
+  }
+  .pane-h .seg.sm label {
+    padding: 0 6px;
+  }
+}
+@container (max-width: 300px) {
+  .crumb .proj,
+  .crumb .proj + .sep {
+    display: none;
+  }
+}
+/* Below this only Close stays beside the name; splitting is still on its key. */
+@container (max-width: 220px) {
+  .pa .btn[aria-label="Split"] {
+    display: none;
   }
 }
 .pane-b {
@@ -351,7 +419,7 @@
 .find input {
   flex: 0 1 180px;
   width: 180px;
-  min-width: 6ch;
+  min-width: 4ch;
   border: 0;
   outline: 0;
   background: transparent;
@@ -360,6 +428,8 @@
 }
 .find .count {
   min-width: 7ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 0 4px;
   color: var(--text-3);
   font-size: var(--ui-size-xs);
@@ -380,6 +450,26 @@
   }
   .find .count {
     min-width: 0;
+  }
+}
+/* Too narrow for one line: the field takes its own, the count and buttons the next, so
+   neither is clipped. */
+@container (max-width: 280px) {
+  .find {
+    left: 8px;
+    right: 8px;
+    max-width: none;
+    height: auto;
+    flex-wrap: wrap;
+    padding: 3px;
+  }
+  .find input {
+    flex: 1 0 100%;
+    height: 26px;
+    padding: 0 6px;
+  }
+  .find .count {
+    flex: 1;
   }
 }
 
