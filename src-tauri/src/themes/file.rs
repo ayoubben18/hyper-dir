@@ -10,7 +10,8 @@ use super::fonts;
 
 pub struct Read {
     pub theme: Theme,
-    /// Keys dropped and fallbacks taken; the Theme is usable regardless.
+    /// Keys dropped and fallbacks taken; the Theme is usable regardless. A nested key is named
+    /// with its section (`colors.accnt: unknown key, ignored`).
     pub problems: Vec<String>,
 }
 
@@ -57,12 +58,12 @@ fn read_colors(
 ) {
     for (key, value) in colors {
         let Some(slot) = slots.get_mut(&key) else {
-            problems.push(format!("{key}: unknown key, ignored"));
+            problems.push(format!("colors.{key}: unknown key, ignored"));
             continue;
         };
         match value.as_str().map(csscolorparser::parse) {
             Some(Ok(color)) => *slot = Value::String(color.to_css_hex().to_string()),
-            _ => problems.push(format!("{key}: not a colour, ignored")),
+            _ => problems.push(format!("colors.{key}: not a colour, ignored")),
         }
     }
 }
@@ -74,14 +75,14 @@ fn read_fonts(
 ) {
     for (key, value) in families {
         let Some(Value::String(fallback)) = slots.get(&key).cloned() else {
-            problems.push(format!("{key}: unknown key, ignored"));
+            problems.push(format!("fonts.{key}: unknown key, ignored"));
             continue;
         };
         let Some(family) = value
             .as_str()
             .filter(|family| !family.trim().is_empty() && !family.chars().any(char::is_control))
         else {
-            problems.push(format!("{key}: not a font name, ignored"));
+            problems.push(format!("fonts.{key}: not a font name, ignored"));
             continue;
         };
         // The built-in fonts ship with the app rather than the Mac, so fontdb never sees them.

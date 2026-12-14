@@ -401,7 +401,10 @@ mod tests {
         problems.sort();
         assert_eq!(
             problems,
-            ["bg: not a colour, ignored", "text: not a colour, ignored"]
+            [
+                "colors.bg: not a colour, ignored",
+                "colors.text: not a colour, ignored"
+            ]
         );
     }
 
@@ -442,7 +445,7 @@ mod tests {
         assert_eq!(control.fonts.ui, dark.fonts.ui);
         assert_eq!(
             entry_for(&entries, "control").problems,
-            ["ui: not a font name, ignored"]
+            ["fonts.ui: not a font name, ignored"]
         );
 
         if cfg!(target_os = "macos") {
@@ -473,7 +476,10 @@ mod tests {
         assert_eq!(mine.status, ThemeStatus::Ok);
         assert_eq!(
             mine.problems,
-            ["accnt: unknown key, ignored", "accnt: unknown key, ignored"]
+            [
+                "accnt: unknown key, ignored",
+                "colors.accnt: unknown key, ignored"
+            ]
         );
     }
 
