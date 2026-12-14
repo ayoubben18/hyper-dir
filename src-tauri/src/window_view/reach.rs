@@ -4,13 +4,19 @@
 
 use serde::Deserialize;
 use specta::Type;
-use std::path::PathBuf;
+use std::{
+    path::PathBuf,
+    sync::mpsc::{self, Sender},
+    thread,
+};
 use tauri::{AppHandle, Manager};
 
+use super::WindowViewState;
 use super::view::{OpenTarget, Place, WindowView};
 use super::visibility::Visibility;
 use super::{change, lifecycle, not_registered, registered_owner, registered_project, views};
 use crate::error::CoreResult;
+use crate::menu::MenuAction;
 use crate::registry::{Registry, RegistryState};
 use crate::worktree_files;
 
@@ -34,6 +40,7 @@ pub enum Opening {
 }
 
 /// What a caller outside the app's Windows asks `reach` for.
+#[derive(Debug)]
 pub enum Reach {
     /// The Window showing exactly the Opening's target, else a new one; then land on it.
     Show(Opening),
@@ -43,20 +50,49 @@ pub enum Reach {
     /// The last focused Window if still open, else any open one, else every stored view
     /// reopened (as a launch does) with the last focused of them in front.
     LastUsed,
+    /// The last used Window (as `LastUsed`), asked to act on the action once: its view's
+    /// `menuRequest` (an event to a Window that just opened would be lost).
+    Ask(MenuAction),
 }
 
+/// Queues `reach` and returns at once; safe from any thread, the main one included. One
+/// thread runs the queue in the order asked, since building a native Window blocks the
+/// thread that asks for it. A failure is dropped: a hotkey, a menu bar click, a relaunch or
+/// `hd` has no caller waiting to hear it.
+///
 /// `show`: fronts the Window showing exactly the target, else opens one, then lands on it:
 /// a `folder` expanded and scrolled into view, a `file` a kept Tab. An `everything` Window
-/// never matches; a `file` matches its Worktree's or its Project's Window, a `folder` its
-/// Worktree's. Errors as `window_open` (`notRegistered`, or the path's confinement).
-/// `addProject`: fronts the focused Window, any open one, or the last Window (closed, its
-/// view kept), and sets its view's `addRequest`. `lastUsed`: see `Reach::LastUsed`. Builds
-/// native Windows, so call it off the main thread.
-pub fn reach(app: &AppHandle, reach: Reach) -> CoreResult<String> {
+/// never matches, so `show(everything)` always opens a new Window; a `file` matches its
+/// Worktree's or its Project's Window, a `folder` its Worktree's. Refused as `window_open`
+/// is (`notRegistered`, or the path's confinement). `addProject`: fronts the focused
+/// Window, any open one, or the last Window (closed, its view kept), and sets its view's
+/// `addRequest`. `lastUsed`, `ask`: see `Reach`.
+pub fn reach(app: &AppHandle, reach: Reach) {
+    let _ = app.state::<WindowViewState>().reaching.send(reach);
+}
+
+/// Starts the thread that runs `reach`'s queue.
+pub(super) fn reaching(app: &AppHandle) -> Sender<Reach> {
+    let (reaching, queued) = mpsc::channel();
+    let app = app.clone();
+    thread::spawn(move || {
+        for reach in queued {
+            let _ = run(&app, reach);
+        }
+    });
+    reaching
+}
+
+fn run(app: &AppHandle, reach: Reach) -> CoreResult<String> {
     match reach {
         Reach::Show(opening) => show(app, opening),
         Reach::AddProject { folder } => add_project(app, folder),
         Reach::LastUsed => lifecycle::last_used(app),
+        Reach::Ask(action) => {
+            let label = lifecycle::last_used(app)?;
+            change(app, &label, |view| view.request(action))?;
+            Ok(label)
+        }
     }
 }
 
@@ -86,7 +122,8 @@ fn add_project(app: &AppHandle, folder: PathBuf) -> CoreResult<String> {
     Ok(label)
 }
 
-/// Opens a new Window showing `opening` and returns its label.
+/// Opens a new Window showing `opening` and returns its label. Builds a native Window, so
+/// call it off the main thread.
 pub fn open(app: &AppHandle, opening: Opening) -> CoreResult<String> {
     lifecycle::open(app, Target::resolve(app, opening)?.seed())
 }

@@ -720,7 +720,7 @@ export type LoginItemStatus = { kind: "off" } | { kind: "on" } |
 
 /**
  *  A menu item the focused Window handles itself, or an action the menu bar icon and the
- *  Search hotkey ask of a Window (`window_view::request`).
+ *  Search hotkey ask of a Window (`Reach::Ask`).
  */
 export type MenuAction = 
 /**  Settings… (⌘,): open the Settings panel. */

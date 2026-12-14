@@ -16,7 +16,7 @@ mod visibility;
 use std::{
     collections::BTreeSet,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Mutex, mpsc::Sender},
 };
 use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_specta::Event;
@@ -24,7 +24,6 @@ use tauri_specta::Event;
 use crate::blocking::{detach, off_main};
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
 use crate::git::Repository;
-use crate::menu::MenuAction;
 use crate::registry::{Project, Registry, RegistryChanged, RegistryState};
 use crate::settings::{DiffStyle, SettingsChanged, SettingsState};
 use crate::store::Store;
@@ -33,7 +32,7 @@ use crate::worktree_watch::WorktreeWatchState;
 pub use lifecycle::{
     Launch, OpenWindow, Windows, WindowsChanged, focus, focused, on_run_event, windows,
 };
-pub use reach::{Opening, Reach, open, reach};
+pub use reach::{Opening, Reach, reach};
 use view::WindowViews;
 pub use view::{
     MOST_SPLITS, OpenTarget, SearchChanges, SearchScope, SplitMode, SplitViewChanges, TabFile,
@@ -52,6 +51,8 @@ pub struct WindowViewState {
     windows: Mutex<Vec<OpenWindow>>,
     /// The Settings' Diff style as last seen, to tell when a Settings change changes it.
     diff_style: Mutex<DiffStyle>,
+    /// `reach`'s queue.
+    reaching: Sender<Reach>,
 }
 
 /// The view of the Window `label`, resolved against the current Registry.
@@ -80,6 +81,7 @@ pub fn setup(app: &AppHandle, launch: Launch) -> tauri::Result<()> {
         last_focused: Mutex::new(None),
         windows: Mutex::new(Vec::new()),
         diff_style: Mutex::new(app.state::<SettingsState>().current().diff_style),
+        reaching: reach::reaching(app),
     });
     let handle = app.clone();
     RegistryChanged::listen_any(app, move |event| follow_registry(&handle, &event.payload.0));
@@ -91,12 +93,6 @@ pub fn setup(app: &AppHandle, launch: Launch) -> tauri::Result<()> {
     // The Registry may have changed while the app was closed, or before the listener above.
     follow_registry(app, &app.state::<RegistryState>().current());
     Ok(())
-}
-
-/// Stores `action` in the view of the Window `label` as its `menuRequest`, for that Window
-/// to act on once (a Window just opened has no listener for an event yet).
-pub fn request(app: &AppHandle, label: &str, action: MenuAction) -> CoreResult<()> {
-    change(app, label, |view| view.request(action)).map(drop)
 }
 
 /// Opens a new Window showing `opening` (see `Opening`) and returns its label.

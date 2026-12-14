@@ -78,14 +78,13 @@ fn open(app: &AppHandle, paths: Vec<PathBuf>) {
             Err(folder) => refused.push(folder),
         }
     }
-    // Nothing returns to the caller, so a failure here has nobody to tell: a target `reach`
-    // refuses after registering (the Project removed meanwhile, a path under `.git`), or a
-    // Window that could not be built.
+    // `reach` runs these in this order; one it refuses after registering (the Project
+    // removed meanwhile, a path under `.git`) has nobody to tell.
     for opening in grouped(openings) {
-        let _ = window_view::reach(app, Reach::Show(opening));
+        window_view::reach(app, Reach::Show(opening));
     }
     for folder in refused {
-        let _ = window_view::reach(app, Reach::AddProject { folder });
+        window_view::reach(app, Reach::AddProject { folder });
     }
 }
 

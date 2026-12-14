@@ -3,8 +3,7 @@
 
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
 
-/// Runs `work` on a blocking thread that nobody waits for: a hotkey, a menu bar click or a
-/// relaunch has no caller to hear it failed.
+/// Runs `work` on a blocking thread that nobody waits for.
 pub fn detach(work: impl FnOnce() + Send + 'static) {
     tauri::async_runtime::spawn_blocking(work);
 }

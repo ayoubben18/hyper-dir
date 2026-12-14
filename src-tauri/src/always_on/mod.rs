@@ -14,7 +14,6 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_specta::Event;
 
-use crate::blocking::detach;
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
 use crate::menu::MenuAction;
 use crate::revision;
@@ -229,14 +228,9 @@ fn toggle_search(app: &AppHandle, was_active: bool) {
     ask_last_used(app, MenuAction::ToggleSearch { was_active });
 }
 
-/// Reaches the last used Window off the main thread (it may build Windows) and stores
-/// `action` in its view. Nobody waits on a menu bar click or a hotkey to hear it failed.
+/// Asks the last used Window (reopened if none is open) to act on `action`.
 fn ask_last_used(app: &AppHandle, action: MenuAction) {
-    let app = app.clone();
-    detach(move || {
-        let _ = window_view::reach(&app, Reach::LastUsed)
-            .and_then(|label| window_view::request(&app, &label, action));
-    });
+    window_view::reach(app, Reach::Ask(action));
 }
 
 #[cfg(test)]

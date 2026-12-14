@@ -15,7 +15,6 @@ use tauri_specta::Event;
 
 use super::WindowViewState;
 use super::view::WindowView;
-use crate::blocking::detach;
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
 use crate::registry::RegistryState;
 use crate::revision;
@@ -74,10 +73,7 @@ pub fn on_run_event(app: &AppHandle, event: &RunEvent) {
             has_visible_windows: false,
             ..
         } => {
-            let app = app.clone();
-            detach(move || {
-                let _ = super::reach(&app, super::Reach::LastUsed);
-            });
+            super::reach(app, super::Reach::LastUsed);
         }
         _ => {}
     }
