@@ -180,7 +180,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 26px;
+  min-height: var(--row-h);
   padding: 0 8px 0 4px;
 }
 .cw-h .brn {

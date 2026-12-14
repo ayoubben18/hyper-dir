@@ -265,7 +265,7 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: 32px;
+  min-height: var(--row-h-l);
   padding: 3px 10px;
   border-radius: var(--radius-m);
   white-space: nowrap;

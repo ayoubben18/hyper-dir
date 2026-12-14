@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import type { Settings, Theme, ThemeColors } from "../core";
 import { applyAppearance } from "./appearance";
@@ -99,4 +100,33 @@ test("applyAppearance maps Settings onto the root element", () => {
   expect(root.getAttribute("data-theme")).toBe("dark");
   expect(root.getAttribute("data-density")).toBe("roomy");
   expect(root.getAttribute("data-size")).toBe("small");
+});
+
+test("density and text size reach the tokens every view reads: row heights, UI and code text", () => {
+  const style = document.createElement("style");
+  // Read from disk: Vitest's CSS handling empties a `?raw` import.
+  style.textContent = readFileSync(`${import.meta.dirname}/tokens.css`, "utf8");
+  document.head.append(style);
+  const root = document.documentElement;
+  const token = (name: string) => getComputedStyle(root).getPropertyValue(name).trim();
+  const tokensAt = (attribute: string, value: string, names: string[]) => {
+    root.setAttribute(attribute, value);
+    return names.map(token);
+  };
+
+  const rows = ["--row-h", "--row-h-l", "--row-pad", "--code-lh"];
+  const density = ["compact", "normal", "roomy"].map((d) => tokensAt("data-density", d, rows));
+  const text = ["--ui-size", "--ui-size-s", "--ui-size-xs", "--ui-size-2xs", "--ui-size-3xs"];
+  const sizes = [...text, "--code-size", "--prose-size"];
+  const size = ["small", "medium", "large"].map((s) => tokensAt("data-size", s, sizes));
+  style.remove();
+
+  for (const scale of [density, size]) {
+    const [less, regular, more] = scale.map((values) => values.map(Number.parseFloat));
+    regular.forEach((value, i) => {
+      expect(value, `token ${i} is set`).toBeGreaterThan(0);
+      expect(less[i], `token ${i} shrinks`).toBeLessThan(value);
+      expect(more[i], `token ${i} grows`).toBeGreaterThan(value);
+    });
+  }
 });
