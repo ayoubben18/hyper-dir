@@ -9,6 +9,7 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
+import { caretProps, useReadOnly } from "./caret";
 import { useTopInset } from "./top-inset";
 import "./virtual-rows.css";
 
@@ -34,8 +35,8 @@ type VirtualRowsProps = {
   className: string;
   /** Called as the list scrolls, with the index of the first row in view. */
   onTop?: (index: number) => void;
-  /** The list takes focus when clicked, so Home, End and the page keys scroll it. */
-  focusable?: boolean;
+  /** The list is read-only text with a caret (see `caret.ts`): it takes focus when clicked. */
+  caret?: boolean;
   /**
    * A key pressed inside the row at `index`, or on the list itself (`index` is then the row
    * last clicked or focused). Set, a clicked row also takes focus: WebKit leaves it unfocused.
@@ -53,7 +54,7 @@ export function VirtualRows({
   inset = 0,
   className,
   onTop,
-  focusable,
+  caret,
   onRowKeyDown,
   ref,
 }: VirtualRowsProps) {
@@ -100,6 +101,7 @@ export function VirtualRows({
     [virtualizer, inset],
   );
   useTopInset(scroller, inset);
+  useReadOnly(scroller, caret);
   // A row far from the view is drawn only after the scroll lands.
   useLayoutEffect(() => focusDrawn(scroller.current, focusing));
   const onScroll =
@@ -113,7 +115,8 @@ export function VirtualRows({
     <div
       ref={scroller}
       className={className}
-      tabIndex={focusable ? 0 : onRowKeyDown ? -1 : undefined}
+      {...(caret && caretProps)}
+      tabIndex={caret ? 0 : onRowKeyDown ? -1 : undefined}
       onScroll={onScroll}
       onClick={
         onRowKeyDown &&
