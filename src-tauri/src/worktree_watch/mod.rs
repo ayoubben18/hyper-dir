@@ -10,7 +10,6 @@ mod ignore;
 
 use std::{
     collections::HashMap,
-    fs,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -24,8 +23,7 @@ use tauri_specta::Event;
 use crate::git::Repository;
 use crate::registry::{self, Project, Refresh, Registry, RegistryChanged, RegistryState};
 use crate::watch::{Batch, Depth, Watch, Watcher};
-use batches::{Origin, Outcome, Projects, Tracked, TrackedWorktree};
-use ignore::IgnoreFilter;
+use batches::{Origin, Outcome, Projects, Tracked};
 
 /// Emitted to every Window when files under a Worktree or its git state changed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type, Event)]
@@ -105,7 +103,6 @@ pub fn setup(app: &AppHandle) {
         sender,
         followed,
         projects: Projects::default(),
-        armed: HashMap::new(),
     };
     // git blocks, so batches and Registry changes are handled in order on one thread of
     // their own, never on the watcher's.
@@ -126,51 +123,23 @@ struct Worker {
     app: AppHandle,
     sender: Sender<Message>,
     followed: Arc<Mutex<Followed>>,
-    /// Present Projects, read by `batches`.
-    projects: Projects,
-    /// Every registered Project's watches, by Project path.
-    armed: HashMap<PathBuf, Armed>,
-}
-
-/// One Project's watches: dropping them stops its batches.
-struct Armed {
-    /// What the Registry said when this was armed; it is armed again when that changes.
-    armed_for: ArmedFor,
-    /// By Worktree path; a Worktree whose watch couldn't start is left out.
-    worktrees: HashMap<PathBuf, Watch>,
-    /// The common git dir when it is outside the Main worktree, or a Missing project's
-    /// parent folder.
-    #[expect(dead_code, reason = "held: dropping it stops the watch")]
-    other: Option<Watch>,
-}
-
-#[derive(PartialEq)]
-struct ArmedFor {
-    missing: bool,
-    worktrees: Vec<PathBuf>,
+    projects: Projects<Watch>,
 }
 
 impl Worker {
     fn reconcile(&mut self, registry: &Registry) {
-        let registered = |path: &PathBuf| registry.find(path).is_some();
-        self.armed.retain(|path, _| registered(path));
-        self.projects.0.retain(|path, _| registered(path));
+        self.projects.retain_registered(registry);
         for project in &registry.projects {
-            let armed_for = ArmedFor {
-                missing: project.missing,
-                worktrees: project.worktrees.iter().map(|w| w.path.clone()).collect(),
-            };
-            if (self.armed.get(&project.path)).is_some_and(|armed| armed.armed_for == armed_for) {
+            if self.projects.is_armed_for(project) {
                 continue;
             }
-            let previous = self.armed.remove(&project.path);
-            self.projects.0.remove(&project.path);
-            let armed = if project.missing {
-                self.arm_missing(project, armed_for)
+            let previous = self.projects.untrack(&project.path);
+            let tracked = if project.missing {
+                self.arm_missing(project)
             } else {
-                self.arm(project, armed_for, previous)
+                self.arm(project, previous)
             };
-            self.armed.insert(project.path.clone(), armed);
+            self.projects.track(project.path.clone(), tracked);
             // The folder may have come or gone since the Registry last looked, with no batch
             // left to say so.
             if project.path.exists() == project.missing {
@@ -179,31 +148,24 @@ impl Worker {
         }
     }
 
-    /// Keeps the watches of Worktrees still listed, so no change between two is lost.
-    fn arm(&mut self, project: &Project, armed_for: ArmedFor, previous: Option<Armed>) -> Armed {
-        let mut previous = previous.map(|armed| armed.worktrees).unwrap_or_default();
-        let mut watches = HashMap::new();
-        let mut worktrees = Vec::new();
-        for worktree in &project.worktrees {
-            let path = &worktree.path;
-            let watch = previous.remove(path).or_else(|| {
-                let origin = Origin::Worktree {
-                    project: project.path.clone(),
-                    worktree: path.clone(),
-                };
-                self.watch(path, Depth::Recursive, origin)
-            });
-            worktrees.push(TrackedWorktree {
-                path: path.clone(),
-                root: fs::canonicalize(path).unwrap_or_else(|_| path.clone()),
-                watched: watch.is_some(),
-                ignore: IgnoreFilter::default(),
-            });
-            watches.extend(watch.map(|watch| (path.clone(), watch)));
-        }
+    /// Reuses the `previous` watches of Worktrees still listed.
+    fn arm(&self, project: &Project, mut previous: HashMap<PathBuf, Watch>) -> Tracked<Watch> {
+        let worktrees = (project.worktrees.iter())
+            .map(|worktree| {
+                let path = worktree.path.clone();
+                let watch = previous.remove(&path).or_else(|| {
+                    let origin = Origin::Worktree {
+                        project: project.path.clone(),
+                        worktree: path.clone(),
+                    };
+                    self.watch(&path, Depth::Recursive, origin)
+                });
+                (path, watch)
+            })
+            .collect();
         let repository = Repository::discover(&project.path).ok();
         let layout = (repository.as_ref()).and_then(|repository| repository.layout().ok());
-        let other = layout
+        let git_dir = layout
             .as_ref()
             .filter(|layout| !layout.common().starts_with(&project.path))
             .and_then(|layout| {
@@ -212,31 +174,16 @@ impl Worker {
                 };
                 self.watch(layout.common(), Depth::Recursive, origin)
             });
-        self.projects.0.insert(
-            project.path.clone(),
-            Tracked {
-                repository,
-                layout,
-                worktrees,
-            },
-        );
-        Armed {
-            armed_for,
-            worktrees: watches,
-            other,
-        }
+        Tracked::present(repository, layout, worktrees, git_dir)
     }
 
-    fn arm_missing(&self, project: &Project, armed_for: ArmedFor) -> Armed {
+    fn arm_missing(&self, project: &Project) -> Tracked<Watch> {
         let origin = Origin::Parent {
             project: project.path.clone(),
         };
-        Armed {
-            armed_for,
-            worktrees: HashMap::new(),
-            other: (project.path.parent())
-                .and_then(|parent| self.watch(parent, Depth::Folder, origin)),
-        }
+        let parent =
+            (project.path.parent()).and_then(|parent| self.watch(parent, Depth::Folder, origin));
+        Tracked::missing(project, parent)
     }
 
     fn watch(&self, path: &Path, depth: Depth, origin: Origin) -> Option<Watch> {

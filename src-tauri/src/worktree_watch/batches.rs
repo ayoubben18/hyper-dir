@@ -1,15 +1,17 @@
 //! What a batch means: which Worktree each changed path belongs to, the `WorktreeChanged`
-//! events it makes and whether its Project needs a Registry refresh. Holds no watch and
-//! never emits, so it is tested in-process.
+//! events it makes and whether its Project needs a Registry refresh. Generic over the watch
+//! handle and never emits, so it is tested in-process with `()` for handles.
 
 use std::{
     collections::{BTreeMap, HashMap},
+    fs,
     path::{Path, PathBuf},
     sync::Mutex,
 };
 
 use super::{Followed, WorktreeChanged, ignore::IgnoreFilter};
 use crate::git::{GitChange, Layout, Repository};
+use crate::registry::{self, Registry};
 use crate::watch::Batch;
 
 /// Over this many files left in one batch, `WorktreeChanged` asks for a rescan instead.
@@ -40,27 +42,96 @@ pub(super) struct Outcome {
     pub refresh: Option<PathBuf>,
 }
 
-/// Every present Project being watched, by its path.
-#[derive(Default)]
-pub(super) struct Projects(pub HashMap<PathBuf, Tracked>);
+/// Every registered Project being watched, by its path, holding the handles (`W`: a `Watch`
+/// in the app) that keep its batches coming. A Worktree owns the paths under it exactly
+/// while its handle is held, so attribution can't drift from the watches.
+pub(super) struct Projects<W>(HashMap<PathBuf, Tracked<W>>);
 
-/// What a Project's batches are read against.
-pub(super) struct Tracked {
-    /// `None` when git can't read the Project.
-    pub repository: Option<Repository>,
-    pub layout: Option<Layout>,
-    pub worktrees: Vec<TrackedWorktree>,
+impl<W> Default for Projects<W> {
+    fn default() -> Self {
+        Self(HashMap::new())
+    }
 }
 
-pub(super) struct TrackedWorktree {
+/// One Project as it was armed: what its batches are read against, and its handles.
+pub(super) struct Tracked<W> {
+    /// What the Registry said when this was armed; it is armed again when that changes.
+    armed_for: ArmedFor,
+    /// `None` when git can't read the Project, or it is Missing.
+    repository: Option<Repository>,
+    layout: Option<Layout>,
+    worktrees: Vec<TrackedWorktree<W>>,
+    /// The common git dir's watch when it sits outside the Main worktree, or a Missing
+    /// project's parent folder's.
+    #[expect(dead_code, reason = "held: dropping it stops the watch")]
+    other: Option<W>,
+}
+
+#[derive(PartialEq)]
+struct ArmedFor {
+    missing: bool,
+    worktrees: Vec<PathBuf>,
+}
+
+impl ArmedFor {
+    fn of(project: &registry::Project) -> Self {
+        Self {
+            missing: project.missing,
+            worktrees: project.worktrees.iter().map(|w| w.path.clone()).collect(),
+        }
+    }
+}
+
+struct TrackedWorktree<W> {
     /// As the Registry lists it.
-    pub path: PathBuf,
+    path: PathBuf,
     /// Canonical, as batches report paths.
-    pub root: PathBuf,
-    /// Its watch started. A Worktree without one gets no batches, so paths under it stay
-    /// with the Worktree around it.
-    pub watched: bool,
-    pub ignore: IgnoreFilter,
+    root: PathBuf,
+    /// `None` when the watch couldn't start: no batches come, so paths under it stay with
+    /// the Worktree around it.
+    watch: Option<W>,
+    ignore: IgnoreFilter,
+}
+
+impl<W> Tracked<W> {
+    /// A present Project: `worktrees` in the Registry's order, each with its handle.
+    pub fn present(
+        repository: Option<Repository>,
+        layout: Option<Layout>,
+        worktrees: Vec<(PathBuf, Option<W>)>,
+        git_dir: Option<W>,
+    ) -> Self {
+        let armed_for = ArmedFor {
+            missing: false,
+            worktrees: worktrees.iter().map(|(path, _)| path.clone()).collect(),
+        };
+        let worktrees = (worktrees.into_iter())
+            .map(|(path, watch)| TrackedWorktree {
+                root: fs::canonicalize(&path).unwrap_or_else(|_| path.clone()),
+                path,
+                watch,
+                ignore: IgnoreFilter::default(),
+            })
+            .collect();
+        Self {
+            armed_for,
+            repository,
+            layout,
+            worktrees,
+            other: git_dir,
+        }
+    }
+
+    /// A Missing project, watched through its parent folder for its return.
+    pub fn missing(project: &registry::Project, parent: Option<W>) -> Self {
+        Self {
+            armed_for: ArmedFor::of(project),
+            repository: None,
+            layout: None,
+            worktrees: Vec::new(),
+            other: parent,
+        }
+    }
 }
 
 /// What one batch changed, by Worktree path.
@@ -73,7 +144,31 @@ struct Change {
     rescan: bool,
 }
 
-impl Projects {
+impl<W> Projects<W> {
+    /// Drops every Project the Registry no longer lists, and its handles.
+    pub fn retain_registered(&mut self, registry: &Registry) {
+        self.0.retain(|path, _| registry.find(path).is_some());
+    }
+
+    /// Whether `project` is tracked as the Registry now describes it.
+    pub fn is_armed_for(&self, project: &registry::Project) -> bool {
+        (self.0.get(&project.path))
+            .is_some_and(|tracked| tracked.armed_for == ArmedFor::of(project))
+    }
+
+    /// Stops tracking `project`; hands back its Worktrees' handles by path, so a re-arm
+    /// keeps those still listed and no change between the two is lost.
+    pub fn untrack(&mut self, project: &Path) -> HashMap<PathBuf, W> {
+        (self.0.remove(project).into_iter())
+            .flat_map(|tracked| tracked.worktrees)
+            .filter_map(|worktree| Some((worktree.path, worktree.watch?)))
+            .collect()
+    }
+
+    pub fn track(&mut self, project: PathBuf, tracked: Tracked<W>) {
+        self.0.insert(project, tracked);
+    }
+
     pub fn on_batch(
         &mut self,
         origin: &Origin,
@@ -174,14 +269,14 @@ impl Projects {
     fn owner(&self, path: &Path) -> Option<&Path> {
         (self.0.values())
             .flat_map(|tracked| &tracked.worktrees)
-            .filter(|worktree| worktree.watched && path.starts_with(&worktree.root))
+            .filter(|worktree| worktree.watch.is_some() && path.starts_with(&worktree.root))
             .map(|worktree| worktree.root.as_path())
             .max_by_key(|root| root.components().count())
     }
 }
 
-impl Tracked {
-    fn worktree(&self, path: &Path) -> Option<&TrackedWorktree> {
+impl<W> Tracked<W> {
+    fn worktree(&self, path: &Path) -> Option<&TrackedWorktree<W>> {
         self.worktrees.iter().find(|worktree| worktree.path == path)
     }
 
@@ -217,7 +312,7 @@ impl Tracked {
     }
 }
 
-fn flag(changes: &mut Changes, worktrees: &[TrackedWorktree], path: &Path) {
+fn flag<W>(changes: &mut Changes, worktrees: &[TrackedWorktree<W>], path: &Path) {
     if worktrees.iter().any(|worktree| worktree.path == path) {
         changes.entry(path.to_owned()).or_default().git = true;
     }
@@ -246,19 +341,13 @@ mod tests {
     use crate::git::fixtures::{TempDir, git};
     use std::fs;
 
-    fn project(repository: Option<Repository>, worktrees: &[(&Path, bool)]) -> Tracked {
-        Tracked {
-            layout: (repository.as_ref()).map(|repository| repository.layout().unwrap()),
-            repository,
-            worktrees: (worktrees.iter())
-                .map(|(path, watched)| TrackedWorktree {
-                    path: path.to_path_buf(),
-                    root: path.to_path_buf(),
-                    watched: *watched,
-                    ignore: IgnoreFilter::default(),
-                })
-                .collect(),
-        }
+    /// A present Project; `true` gives a Worktree a held handle, `false` a watch that failed.
+    fn project(repository: Option<Repository>, worktrees: &[(&Path, bool)]) -> Tracked<()> {
+        let layout = (repository.as_ref()).map(|repository| repository.layout().unwrap());
+        let worktrees = (worktrees.iter())
+            .map(|(path, watched)| (path.to_path_buf(), watched.then_some(())))
+            .collect();
+        Tracked::present(repository, layout, worktrees, None)
     }
 
     fn from(project: &Path, worktree: &Path) -> Origin {
@@ -313,8 +402,8 @@ mod tests {
         let followed = Mutex::new(Followed::default());
         let paths = [app.join("src/a.rs"), feat.join("b.rs")];
         let repository = || Some(Repository::discover(&app).unwrap());
-        let mut projects = Projects::default();
-        projects.0.insert(
+        let mut projects = Projects::<()>::default();
+        projects.track(
             app.clone(),
             project(repository(), &[(&app, true), (&feat, true)]),
         );
@@ -325,7 +414,7 @@ mod tests {
         assert_eq!(linked.events, [changed(&app, &feat, &["b.rs"], false)]);
         assert_eq!(linked.refresh, None);
 
-        projects.0.insert(
+        projects.track(
             app.clone(),
             project(repository(), &[(&app, true), (&feat, false)]),
         );
@@ -340,9 +429,9 @@ mod tests {
     fn a_linked_worktrees_head_flags_it_and_refreshes_the_project() {
         let (_temp, app, feat) = nested();
         let followed = Mutex::new(Followed::default());
-        let mut projects = Projects::default();
+        let mut projects = Projects::<()>::default();
         let repository = Repository::discover(&app).unwrap();
-        projects.0.insert(
+        projects.track(
             app.clone(),
             project(Some(repository), &[(&app, true), (&feat, true)]),
         );
@@ -368,7 +457,7 @@ mod tests {
     fn too_many_files_or_dropped_events_ask_for_a_rescan() {
         let app = PathBuf::from("/code/app");
         let followed = Mutex::new(Followed::default());
-        let mut projects = Projects::default();
+        let mut projects = Projects::<()>::default();
         projects
             .0
             .insert(app.clone(), project(None, &[(&app, true)]));
@@ -397,7 +486,7 @@ mod tests {
     fn a_missing_project_coming_back_refreshes_it() {
         let app = PathBuf::from("/code/app");
         let followed = Mutex::new(Followed::default());
-        let mut projects = Projects::default();
+        let mut projects = Projects::<()>::default();
         let parent = Origin::Parent {
             project: app.clone(),
         };
@@ -409,5 +498,45 @@ mod tests {
         );
         let outcome = projects.on_batch(&parent, batch(std::slice::from_ref(&app)), &followed);
         assert_eq!(outcome.refresh, Some(app));
+    }
+
+    #[test]
+    fn a_worktree_owns_its_paths_exactly_while_its_project_holds_its_handle() {
+        let app = PathBuf::from("/code/app");
+        let inner = app.join("inner");
+        let followed = Mutex::new(Followed::default());
+        let mut projects = Projects::<()>::default();
+        let track_both = |projects: &mut Projects<()>| {
+            projects.track(app.clone(), project(None, &[(&app, true)]));
+            projects.track(inner.clone(), project(None, &[(&inner, true)]));
+        };
+        let paths = [app.join("a"), inner.join("b")];
+        let outer_files = |projects: &mut Projects<()>| {
+            let outcome = projects.on_batch(&from(&app, &app), batch(&paths), &followed);
+            outcome.events[0].files.clone()
+        };
+
+        track_both(&mut projects);
+        assert_eq!(outer_files(&mut projects), [PathBuf::from("a")]);
+
+        let handles = projects.untrack(&inner);
+        assert_eq!(handles.into_keys().collect::<Vec<_>>(), [inner.as_path()]);
+        assert_eq!(
+            outer_files(&mut projects),
+            [PathBuf::from("a"), "inner/b".into()]
+        );
+
+        track_both(&mut projects);
+        let registry = Registry::of(&[("/code/app", &["/code/app"])]);
+        projects.retain_registered(&registry);
+        assert!(projects.is_armed_for(registry.find(&app).unwrap()));
+        assert!(
+            projects.untrack(&inner).is_empty(),
+            "dropped with the Registry"
+        );
+        assert_eq!(
+            outer_files(&mut projects),
+            [PathBuf::from("a"), "inner/b".into()]
+        );
     }
 }
