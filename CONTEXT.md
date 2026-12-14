@@ -84,6 +84,10 @@ _Avoid_: Git sidebar, status panel
 The search box centred over a **Window** that matches file names (ranked by score across **Projects**) and contents across its shown **Projects**, within a **Search scope**. Its query, toggles and scope are kept in the **Window view**; a relaunch never reopens it.
 _Avoid_: Search panel, global search, quick open
 
+**Find**:
+Matching the query inside the one file a **Split** shows (⌘F), with the **Spotlight**'s toggles and matcher. Opening a content result fills the Find of the **Split** that shows it. Not kept anywhere.
+_Avoid_: Search (that is the **Spotlight**), find in page
+
 **Upstream**:
 The remote branch a **Worktree**'s branch tracks, as git last fetched it. Ahead and behind count commits against it; hyper-dir never fetches.
 _Avoid_: Remote, origin
