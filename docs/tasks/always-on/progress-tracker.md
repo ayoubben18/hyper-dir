@@ -1,6 +1,6 @@
 # Task: Always on
 
-**Status**: In dev
+**Status**: Completed
 **Type**: Full-stack
 **Created**: 2026-12-13
 **Roadmap**: mac-daily-driver (depends on window-views, cross-project-search)
