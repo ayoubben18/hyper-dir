@@ -91,6 +91,7 @@ test("applyAppearance maps Settings onto the root element", () => {
     diffStyle: "unified",
     searchHotkey: "Ctrl+Alt+Space",
     launchAtLogin: false,
+    zoom: 100,
     revision: 1,
   };
 

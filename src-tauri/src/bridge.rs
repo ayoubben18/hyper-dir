@@ -44,6 +44,7 @@ pub fn builder() -> Builder<Wry> {
             window_view::window_view_open,
             window_view::window_view_keep,
             window_view::window_view_close_tab,
+            window_view::window_view_close_tabs,
             window_view::window_view_split,
             window_view::window_view_close_split,
             window_view::window_view_focus,

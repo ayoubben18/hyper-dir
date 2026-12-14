@@ -26,6 +26,8 @@ pub struct Settings {
     pub search_hotkey: Option<String>,
     /// Launch at login: macOS starts hyper-dir, with no Window, when the user logs in.
     pub launch_at_login: bool,
+    /// Page zoom in percent, alike in every Window: View › Zoom In / Out (⌘+ / ⌘−), Actual Size (⌘0).
+    pub zoom: u16,
     /// Increments on every save; the UI drops any payload older than the one it holds.
     pub revision: u32,
 }
@@ -42,6 +44,7 @@ impl Default for Settings {
             diff_style: DiffStyle::Unified,
             search_hotkey: Some("Ctrl+Alt+Space".into()),
             launch_at_login: false,
+            zoom: ZOOM_ACTUAL,
             revision: 0,
         }
     }
@@ -104,7 +107,16 @@ pub struct SettingsChanges {
     pub search_hotkey: Option<Option<String>>,
     #[specta(optional)]
     pub launch_at_login: Option<bool>,
+    /// Clamped to `ZOOM_MIN`…`ZOOM_MAX`.
+    #[specta(optional)]
+    pub zoom: Option<u16>,
 }
+
+pub const ZOOM_ACTUAL: u16 = 100;
+pub const ZOOM_MIN: u16 = 50;
+pub const ZOOM_MAX: u16 = 200;
+/// What one Zoom In or Zoom Out adds or takes away.
+pub const ZOOM_STEP: u16 = 10;
 
 /// A field that is present, `null` included, is `Some`; an absent one falls to the default.
 pub fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
@@ -144,6 +156,9 @@ impl Settings {
         if let Some(launch_at_login) = changes.launch_at_login {
             self.launch_at_login = launch_at_login;
         }
+        if let Some(zoom) = changes.zoom {
+            self.zoom = zoom.clamp(ZOOM_MIN, ZOOM_MAX);
+        }
     }
 }
 
@@ -165,9 +180,14 @@ impl SettingsState {
     }
 }
 
+/// The page zoom a Window's webview takes: 1.0 is actual size.
+pub fn zoom_factor(settings: &Settings) -> f64 {
+    f64::from(settings.zoom) / 100.0
+}
+
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let store = Store::open(app.path().app_config_dir()?.join("settings.json"));
-    apply_native_appearance(app, &store.current());
+    app.set_theme(native_theme(&store.current()));
     app.manage(SettingsState(store));
     Ok(())
 }
@@ -178,28 +198,34 @@ pub fn settings_get(state: State<'_, SettingsState>) -> CoreResult<Settings> {
 }
 
 #[tauri::command]
-pub fn settings_update(
-    app: AppHandle,
-    state: State<'_, SettingsState>,
-    changes: SettingsChanges,
-) -> CoreResult<Settings> {
+pub fn settings_update(app: AppHandle, changes: SettingsChanges) -> CoreResult<Settings> {
+    update(&app, changes)
+}
+
+/// Saves the changes, applies what the core itself shows (appearance, zoom) and tells every
+/// Window; the menu bar's zoom items change Settings through this too.
+pub fn update(app: &AppHandle, changes: SettingsChanges) -> CoreResult<Settings> {
+    let state = app.state::<SettingsState>();
     let next = state.0.update(|settings| {
         settings.apply(changes);
         Ok(())
     })?;
 
-    apply_native_appearance(&app, &next);
+    app.set_theme(native_theme(&next));
+    for window in app.webview_windows().values() {
+        let _ = window.set_zoom(zoom_factor(&next));
+    }
     // The change is saved; a Window that misses the event still reads it on its next get.
-    let _ = SettingsChanged(next.clone()).emit(&app);
+    let _ = SettingsChanged(next.clone()).emit(app);
     Ok(next)
 }
 
-fn apply_native_appearance(app: &AppHandle, settings: &Settings) {
-    app.set_theme(match settings.appearance {
+fn native_theme(settings: &Settings) -> Option<Theme> {
+    match settings.appearance {
         Appearance::Light => Some(Theme::Light),
         Appearance::Dark => Some(Theme::Dark),
         Appearance::System => None,
-    });
+    }
 }
 
 #[cfg(test)]
@@ -229,6 +255,19 @@ mod tests {
     }
 
     #[test]
+    fn zoom_stays_within_its_range() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.zoom, ZOOM_ACTUAL);
+        for (asked, kept) in [(130, 130), (10, ZOOM_MIN), (900, ZOOM_MAX)] {
+            settings.apply(SettingsChanges {
+                zoom: Some(asked),
+                ..SettingsChanges::default()
+            });
+            assert_eq!(settings.zoom, kept);
+        }
+    }
+
+    #[test]
     fn settings_saved_before_the_terminal_app_existed_still_load() {
         let saved = serde_json::json!({
             "appearance": "dark",
@@ -244,6 +283,7 @@ mod tests {
         assert_eq!(settings.diff_style, DiffStyle::Unified);
         assert_eq!(settings.search_hotkey.as_deref(), Some("Ctrl+Alt+Space"));
         assert!(!settings.launch_at_login);
+        assert_eq!(settings.zoom, ZOOM_ACTUAL);
         assert_eq!(
             (settings.dark_theme.as_str(), settings.revision),
             ("mine", 7)

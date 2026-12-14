@@ -96,6 +96,8 @@ export const commands = {
 	windowViewKeep: (file: TabFile, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_keep", { file }, options)),
 	/** Closes the Tab, and its Split when more than one is open. */
 	windowViewCloseTab: (file: TabFile, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_close_tab", { file }, options)),
+	/** Closes several Tabs at once, each as `window_view_close_tab` would. */
+	windowViewCloseTabs: (files: TabFile[], options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_close_tabs", { files }, options)),
 	/** Adds an empty Split right of the focused one (at most three) and focuses it. */
 	windowViewSplit: (options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_split", undefined, options)),
 	/** Closes the Split at `split` (from 0, left to right) unless it is the only one. */
@@ -1117,6 +1119,8 @@ export type SettingsChanges_Deserialize = {
 	diffStyle?: DiffStyle | null,
 	searchHotkey?: string | null,
 	launchAtLogin?: boolean | null,
+	/**  Clamped to `ZOOM_MIN`…`ZOOM_MAX`. */
+	zoom?: number | null,
 };
 
 /**
@@ -1133,6 +1137,8 @@ export type SettingsChanges_Serialize = {
 	diffStyle?: DiffStyle | null,
 	searchHotkey?: string | null,
 	launchAtLogin?: boolean | null,
+	/**  Clamped to `ZOOM_MIN`…`ZOOM_MAX`. */
+	zoom?: number | null,
 };
 
 export type Settings_Deserialize = {
@@ -1150,6 +1156,8 @@ export type Settings_Deserialize = {
 	searchHotkey?: string | null,
 	/**  Launch at login: macOS starts hyper-dir, with no Window, when the user logs in. */
 	launchAtLogin?: boolean,
+	/**  Page zoom in percent, alike in every Window: View › Zoom In / Out (⌘+ / ⌘−), Actual Size (⌘0). */
+	zoom?: number,
 	/**  Increments on every save; the UI drops any payload older than the one it holds. */
 	revision?: number,
 };
@@ -1169,6 +1177,8 @@ export type Settings_Serialize = {
 	searchHotkey: string | null,
 	/**  Launch at login: macOS starts hyper-dir, with no Window, when the user logs in. */
 	launchAtLogin: boolean,
+	/**  Page zoom in percent, alike in every Window: View › Zoom In / Out (⌘+ / ⌘−), Actual Size (⌘0). */
+	zoom: number,
 	/**  Increments on every save; the UI drops any payload older than the one it holds. */
 	revision: number,
 };

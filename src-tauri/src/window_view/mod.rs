@@ -207,6 +207,16 @@ pub fn window_view_close_tab(
     change(&app, window.label(), |view| view.close_tab(&file))
 }
 
+/// Closes several Tabs at once, each as `window_view_close_tab` would.
+#[tauri::command]
+pub fn window_view_close_tabs(
+    app: AppHandle,
+    window: WebviewWindow,
+    files: Vec<TabFile>,
+) -> CoreResult<WindowView> {
+    change(&app, window.label(), |view| view.close_tabs(&files))
+}
+
 /// Adds an empty Split right of the focused one (at most three) and focuses it.
 #[tauri::command]
 pub fn window_view_split(app: AppHandle, window: WebviewWindow) -> CoreResult<WindowView> {

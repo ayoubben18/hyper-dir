@@ -60,3 +60,16 @@ export function openFromList(file: TabFile, keep: boolean): OpenTarget {
 function baseName(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);
 }
+
+/** What a Tab's menu or its shortcuts close, relative to one Tab. */
+export type Closing = "this" | "others" | "right" | "all";
+
+/** The drawn Tabs `closing` closes, relative to `file`. */
+export function tabsClosing(view: WindowView, file: TabFile, closing: Closing): TabFile[] {
+  const files = drawnTabs(view).map((tab) => tab.file);
+  const at = files.findIndex((each) => sameFile(each, file));
+  if (closing === "this") return at < 0 ? [] : [files[at]];
+  if (closing === "others") return files.filter((each) => !sameFile(each, file));
+  if (closing === "right") return at < 0 ? [] : files.slice(at + 1);
+  return files;
+}

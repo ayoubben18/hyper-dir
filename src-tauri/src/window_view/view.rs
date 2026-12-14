@@ -479,6 +479,13 @@ impl WindowView {
         }
     }
 
+    /// Closes each Tab as `close_tab` would: Close Others, Close to the Right, Close All.
+    pub fn close_tabs(&mut self, files: &[TabFile]) {
+        for file in files {
+            self.close_tab(file);
+        }
+    }
+
     /// Adds an empty Split right of the focused one and focuses it; none past three.
     pub fn split(&mut self) {
         if self.splits.len() < MOST_SPLITS {
@@ -855,6 +862,23 @@ mod tests {
         view.close_tab(&file("d.rs"));
         assert_eq!(shown(&view), [None]);
         assert_eq!(tabs(&view), [("a.rs", false)]);
+    }
+
+    #[test]
+    fn closing_several_tabs_keeps_the_rest_and_their_splits() {
+        let mut view = WindowView::default();
+        open(&mut view, "a.rs", Place::Here, true);
+        open(&mut view, "b.rs", Place::Beside, true);
+        open(&mut view, "c.rs", Place::Here, true);
+        assert_eq!(shown(&view), [Some("a.rs"), Some("c.rs")]);
+
+        view.close_tabs(&[file("a.rs"), file("b.rs")]);
+        assert_eq!(tabs(&view), [("c.rs", false)]);
+        assert_eq!(shown(&view), [Some("c.rs")]);
+
+        view.close_tabs(&[file("c.rs")]);
+        assert!(view.tabs.is_empty());
+        assert_eq!(shown(&view), [None]);
     }
 
     #[test]

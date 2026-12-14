@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use tauri::Manager;
 use tauri::{
     AppHandle, Wry,
     menu::{
@@ -10,7 +11,12 @@ use tauri::{
 };
 use tauri_specta::Event;
 
+use crate::settings::{self, SettingsChanges, SettingsState};
+
 const CLOSE_WINDOW: &str = "close-window";
+const ZOOM_IN: &str = "zoom-in";
+const ZOOM_OUT: &str = "zoom-out";
+const ZOOM_ACTUAL: &str = "zoom-actual";
 
 /// A menu item the focused Window handles itself, or an action the menu bar icon and the
 /// Search hotkey ask of a Window (`Reach::Ask`).
@@ -114,12 +120,31 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .maximize()
         .fullscreen()
         .build()?;
+    // The core applies zoom to every Window itself, so these never reach a Window.
+    let zoom = |id: &str, text: &str, accelerator: &str| {
+        MenuItemBuilder::with_id(id, text)
+            .accelerator(accelerator)
+            .build(app)
+    };
+    let view = SubmenuBuilder::new(app, "View")
+        .item(&zoom(ZOOM_ACTUAL, "Actual Size", "CmdOrCtrl+0")?)
+        .item(&zoom(ZOOM_IN, "Zoom In", "CmdOrCtrl+=")?)
+        .item(&zoom(ZOOM_OUT, "Zoom Out", "CmdOrCtrl+-")?)
+        .build()?;
     MenuBuilder::new(app)
-        .items(&[&app_menu, &file, &edit, &window])
+        .items(&[&app_menu, &file, &edit, &view, &window])
         .build()
 }
 
 pub fn on_event(app: &AppHandle, event: MenuEvent) {
+    if let Some(zoom) = zoomed(app, event.id().as_ref()) {
+        let changes = SettingsChanges {
+            zoom: Some(zoom),
+            ..SettingsChanges::default()
+        };
+        let _ = settings::update(app, changes);
+        return;
+    }
     let Some(window) = crate::window_view::focused(app) else {
         return;
     };
@@ -127,6 +152,17 @@ pub fn on_event(app: &AppHandle, event: MenuEvent) {
         let _ = window.close();
     } else if let Ok(action) = serde_json::from_str(&event.id().0) {
         let _ = MenuRequested { action }.emit_to(app, window.label());
+    }
+}
+
+/// The zoom a zoom item asks for, or `None` for any other item.
+fn zoomed(app: &AppHandle, id: &str) -> Option<u16> {
+    let zoom = app.state::<SettingsState>().current().zoom;
+    match id {
+        ZOOM_IN => Some(zoom.saturating_add(settings::ZOOM_STEP)),
+        ZOOM_OUT => Some(zoom.saturating_sub(settings::ZOOM_STEP)),
+        ZOOM_ACTUAL => Some(settings::ZOOM_ACTUAL),
+        _ => None,
     }
 }
 

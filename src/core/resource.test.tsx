@@ -30,6 +30,7 @@ const saved = (revision: number, density: Settings["density"] = "normal"): Setti
   diffStyle: "unified",
   searchHotkey: "Ctrl+Alt+Space",
   launchAtLogin: false,
+  zoom: 100,
   darkTheme: "builtin/dark",
   revision,
 });
