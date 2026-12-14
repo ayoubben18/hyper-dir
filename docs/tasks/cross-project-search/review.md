@@ -25,7 +25,7 @@
 ## Architecture sync
 Applied (commit 2d6b1da): search seam and Worktree files `listed`/`open` → settled (both Checks print nothing); tech-stack Events heading names the per-Window events; CONTEXT.md gains **Search panel**.
 
-Resolved ✅ (commit DOCS)
+Resolved ✅ (commit d57882d)
 - **Core bridge: request-and-answer hook** — `docs/seams/core-bridge.md` names it, `useFoundInLines` as the exemplar (cut elsewhere to fit).
 - **Find and Go to file as domain terms** — decided: **Find** is a CONTEXT.md term; Go to file is not, ⌘P opens the **Spotlight** names-only ("quick open" is already an _Avoid_).
 
