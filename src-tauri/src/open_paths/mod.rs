@@ -98,27 +98,35 @@ fn opening_for(
     let path = fs::canonicalize(path).map_err(|_| path.to_owned())?;
     if path.is_dir() {
         let registration = register(&path).map_err(|_| path.clone())?;
-        return Ok(folder_opening(registration));
+        return folder_opening(registration).ok_or(path);
     }
     let folder = path.parent().unwrap_or(&path).to_owned();
     let registration = register(&folder).map_err(|_| folder.clone())?;
+    let relative = relative_to(&registration.worktree, &path).ok_or(folder)?;
     Ok(Opening::File {
         worktree: registration.worktree,
-        path,
+        path: relative,
     })
 }
 
-fn folder_opening(registration: Registration) -> Opening {
-    match registration.resolved_from {
+/// `None` only if discovery placed the folder outside its own Worktree.
+fn folder_opening(registration: Registration) -> Option<Opening> {
+    Some(match registration.resolved_from {
         None => Opening::Project {
             path: registration.project,
         },
         Some(ResolvedFrom::LinkedWorktree { folder }) => Opening::Worktree { path: folder },
         Some(ResolvedFrom::Subfolder { folder }) => Opening::Folder {
+            folder: relative_to(&registration.worktree, &folder)?,
             worktree: registration.worktree,
-            folder,
         },
-    }
+    })
+}
+
+/// `Opening::Folder` and `Opening::File` take paths relative to their Worktree: `reach`
+/// confines them and refuses an absolute one. Both sides here are canonical.
+fn relative_to(worktree: &Path, path: &Path) -> Option<PathBuf> {
+    path.strip_prefix(worktree).ok().map(Path::to_owned)
 }
 
 /// Two or more Projects become one `group` (each named once); any other mix stays apart.
@@ -197,18 +205,17 @@ mod tests {
         opening_for(path, registry::discovered)
     }
 
-    /// The Opening's kind and its paths, a relative folder or file joined to its Worktree.
+    /// The Opening's kind and its paths as given (a folder or file relative to its Worktree,
+    /// which is what `window_view::reach` confines).
     fn shape(opening: &Opening) -> (&'static str, Vec<PathBuf>) {
         match opening {
             Opening::Everything => ("everything", vec![]),
             Opening::Project { path } => ("project", vec![path.clone()]),
             Opening::Worktree { path } => ("worktree", vec![path.clone()]),
             Opening::Folder { worktree, folder } => {
-                ("folder", vec![worktree.clone(), worktree.join(folder)])
+                ("folder", vec![worktree.clone(), folder.clone()])
             }
-            Opening::File { worktree, path } => {
-                ("file", vec![worktree.clone(), worktree.join(path)])
-            }
+            Opening::File { worktree, path } => ("file", vec![worktree.clone(), path.clone()]),
             Opening::Group { paths } => ("group", paths.clone()),
         }
     }
@@ -225,15 +232,15 @@ mod tests {
         assert_eq!(opens(&f.feat), ("worktree", vec![f.feat.clone()]));
         assert_eq!(
             opens(&f.app.join("src")),
-            ("folder", vec![f.app.clone(), f.app.join("src")])
+            ("folder", vec![f.app.clone(), "src".into()])
         );
         assert_eq!(
             opens(&f.feat.join("src")),
-            ("folder", vec![f.feat.clone(), f.feat.join("src")])
+            ("folder", vec![f.feat.clone(), "src".into()])
         );
         assert_eq!(
             opens(&f.app.join("src/my file.rs")),
-            ("file", vec![f.app.clone(), f.app.join("src/my file.rs")])
+            ("file", vec![f.app.clone(), "src/my file.rs".into()])
         );
         assert_eq!(
             opens(&f.app.join("src/..")),
