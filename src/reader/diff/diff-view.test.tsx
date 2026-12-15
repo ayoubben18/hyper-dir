@@ -40,7 +40,8 @@ const split: Split = {
 
 const view: WindowView = {
   revision: 1,
-  projects: {},
+  expanded: {},
+  sidebar: { place: { kind: "projects" }, pins: [], recents: [], openGroups: [] },
   tabs: [],
   splits: [split],
   focused: 0,
@@ -143,7 +144,7 @@ test("a Split's Diff shows its lines and counts, steps through changes with âŒ¥â
     .find((number) => number.textContent === "4");
   fireEvent.click(lineFour as HTMLElement);
   await waitFor(() =>
-    expect(opened).toEqual([{ ...file, line: 4, where: "here", keep: false, view: "file" }]),
+    expect(opened).toEqual([{ ...file, line: 4, split: "here", keep: false, view: "file" }]),
   );
   expect(focused).toEqual([0]);
 });

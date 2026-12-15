@@ -31,6 +31,22 @@ export const commands = {
 	/** Takes the Project off the list; its files are never touched. */
 	registryRemove: (path: string, options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_remove", { path }, options)),
 	registryRefresh: (options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_refresh", undefined, options)),
+	/**
+	 * Makes a Group of `projects` (at least one), standing where the first of them is.
+	 * `emptyName` for a blank name; `notRegistered` for an unknown Project.
+	 */
+	registryGroupCreate: (name: string, projects: string[], options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_group_create", { name, projects }, options)),
+	/** The name is trimmed; `emptyName` when blank. */
+	registryGroupRename: (id: number, name: string, options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_group_rename", { id, name }, options)),
+	/** Ungroups its Projects, which keep their order. */
+	registryGroupDelete: (id: number, options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_group_delete", { id }, options)),
+	/**
+	 * Moves a Project into a Group or out to the top level (see `Destination`); a Group left
+	 * empty is deleted.
+	 */
+	registryMoveProject: (project: string, to: Destination_Deserialize, options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_move_project", { project, to }, options)),
+	/** Moves a Group, its Projects in order, before the top-level entry `before`, or last. */
+	registryMoveGroup: (id: number, before: TopLevelEntry | null, options?: InvokeOptions) => typedError<Registry_Serialize, CoreError>(__TAURI_INVOKE("registry_move_group", { id, before }, options)),
 	/** The entries of `folder` (relative to `worktree`; `""` is the Worktree itself). */
 	folderList: (worktree: string, folder: string, options?: InvokeOptions) => typedError<Folder, CoreError>(__TAURI_INVOKE("folder_list", { worktree, folder }, options)),
 	/**
@@ -76,11 +92,6 @@ export const commands = {
 	 * forgets them when a Window closes.
 	 */
 	windowViewGet: (options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_get", undefined, options)),
-	/**
-	 * Expands or collapses a Project's row in the calling Window's tree. A Missing project
-	 * does not expand (`folderMissing`).
-	 */
-	windowViewExpandProject: (project: string, open: boolean, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_expand_project", { project, open }, options)),
 	/**
 	 * Expands or collapses `folder` (relative to `worktree`; `""` is the Worktree's own row) in
 	 * the calling Window's tree. An expanded folder git ignores is followed.
@@ -138,6 +149,22 @@ export const commands = {
 	 * a registered Project or Worktree, else `notRegistered`.
 	 */
 	windowViewSetSearch: (changes: SearchChanges_Deserialize, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_set_search", { changes }, options)),
+	/**
+	 * Moves the calling Window's Files panel to `place`; one the Window does not show (hidden,
+	 * or gone from the Registry) is the Projects. Going to a Worktree puts it first in the
+	 * Recent worktrees.
+	 */
+	windowViewGo: (place: Place, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_go", { place }, options)),
+	/**
+	 * Pins a Worktree (of a registered Project, else `notRegistered`) last in the calling
+	 * Window's Files panel, or unpins it.
+	 */
+	windowViewPin: (worktree: string, pinned: boolean, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_pin", { worktree, pinned }, options)),
+	/**
+	 * Opens or closes a Group (one in the Registry, else `notRegistered`) in the calling
+	 * Window's rail and Files panel.
+	 */
+	windowViewOpenGroup: (id: number, open: boolean, options?: InvokeOptions) => typedError<WindowView_Serialize, CoreError>(__TAURI_INVOKE("window_view_open_group", { id, open }, options)),
 	/** Opens a new Window showing `opening` (see `Opening`) and returns its label. */
 	windowOpen: (opening: Opening, options?: InvokeOptions) => typedError<string, CoreError>(__TAURI_INVOKE("window_open", { opening }, options)),
 	/** Fronts the Window `label`. */
@@ -464,8 +491,13 @@ export type CoreErrorKind =
  *  anything under `.git`.
  */
 "outsideWorktree" | 
-/**  The Worktree is not one of a registered Project's. */
+/**
+ *  The Worktree is not one of a registered Project's, or a named Project or Group is
+ *  not in the Registry (or not where the call says it is).
+ */
 "notRegistered" | 
+/**  A Group's name is blank. */
+"emptyName" | 
 /**  A link to open outside the app is not http, https or mailto. */
 "unsupportedLink" | 
 /**
@@ -477,6 +509,23 @@ export type CoreErrorKind =
 "promptCancelled";
 
 export type Density = "compact" | "normal" | "roomy";
+
+/**  Where `registry_move_project` puts a Project. */
+export type Destination = Destination_Serialize | Destination_Deserialize;
+
+/**  Where `registry_move_project` puts a Project. */
+export type Destination_Deserialize = 
+/**  Out of any Group, before the entry `before`, or last when `null`. */
+{ kind: "topLevel"; before?: TopLevelEntry | null } | 
+/**  In Group `id`, before its Project `before`, or last in it when `null`. */
+{ kind: "group"; id: number; before?: string | null };
+
+/**  Where `registry_move_project` puts a Project. */
+export type Destination_Serialize = 
+/**  Out of any Group, before the entry `before`, or last when `null`. */
+{ kind: "topLevel"; before: TopLevelEntry | null } | 
+/**  In Group `id`, before its Project `before`, or last in it when `null`. */
+{ kind: "group"; id: number; before: string | null };
 
 /**  What happened to the file between the two versions. */
 export type DiffKind = DiffKind_Serialize | DiffKind_Deserialize;
@@ -530,22 +579,6 @@ export type Entry = {
 
 /**  A symlink takes the kind of what it points to; a broken one is a file. */
 export type EntryKind = "folder" | "file";
-
-export type ExpandedProject = ExpandedProject_Serialize | ExpandedProject_Deserialize;
-
-export type ExpandedProject_Deserialize = {
-	/**  The Project's row is expanded. Collapsing a row keeps what is expanded under it. */
-	open?: boolean,
-	/**  By Worktree path: its expanded folders, relative; `""` is the Worktree's own row. */
-	folders?: { [key in string]: string[] },
-};
-
-export type ExpandedProject_Serialize = {
-	/**  The Project's row is expanded. Collapsing a row keeps what is expanded under it. */
-	open: boolean,
-	/**  By Worktree path: its expanded folders, relative; `""` is the Worktree's own row. */
-	folders: { [key in string]: string[] },
-};
 
 /**  Sizes are in bytes. */
 export type FileContent = 
@@ -732,6 +765,12 @@ export type GitStatuses_Serialize = {
 	worktrees: GitStatus_Serialize[],
 };
 
+/**  A named, ordered set of Projects; its Projects carry its id in `Project.group`. */
+export type Group = {
+	id: number,
+	name: string,
+};
+
 export type Head = 
 /**  The short name, `main` rather than `refs/heads/main`. */
 { kind: "branch"; name: string } | { kind: "detached"; sha: string };
@@ -875,7 +914,7 @@ export type OpenTarget_Deserialize = {
 	path: string,
 	/**  From 1: shown with `LEAD_LINES` of context above it, and marked. */
 	line?: number | null,
-	where: Place,
+	split: SplitChoice,
 	/**  Keep the Tab; otherwise a new Tab is the Preview tab, replacing the old one. */
 	keep: boolean,
 	/**  Absent: `file`. The Split showing the Tab switches to it, even one already shown. */
@@ -890,7 +929,7 @@ export type OpenTarget_Serialize = {
 	path: string,
 	/**  From 1: shown with `LEAD_LINES` of context above it, and marked. */
 	line: number | null,
-	where: Place,
+	split: SplitChoice,
 	/**  Keep the Tab; otherwise a new Tab is the Preview tab, replacing the old one. */
 	keep: boolean,
 	/**  Absent: `file`. The Split showing the Tab switches to it, even one already shown. */
@@ -920,21 +959,20 @@ export type Opening =
 { kind: "folder"; worktree: string; folder: string } | 
 /**  One Worktree, with the file (relative) as a kept Tab. */
 { kind: "file"; worktree: string; path: string } | 
-/**  Several Projects, each with all its Worktrees. */
-{ kind: "group"; paths: string[] };
+/**  Chosen Projects, each with all its Worktrees. */
+{ kind: "projects"; paths: string[] };
 
 /**  An Operation in progress: git stopped part-way and waits for the user. */
 export type Operation = { kind: "merging" } | 
 /**  At commit `step` of `total`; both 0 when git has not written them yet. */
 { kind: "rebasing"; step: number; total: number } | { kind: "cherryPicking" } | { kind: "reverting" };
 
-export type Place = 
-/**  The focused Split. */
-"here" | 
-/**  A new Split right of the focused one, or the next Split when three are open. */
-"beside";
+/**  Where the Files panel is: the Projects, one Project's Worktrees, or one Worktree's tree. */
+export type Place = { kind: "projects" } | { kind: "project"; path: string } | { kind: "worktree"; path: string };
 
-export type Project = {
+export type Project = Project_Serialize | Project_Deserialize;
+
+export type Project_Deserialize = {
 	/**  The canonical Main worktree path: the Project's identity. */
 	path: string,
 	/**  The folder name, or `parent/folder` while another Project has the same folder name. */
@@ -945,6 +983,23 @@ export type Project = {
 	worktrees: Worktree[],
 	/**  The folder was gone at the last refresh. */
 	missing: boolean,
+	/**  The Group it is in, if any. */
+	group?: number | null,
+};
+
+export type Project_Serialize = {
+	/**  The canonical Main worktree path: the Project's identity. */
+	path: string,
+	/**  The folder name, or `parent/folder` while another Project has the same folder name. */
+	name: string,
+	/**  Identity colour slot 1–6; the UI shows slot N as `var(--pN)`. */
+	colour: number,
+	/**  As git last reported them; kept while the folder is missing or git fails. */
+	worktrees: Worktree[],
+	/**  The folder was gone at the last refresh. */
+	missing: boolean,
+	/**  The Group it is in, if any. */
+	group: number | null,
 };
 
 /**  What to match, as Find and the Spotlight type it. */
@@ -975,15 +1030,23 @@ export type RegistryChanged_Deserialize = Registry_Deserialize;
 export type RegistryChanged_Serialize = Registry_Serialize;
 
 export type Registry_Deserialize = {
-	/**  In registration order. */
-	projects?: Project[],
+	/**  In the user's order, a Group's Projects together; a new Project comes last. */
+	projects?: Project_Deserialize[],
+	/**  In no particular order: the top-level order places each Group at its first Project. */
+	groups?: Group[],
+	/**  The highest Group id ever given, so a deleted Group's id is never reused. */
+	lastGroupId?: number,
 	/**  Increments on every save; the UI drops any payload older than the one it holds. */
 	revision?: number,
 };
 
 export type Registry_Serialize = {
-	/**  In registration order. */
-	projects: Project[],
+	/**  In the user's order, a Group's Projects together; a new Project comes last. */
+	projects: Project_Serialize[],
+	/**  In no particular order: the top-level order places each Group at its first Project. */
+	groups: Group[],
+	/**  The highest Group id ever given, so a deleted Group's id is never reused. */
+	lastGroupId: number,
 	/**  Increments on every save; the UI drops any payload older than the one it holds. */
 	revision: number,
 };
@@ -1217,6 +1280,36 @@ export type Side_Serialize = {
 	lines: Lines | null,
 };
 
+export type Sidebar = Sidebar_Serialize | Sidebar_Deserialize;
+
+export type Sidebar_Deserialize = {
+	/**
+	 *  Where the Files panel is; `projects` once what it names is hidden or leaves the
+	 *  Registry.
+	 */
+	place?: Place,
+	/**  Pinned worktrees, in the user's order. */
+	pins?: string[],
+	/**  Recent worktrees, newest first: at most 8, none of them pinned. */
+	recents?: string[],
+	/**  The Groups shown open, in the rail and the Files panel alike. */
+	openGroups?: number[],
+};
+
+export type Sidebar_Serialize = {
+	/**
+	 *  Where the Files panel is; `projects` once what it names is hidden or leaves the
+	 *  Registry.
+	 */
+	place: Place,
+	/**  Pinned worktrees, in the user's order. */
+	pins: string[],
+	/**  Recent worktrees, newest first: at most 8, none of them pinned. */
+	recents: string[],
+	/**  The Groups shown open, in the rail and the Files panel alike. */
+	openGroups: number[],
+};
+
 /**  UTF-16 offsets, end exclusive. */
 export type Span = {
 	start: number,
@@ -1224,6 +1317,13 @@ export type Span = {
 };
 
 export type Split = Split_Serialize | Split_Deserialize;
+
+/**  Which Split `window_view_open` shows a file in. */
+export type SplitChoice = 
+/**  The focused Split. */
+"here" | 
+/**  A new Split right of the focused one, or the next Split when three are open. */
+"beside";
 
 export type SplitMode = "rendered" | 
 /**  The text, as code. */
@@ -1433,6 +1533,9 @@ export type Themes_Serialize = {
 	dark: Theme,
 };
 
+/**  One item of the top-level order. A Project in a Group stands for its Group. */
+export type TopLevelEntry = { kind: "project"; path: string } | { kind: "group"; id: number };
+
 export type Upstream = {
 	/**  As git shows it: `origin/main`. */
 	name: string,
@@ -1487,8 +1590,11 @@ export type WindowView_Deserialize = {
 	 *  the one it holds.
 	 */
 	revision?: number,
-	/**  By Project path: what the Files tree has expanded in it. */
-	projects?: { [key in string]: ExpandedProject_Deserialize },
+	/**
+	 *  By Project, then Worktree: the Files tree's expanded folders, relative; `""` is the
+	 *  Worktree's own row.
+	 */
+	expanded?: { [key in string]: { [key in string]: string[] } },
 	/**  In titlebar order; one per (Worktree, path), at most one of them the Preview tab. */
 	tabs?: Tab[],
 	/**  One to three, left to right; each Tab shows in at most one. */
@@ -1503,6 +1609,7 @@ export type WindowView_Deserialize = {
 	 */
 	shown?: ShownProject[],
 	search?: Search_Deserialize,
+	sidebar?: Sidebar_Deserialize,
 };
 
 /**  What one Window shows. */
@@ -1512,8 +1619,11 @@ export type WindowView_Serialize = {
 	 *  the one it holds.
 	 */
 	revision: number,
-	/**  By Project path: what the Files tree has expanded in it. */
-	projects: { [key in string]: ExpandedProject_Serialize },
+	/**
+	 *  By Project, then Worktree: the Files tree's expanded folders, relative; `""` is the
+	 *  Worktree's own row.
+	 */
+	expanded: { [key in string]: { [key in string]: string[] } },
 	/**  In titlebar order; one per (Worktree, path), at most one of them the Preview tab. */
 	tabs: Tab[],
 	/**  One to three, left to right; each Tab shows in at most one. */
@@ -1528,6 +1638,7 @@ export type WindowView_Serialize = {
 	 */
 	shown: ShownProject[],
 	search: Search_Serialize,
+	sidebar: Sidebar_Serialize,
 	/**
 	 *  The folder last landed on, for the Files tree to scroll into view. Never read back
 	 *  from disk, so a relaunch does not land again.

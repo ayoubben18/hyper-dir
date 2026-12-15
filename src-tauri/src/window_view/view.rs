@@ -6,6 +6,7 @@ use std::{
 };
 use tauri_specta::Event;
 
+use super::sidebar::{Place, Sidebar};
 use super::visibility::{ShownProject, Visibility};
 use crate::git::Against;
 use crate::menu::MenuAction;
@@ -21,8 +22,9 @@ pub struct WindowView {
     /// The file's revision at this view's last change; the UI drops any payload older than
     /// the one it holds.
     pub revision: u32,
-    /// By Project path: what the Files tree has expanded in it.
-    pub projects: BTreeMap<PathBuf, ExpandedProject>,
+    /// By Project, then Worktree: the Files tree's expanded folders, relative; `""` is the
+    /// Worktree's own row.
+    pub expanded: BTreeMap<PathBuf, BTreeMap<PathBuf, BTreeSet<PathBuf>>>,
     /// In titlebar order; one per (Worktree, path), at most one of them the Preview tab.
     pub tabs: Vec<Tab>,
     /// One to three, left to right; each Tab shows in at most one.
@@ -35,6 +37,7 @@ pub struct WindowView {
     /// kept but are not drawn.
     pub shown: Vec<ShownProject>,
     pub search: Search,
+    pub sidebar: Sidebar,
     /// The folder last landed on, for the Files tree to scroll into view. Never read back
     /// from disk, so a relaunch does not land again.
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
@@ -86,7 +89,7 @@ impl Default for WindowView {
     fn default() -> Self {
         Self {
             revision: 0,
-            projects: BTreeMap::new(),
+            expanded: BTreeMap::new(),
             tabs: Vec::new(),
             splits: vec![Split::default()],
             focused: 0,
@@ -94,6 +97,7 @@ impl Default for WindowView {
             visibility: Visibility::default(),
             shown: Vec::new(),
             search: Search::default(),
+            sidebar: Sidebar::default(),
             landing: None,
             add_request: None,
             menu_request: None,
@@ -291,8 +295,7 @@ pub struct OpenTarget {
     pub path: PathBuf,
     /// From 1: shown with `LEAD_LINES` of context above it, and marked.
     pub line: Option<u32>,
-    #[serde(rename = "where")]
-    pub place: Place,
+    pub split: SplitChoice,
     /// Keep the Tab; otherwise a new Tab is the Preview tab, replacing the old one.
     pub keep: bool,
     /// Absent: `file`. The Split showing the Tab switches to it, even one already shown.
@@ -305,9 +308,10 @@ pub struct OpenTarget {
     pub against: Option<Against>,
 }
 
+/// Which Split `window_view_open` shows a file in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub enum Place {
+pub enum SplitChoice {
     /// The focused Split.
     Here,
     /// A new Split right of the focused one, or the next Split when three are open.
@@ -320,15 +324,6 @@ pub const MOST_SPLITS: usize = 3;
 /// Context lines shown above a line an open asks for, as an editor jumping to a line does.
 const LEAD_LINES: u32 = 8;
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase", default)]
-pub struct ExpandedProject {
-    /// The Project's row is expanded. Collapsing a row keeps what is expanded under it.
-    pub open: bool,
-    /// By Worktree path: its expanded folders, relative; `""` is the Worktree's own row.
-    pub folders: BTreeMap<PathBuf, BTreeSet<PathBuf>>,
-}
-
 /// Emitted only to the Window whose view changed, after it is saved.
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct WindowViewChanged(pub WindowView);
@@ -336,8 +331,8 @@ pub struct WindowViewChanged(pub WindowView);
 impl WindowView {
     /// Every (Project, Worktree) with expanded folders or Tabs.
     pub fn worktrees(&self) -> BTreeSet<(PathBuf, PathBuf)> {
-        let folders = self.projects.iter().flat_map(|(project, expanded)| {
-            (expanded.folders.keys()).map(|worktree| (project.clone(), worktree.clone()))
+        let folders = self.expanded.iter().flat_map(|(project, worktrees)| {
+            (worktrees.keys()).map(|worktree| (project.clone(), worktree.clone()))
         });
         let tabs = (self.tabs.iter()).map(|tab| (tab.project.clone(), tab.file.worktree.clone()));
         folders.chain(tabs).collect()
@@ -346,8 +341,8 @@ impl WindowView {
     /// The expanded folders (without the Worktree's own row) and the Tabs' files of
     /// `worktree`: the paths that become Followed paths when git ignores them.
     pub fn read_paths(&self, project: &Path, worktree: &Path) -> Vec<PathBuf> {
-        let folders = (self.projects.get(project))
-            .and_then(|expanded| expanded.folders.get(worktree))
+        let folders = (self.expanded.get(project))
+            .and_then(|worktrees| worktrees.get(worktree))
             .into_iter()
             .flatten()
             .filter(|folder| !folder.as_os_str().is_empty());
@@ -368,15 +363,21 @@ impl WindowView {
     }
 
     /// Shows `target` (confined to `project`): in the Split already showing its Tab, which
-    /// takes focus, else in the Split `target.place` picks, then switches that Split to
+    /// takes focus, else in the Split `target.where` picks, then switches that Split to
     /// `target.view`. A new Tab that is not kept replaces the Preview tab, unless another
-    /// Split shows that one: it is kept there instead.
+    /// Split shows that one: it is kept there instead. An open `here` is a landing: the
+    /// Files panel goes to the file's Worktree.
     pub fn open(&mut self, project: PathBuf, target: OpenTarget) {
+        if target.split == SplitChoice::Here {
+            self.go(Place::Worktree {
+                path: target.worktree.clone(),
+            });
+        }
         let file = TabFile {
             worktree: target.worktree,
             path: target.path,
         };
-        let split = self.split_for(&file, target.place);
+        let split = self.split_for(&file, target.split);
         match self.tabs.iter_mut().position(|tab| tab.file == file) {
             Some(found) => self.tabs[found].preview &= !target.keep,
             None => {
@@ -418,29 +419,42 @@ impl WindowView {
         }
     }
 
-    /// The Split `open` shows `file` in: the one already showing it, else the one `place`
+    /// The Split `open` shows `file` in: the one already showing it, else the one `split`
     /// picks, adding it when `beside` has room.
-    fn split_for(&mut self, file: &TabFile, place: Place) -> usize {
+    fn split_for(&mut self, file: &TabFile, choice: SplitChoice) -> usize {
         let focused = self.focused as usize;
         match self.showing(file) {
             Some(split) => split,
-            None if place == Place::Beside && self.splits.len() < MOST_SPLITS => {
+            None if choice == SplitChoice::Beside && self.splits.len() < MOST_SPLITS => {
                 self.splits.insert(focused + 1, Split::default());
                 focused + 1
             }
-            None if place == Place::Beside => (focused + 1) % self.splits.len(),
+            None if choice == SplitChoice::Beside => (focused + 1) % self.splits.len(),
             None => focused,
         }
     }
 
+    /// Goes to `place` (see `Sidebar::go`), or to the Projects when this view does not
+    /// show it.
+    pub fn go(&mut self, place: Place) {
+        if place.shown_in(&self.shown) {
+            self.sidebar.go(place);
+        } else {
+            self.sidebar.place = Place::Projects;
+        }
+    }
+
     /// Expands `folder` (confined to `worktree` of `project`) with its ancestors up to the
-    /// Worktree's row and the Project's row, and lands on it.
+    /// Worktree's row, and lands on it.
     pub fn land_on(&mut self, project: PathBuf, worktree: PathBuf, folder: PathBuf) {
-        let expanded = self.projects.entry(project).or_default();
-        expanded.open = true;
         // `ancestors` ends with `""`, the Worktree's own row.
-        (expanded.folders.entry(worktree.clone()).or_default())
-            .extend(folder.ancestors().map(PathBuf::from));
+        (self
+            .expanded
+            .entry(project)
+            .or_default()
+            .entry(worktree.clone())
+            .or_default())
+        .extend(folder.ancestors().map(PathBuf::from));
         self.landing = Some(Landing {
             worktree,
             folder,
@@ -545,11 +559,12 @@ impl WindowView {
     }
 
     /// Recomputes `shown`, closes the Splits showing Tabs it leaves out (empties the only
-    /// one) and moves the Git panel off a Worktree it leaves out. Call after every change
-    /// and every Registry change.
+    /// one), moves the Git panel off a Worktree it leaves out and brings the sidebar in line
+    /// (`Sidebar::forget_gone`). Call after every change and every Registry change.
     pub fn resolve(&mut self, registry: &Registry) {
         self.visibility.forget_gone(registry);
         self.shown = self.visibility.shown(registry);
+        self.sidebar.forget_gone(registry, &self.shown);
         let shown: BTreeSet<PathBuf> = (self.shown.iter())
             .flat_map(|project| project.worktrees.iter().cloned())
             .collect();
@@ -718,10 +733,10 @@ impl WindowViews {
         let mut changed = Vec::new();
         for (label, view) in &mut self.views {
             let before = view.clone();
-            let (left, kept) = std::mem::take(&mut view.projects)
+            let (left, kept) = std::mem::take(&mut view.expanded)
                 .into_iter()
                 .partition::<BTreeMap<_, _>, _>(|(project, _)| removed(project));
-            view.projects = kept;
+            view.expanded = kept;
             let (closed, tabs) = std::mem::take(&mut view.tabs)
                 .into_iter()
                 .partition::<Vec<_>, _>(|tab| removed(&tab.project));
@@ -735,7 +750,7 @@ impl WindowViews {
             }
             view.revision = revision;
             let worktrees = (left.into_values())
-                .flat_map(|expanded| expanded.folders.into_keys())
+                .flat_map(|worktrees| worktrees.into_keys())
                 .chain(closed.into_iter().map(|tab| tab.file.worktree))
                 .collect();
             changed.push((label.clone(), view.clone(), worktrees));
@@ -758,12 +773,12 @@ mod tests {
         }
     }
 
-    fn open(view: &mut WindowView, path: &str, place: Place, keep: bool) {
+    fn open(view: &mut WindowView, path: &str, split: SplitChoice, keep: bool) {
         let target = OpenTarget {
             worktree: PROJECT.into(),
             path: path.into(),
             line: None,
-            place,
+            split,
             keep,
             view: None,
             against: None,
@@ -786,20 +801,20 @@ mod tests {
     #[test]
     fn a_single_click_replaces_the_preview_tab_until_it_is_kept_and_an_open_file_reuses_its_tab() {
         let mut view = WindowView::default();
-        open(&mut view, "a.rs", Place::Here, false);
-        open(&mut view, "b.rs", Place::Here, false);
+        open(&mut view, "a.rs", SplitChoice::Here, false);
+        open(&mut view, "b.rs", SplitChoice::Here, false);
         assert_eq!(tabs(&view), [("b.rs", true)]);
         assert_eq!(shown(&view), [Some("b.rs")]);
 
         view.keep(&file("b.rs"));
-        open(&mut view, "c.rs", Place::Here, false);
-        open(&mut view, "d.rs", Place::Here, true);
+        open(&mut view, "c.rs", SplitChoice::Here, false);
+        open(&mut view, "d.rs", SplitChoice::Here, true);
         assert_eq!(
             tabs(&view),
             [("b.rs", false), ("c.rs", true), ("d.rs", false)]
         );
 
-        open(&mut view, "c.rs", Place::Here, true);
+        open(&mut view, "c.rs", SplitChoice::Here, true);
         assert_eq!(
             tabs(&view),
             [("b.rs", false), ("c.rs", false), ("d.rs", false)]
@@ -815,7 +830,7 @@ mod tests {
                 worktree: PROJECT.into(),
                 path: "a.rs".into(),
                 line: Some(line),
-                place: Place::Here,
+                split: SplitChoice::Here,
                 keep: false,
                 view: None,
                 against: None,
@@ -828,13 +843,13 @@ mod tests {
     #[test]
     fn a_single_click_keeps_a_preview_tab_another_split_shows() {
         let mut view = WindowView::default();
-        open(&mut view, "a.rs", Place::Here, false);
+        open(&mut view, "a.rs", SplitChoice::Here, false);
         view.split();
-        open(&mut view, "b.rs", Place::Here, false);
+        open(&mut view, "b.rs", SplitChoice::Here, false);
         assert_eq!(tabs(&view), [("a.rs", false), ("b.rs", true)]);
         assert_eq!(shown(&view), [Some("a.rs"), Some("b.rs")]);
 
-        open(&mut view, "c.rs", Place::Here, false);
+        open(&mut view, "c.rs", SplitChoice::Here, false);
         assert_eq!(tabs(&view), [("a.rs", false), ("c.rs", true)]);
         assert_eq!(shown(&view), [Some("a.rs"), Some("c.rs")]);
     }
@@ -842,17 +857,17 @@ mod tests {
     #[test]
     fn beside_adds_splits_up_to_three_then_uses_the_next_and_closing_a_tab_closes_its_split() {
         let mut view = WindowView::default();
-        open(&mut view, "a.rs", Place::Here, true);
-        open(&mut view, "b.rs", Place::Beside, true);
-        open(&mut view, "c.rs", Place::Beside, true);
+        open(&mut view, "a.rs", SplitChoice::Here, true);
+        open(&mut view, "b.rs", SplitChoice::Beside, true);
+        open(&mut view, "c.rs", SplitChoice::Beside, true);
         assert_eq!(shown(&view), [Some("a.rs"), Some("b.rs"), Some("c.rs")]);
         assert_eq!(view.focused, 2);
 
-        open(&mut view, "d.rs", Place::Beside, true);
+        open(&mut view, "d.rs", SplitChoice::Beside, true);
         assert_eq!(shown(&view), [Some("d.rs"), Some("b.rs"), Some("c.rs")]);
         assert_eq!(view.focused, 0);
 
-        open(&mut view, "b.rs", Place::Here, true);
+        open(&mut view, "b.rs", SplitChoice::Here, true);
         assert_eq!(view.focused, 1);
         assert_eq!(view.tabs.len(), 4);
 
@@ -867,9 +882,9 @@ mod tests {
     #[test]
     fn closing_several_tabs_keeps_the_rest_and_their_splits() {
         let mut view = WindowView::default();
-        open(&mut view, "a.rs", Place::Here, true);
-        open(&mut view, "b.rs", Place::Beside, true);
-        open(&mut view, "c.rs", Place::Here, true);
+        open(&mut view, "a.rs", SplitChoice::Here, true);
+        open(&mut view, "b.rs", SplitChoice::Beside, true);
+        open(&mut view, "c.rs", SplitChoice::Here, true);
         assert_eq!(shown(&view), [Some("a.rs"), Some("c.rs")]);
 
         view.close_tabs(&[file("a.rs"), file("b.rs")]);
@@ -884,7 +899,7 @@ mod tests {
     #[test]
     fn opening_a_shown_tab_from_a_changes_row_flips_its_split_to_that_diff() {
         let mut view = WindowView::default();
-        open(&mut view, "a.rs", Place::Here, true);
+        open(&mut view, "a.rs", SplitChoice::Here, true);
         view.set_view(
             0,
             SplitViewChanges {
@@ -898,7 +913,7 @@ mod tests {
                 worktree: PROJECT.into(),
                 path: "a.rs".into(),
                 line: None,
-                place: Place::Beside,
+                split: SplitChoice::Beside,
                 keep: true,
                 view: Some(SplitView::Diff),
                 against: Some(Against::Staged),
@@ -915,9 +930,9 @@ mod tests {
             )
         );
 
-        open(&mut view, "a.rs", Place::Here, true);
+        open(&mut view, "a.rs", SplitChoice::Here, true);
         assert_eq!(view.splits[0].view, SplitView::File);
-        open(&mut view, "b.rs", Place::Here, true);
+        open(&mut view, "b.rs", SplitChoice::Here, true);
         assert_eq!(
             view.splits[0],
             Split {
@@ -966,7 +981,7 @@ mod tests {
     #[test]
     fn switching_a_split_to_its_diff_reads_all_changes_and_an_absent_field_keeps_its_value() {
         let mut view = WindowView::default();
-        open(&mut view, "a.rs", Place::Here, true);
+        open(&mut view, "a.rs", SplitChoice::Here, true);
         let change = |view: &mut WindowView, changes| view.set_view(0, changes);
         change(
             &mut view,
@@ -1015,12 +1030,12 @@ mod tests {
     #[test]
     fn markdown_mode_goes_back_to_rendered_when_another_file_shows() {
         let mut view = WindowView::default();
-        open(&mut view, "README.md", Place::Here, true);
+        open(&mut view, "README.md", SplitChoice::Here, true);
         view.set_mode(0, SplitMode::Source);
-        open(&mut view, "README.md", Place::Here, true);
+        open(&mut view, "README.md", SplitChoice::Here, true);
         assert_eq!(view.splits[0].mode, SplitMode::Source);
 
-        open(&mut view, "docs/x.md", Place::Here, true);
+        open(&mut view, "docs/x.md", SplitChoice::Here, true);
         assert_eq!(view.splits[0].mode, SplitMode::Rendered);
     }
 
@@ -1048,20 +1063,20 @@ mod tests {
         let mut views = WindowViews::default();
         views.insert("main", WindowView::default(), &app_and_api());
         views.change("main", &app_and_api(), |view| {
-            open(view, "a.rs", Place::Here, true);
+            open(view, "a.rs", SplitChoice::Here, true);
             view.open(
                 "/code/api".into(),
                 OpenTarget {
                     worktree: "/code/api".into(),
                     path: "lib.rs".into(),
                     line: None,
-                    place: Place::Beside,
+                    split: SplitChoice::Beside,
                     keep: true,
                     view: None,
                     against: None,
                 },
             );
-            (view.projects.entry(PROJECT.into()).or_default().folders)
+            (view.expanded.entry(PROJECT.into()).or_default())
                 .insert(PROJECT.into(), [PathBuf::from("src")].into());
         });
         let without_app = {
@@ -1075,7 +1090,7 @@ mod tests {
         let view = views.view("main", &without_app);
         assert_eq!(tabs(&view), [("lib.rs", false)]);
         assert_eq!(shown(&view), [None, Some("lib.rs")]);
-        assert!(view.projects.is_empty());
+        assert!(view.expanded.is_empty());
         assert_eq!(dropped.len(), 1);
         assert_eq!(dropped[0].2, [PathBuf::from(PROJECT)].into());
     }
@@ -1086,7 +1101,7 @@ mod tests {
         let mut views = WindowViews::default();
         views.insert("main", WindowView::default(), &registry);
         views.change("main", &registry, |view| {
-            open(view, "a.rs", Place::Here, true)
+            open(view, "a.rs", SplitChoice::Here, true)
         });
         let mut saved = serde_json::to_value(&views).unwrap();
         let main = saved["views"]["main"].as_object_mut().unwrap();
@@ -1105,6 +1120,55 @@ mod tests {
         assert_eq!(view.visibility, Visibility::default());
         let worktrees = [PathBuf::from(PROJECT), "/code/app-feat".into()];
         assert_eq!(view.shown[0].worktrees, worktrees);
+    }
+
+    #[test]
+    fn a_view_saved_before_the_sidebar_loads_at_the_projects_and_drops_its_open_rows() {
+        let registry = app_with_feat();
+        let saved = serde_json::json!({
+            "views": { "main": {
+                "projects": { PROJECT: { "open": true, "folders": { PROJECT: ["", "src"] } } },
+                "tabs": [],
+                "splits": [{}],
+            } },
+            "revision": 3,
+        });
+
+        let loaded: WindowViews = serde_json::from_value(saved).unwrap();
+        let view = loaded.view("main", &registry);
+        assert_eq!(view.sidebar, Sidebar::default());
+        assert_eq!(view.sidebar.place, Place::Projects);
+        assert!(view.expanded.is_empty());
+    }
+
+    #[test]
+    fn an_open_here_lands_the_files_panel_on_its_worktree_and_an_open_beside_does_not() {
+        let registry = app_with_feat();
+        let mut views = WindowViews::default();
+        views.insert("main", WindowView::default(), &registry);
+        views.change("main", &registry, |view| {
+            open_in(view, FEAT, "a.rs", SplitChoice::Beside)
+        });
+        let view = views.view("main", &registry);
+        assert_eq!(view.sidebar.place, Place::Projects);
+        assert!(view.sidebar.recents.is_empty());
+
+        views.change("main", &registry, |view| {
+            open_in(view, FEAT, "b.rs", SplitChoice::Here)
+        });
+        let view = views.view("main", &registry);
+        assert_eq!(view.sidebar.place, Place::Worktree { path: FEAT.into() });
+        assert_eq!(view.sidebar.recents, [PathBuf::from(FEAT)]);
+
+        views.change("main", &registry, |view| hide_feat(view, &registry));
+        let view = views.view("main", &registry);
+        assert_eq!(view.sidebar.place, Place::Projects);
+        assert_eq!(view.sidebar.recents, [PathBuf::from(FEAT)]);
+
+        views.change("main", &registry, |view| {
+            view.go(Place::Worktree { path: FEAT.into() })
+        });
+        assert_eq!(views.view("main", &registry).sidebar.place, Place::Projects);
     }
 
     #[test]
@@ -1144,12 +1208,12 @@ mod tests {
         assert_eq!(labels, ["main", "other"]);
     }
 
-    fn open_in(view: &mut WindowView, worktree: &str, path: &str, place: Place) {
+    fn open_in(view: &mut WindowView, worktree: &str, path: &str, split: SplitChoice) {
         let target = OpenTarget {
             worktree: worktree.into(),
             path: path.into(),
             line: None,
-            place,
+            split,
             keep: true,
             view: None,
             against: None,
@@ -1162,7 +1226,7 @@ mod tests {
             worktree: worktree.into(),
             path: path.into(),
             line: None,
-            place: Place::Here,
+            split: SplitChoice::Here,
             keep: false,
             view: None,
             against: None,
@@ -1210,11 +1274,11 @@ mod tests {
             views.insert(label, WindowView::default(), &registry);
         }
         views.change("split", &registry, |view| {
-            open_in(view, PROJECT, "a.rs", Place::Here);
-            open_in(view, FEAT, "b.rs", Place::Beside);
+            open_in(view, PROJECT, "a.rs", SplitChoice::Here);
+            open_in(view, FEAT, "b.rs", SplitChoice::Beside);
         });
         views.change("single", &registry, |view| {
-            open_in(view, FEAT, "b.rs", Place::Here)
+            open_in(view, FEAT, "b.rs", SplitChoice::Here)
         });
 
         for label in ["split", "single"] {
@@ -1244,7 +1308,7 @@ mod tests {
         let mut views = WindowViews::default();
         views.insert("main", WindowView::default(), &registry);
         views.change("main", &registry, |view| {
-            open_in(view, PROJECT, "a.rs", Place::Here)
+            open_in(view, PROJECT, "a.rs", SplitChoice::Here)
         });
         views.change("main", &registry, |view| {
             view.git = GitPanel {
@@ -1343,13 +1407,11 @@ mod tests {
     }
 
     #[test]
-    fn landing_on_a_folder_expands_it_with_every_ancestor_and_the_project_row_each_time_anew() {
+    fn landing_on_a_folder_expands_it_with_every_ancestor_each_time_anew() {
         let mut view = WindowView::default();
         view.land_on(PROJECT.into(), FEAT.into(), "src/ui/menu".into());
 
-        let expanded = &view.projects[Path::new(PROJECT)];
-        assert!(expanded.open);
-        let folders: Vec<&str> = (expanded.folders[Path::new(FEAT)].iter())
+        let folders: Vec<&str> = (view.expanded[Path::new(PROJECT)][Path::new(FEAT)].iter())
             .map(|folder| folder.to_str().unwrap())
             .collect();
         assert_eq!(folders, ["", "src", "src/ui", "src/ui/menu"]);
@@ -1380,7 +1442,7 @@ mod tests {
         assert_eq!(relaunched.landing, None);
         assert_eq!(relaunched.add_request, None);
         assert_eq!(relaunched.menu_request, None);
-        assert!(relaunched.projects[Path::new(PROJECT)].open);
+        assert!(relaunched.expanded[Path::new(PROJECT)].contains_key(Path::new(PROJECT)));
     }
 
     #[test]

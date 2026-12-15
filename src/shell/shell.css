@@ -227,6 +227,81 @@ svg.i {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.rb[aria-current="true"] .av {
+  box-shadow:
+    0 0 0 2px var(--surface-2),
+    0 0 0 3px var(--pc);
+}
+.rail-projects {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: none;
+}
+/* An open Group: its folder and Projects in one softly tinted frame. */
+.rail-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-radius: var(--radius-l);
+}
+.rail-group.open {
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface-3));
+  padding-bottom: 2px;
+}
+.rg-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 18px);
+  grid-auto-rows: 18px;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--surface-3);
+}
+.rg-open {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+}
+.rb.lifted {
+  opacity: 0.4;
+}
+.rb.drop-onto {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.rail-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  pointer-events: none;
+  opacity: 0.9;
+  filter: drop-shadow(0 4px 10px var(--shadow-raise));
+}
+.rail-line {
+  position: fixed;
+  z-index: 50;
+  height: 2px;
+  pointer-events: none;
+  border-radius: 1px;
+  background: var(--accent);
+  transition: top var(--dur-fast) var(--ease-out);
+}
+.rail-error {
+  margin: 4px 0 0;
+  font-size: var(--ui-size-3xs);
+  text-align: center;
+  color: var(--danger);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rail-line {
+    transition: none;
+  }
+}
 .rail-sep {
   height: 1px;
   background: var(--border);

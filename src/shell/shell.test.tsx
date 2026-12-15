@@ -6,11 +6,12 @@ import { Shell } from "./shell";
 
 afterEach(cleanup);
 
-const empty: Registry = { projects: [], revision: 1 };
+const empty: Registry = { projects: [], groups: [], lastGroupId: 0, revision: 1 };
 
 const view = (revision: number, requests: Partial<WindowView> = {}): WindowView => ({
   revision,
-  projects: {},
+  expanded: {},
+  sidebar: { place: { kind: "projects" }, pins: [], recents: [], openGroups: [] },
   tabs: [],
   splits: [
     { tab: null, top: 1, line: null, mode: "rendered", view: "file", against: "all", style: null },

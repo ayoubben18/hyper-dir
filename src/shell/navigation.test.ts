@@ -27,30 +27,35 @@ test("the sidebar opens on Files, and a rail button toggles its panel", () => {
 
 test("leaving a panel drops where it pointed: its reveal and its add card", () => {
   const { now, go } = navigation();
-  go((n) => n.revealInFiles({ kind: "project", path: "/code/app" }));
-  expect(now()).toEqual({ mode: "files", reveal: { kind: "project", path: "/code/app" } });
+  go((n) => n.revealInFiles({ worktree: "/code/app", folder: "src" }));
+  expect(now()).toEqual({ mode: "files", reveal: { worktree: "/code/app", folder: "src" } });
   go((n) => n.toggle("projects"));
   go((n) => n.toggle("files"));
   expect(now()).toEqual({ mode: "files", reveal: null });
 
   const request = { folder: "/code/notes", at: 3 };
   go((n) => n.addProject(request));
-  expect(now()).toEqual({ mode: "projects", adding: { request }, reveal: null });
+  expect(now()).toEqual({ mode: "projects", adding: { request }, reveal: null, renaming: null });
   go((n) => n.toggle("files"));
   go((n) => n.toggle("projects"));
-  expect(now()).toEqual({ mode: "projects", adding: null, reveal: null });
+  expect(now()).toEqual({ mode: "projects", adding: null, reveal: null, renaming: null });
 });
 
 test("adding a Project closes the add card and points the Projects panel at its card", () => {
   const { now, go } = navigation();
   go((n) => n.addProject());
-  expect(now()).toEqual({ mode: "projects", adding: { request: null }, reveal: null });
+  expect(now()).toEqual({
+    mode: "projects",
+    adding: { request: null },
+    reveal: null,
+    renaming: null,
+  });
   go((n) => n.revealProject("/code/app"));
-  expect(now()).toEqual({ mode: "projects", adding: null, reveal: "/code/app" });
+  expect(now()).toEqual({ mode: "projects", adding: null, reveal: "/code/app", renaming: null });
 
   go((n) => n.addProject());
   go((n) => n.closeAddCard());
-  expect(now()).toEqual({ mode: "projects", adding: null, reveal: null });
+  expect(now()).toEqual({ mode: "projects", adding: null, reveal: null, renaming: null });
   go((n) => n.toggle("settings"));
   go((n) => n.closeAddCard());
   expect(now()).toEqual({ mode: "settings" });

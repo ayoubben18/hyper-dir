@@ -1,6 +1,6 @@
 //! The Window view: what one Window shows, kept per Window label in `window-views.json` and
-//! restored on relaunch: which Projects and Worktrees it shows, what its Files tree has
-//! expanded, its Tabs, its Splits, its Git panel and what its Spotlight searches. The
+//! restored on relaunch: which Projects and Worktrees it shows, where its Files panel is
+//! and what its tree has expanded, its Tabs, its Splits, its Git panel and what its Spotlight searches. The
 //! stored views are the open Windows: `lifecycle` opens, restores and closes them. Commands
 //! act on the calling Window's view; `WindowViewChanged` goes to that Window only. Expanded
 //! folders and open files git ignores become that Window's Followed paths in
@@ -10,6 +10,7 @@
 
 mod lifecycle;
 mod reach;
+mod sidebar;
 mod view;
 mod visibility;
 
@@ -23,7 +24,7 @@ use tauri_specta::Event;
 
 use crate::blocking::{detach, off_main};
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
-use crate::registry::{Project, Registry, RegistryChanged, RegistryState};
+use crate::registry::{GroupId, Project, Registry, RegistryChanged, RegistryState};
 use crate::settings::{DiffStyle, SettingsChanged, SettingsState};
 use crate::store::Store;
 use crate::worktree_files;
@@ -32,6 +33,7 @@ pub use lifecycle::{
     Launch, OpenWindow, Windows, WindowsChanged, focus, focused, on_run_event, windows,
 };
 pub use reach::{Opening, Reach, reach};
+pub use sidebar::Place;
 use view::WindowViews;
 pub use view::{
     MOST_SPLITS, OpenTarget, SearchChanges, SearchScope, SplitMode, SplitViewChanges, TabFile,
@@ -122,24 +124,50 @@ pub fn window_view_get(app: AppHandle, window: WebviewWindow) -> CoreResult<Wind
     Ok(view)
 }
 
-/// Expands or collapses a Project's row in the calling Window's tree. A Missing project
-/// does not expand (`folderMissing`).
+/// Moves the calling Window's Files panel to `place`; one the Window does not show (hidden,
+/// or gone from the Registry) is the Projects. Going to a Worktree puts it first in the
+/// Recent worktrees.
 #[tauri::command]
-pub fn window_view_expand_project(
+pub fn window_view_go(
     app: AppHandle,
     window: WebviewWindow,
-    project: PathBuf,
+    place: Place,
+) -> CoreResult<WindowView> {
+    change(&app, window.label(), |view| view.go(place))
+}
+
+/// Pins a Worktree (of a registered Project, else `notRegistered`) last in the calling
+/// Window's Files panel, or unpins it.
+#[tauri::command]
+pub fn window_view_pin(
+    app: AppHandle,
+    window: WebviewWindow,
+    worktree: PathBuf,
+    pinned: bool,
+) -> CoreResult<WindowView> {
+    if pinned {
+        registered(&app, &Hideable::Worktree(worktree.clone()))?;
+    }
+    change(&app, window.label(), |view| {
+        view.sidebar.pin(worktree, pinned)
+    })
+}
+
+/// Opens or closes a Group (one in the Registry, else `notRegistered`) in the calling
+/// Window's rail and Files panel.
+#[tauri::command]
+pub fn window_view_open_group(
+    app: AppHandle,
+    window: WebviewWindow,
+    id: GroupId,
     open: bool,
 ) -> CoreResult<WindowView> {
     let registry = app.state::<RegistryState>().current();
-    if open && registered_project(&registry, &project)?.missing {
-        return Err(CoreError::new(
-            CoreErrorKind::FolderMissing,
-            format!("{} does not exist", project.display()),
-        ));
+    if open && !registry.has_group(id) {
+        return Err(not_registered(format!("group {id} is not in the Registry")));
     }
     change(&app, window.label(), |view| {
-        view.projects.entry(project).or_default().open = open;
+        view.sidebar.open_group(id, open)
     })
 }
 
@@ -157,8 +185,9 @@ pub async fn window_view_expand(
         let confined = worktree_files::confine(&app, &worktree, &folder)?;
         let project = confined.project().to_owned();
         change(&app, window.label(), |view| {
-            let project = view.projects.entry(project).or_default();
-            let folders = project.folders.entry(worktree).or_default();
+            let folders = (view.expanded.entry(project).or_default())
+                .entry(worktree)
+                .or_default();
             if open {
                 folders.insert(folder);
             } else {

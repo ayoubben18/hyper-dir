@@ -1,5 +1,6 @@
 import type { TabFile } from "../core";
 import { FilesPanel } from "../files/files-panel";
+import type { Places } from "../files/places";
 import { ChangesOverview } from "../git/changes-overview";
 import { GitStatusPanel } from "../git/git-panel";
 import { Icon } from "./icons";
@@ -8,7 +9,14 @@ import type { Navigate, Navigation } from "./navigation";
 import { ProjectsPanel } from "./projects-panel";
 import { SettingsPanel } from "./settings-panel";
 
-export function Sidebar({ navigation, navigate }: { navigation: Navigation; navigate: Navigate }) {
+type SidebarProps = {
+  navigation: Navigation;
+  navigate: Navigate;
+  /** The Files panel's place and its Back and Forward. */
+  places: Places;
+};
+
+export function Sidebar({ navigation, navigate, places }: SidebarProps) {
   const { label, keys } = MODES[navigation.mode];
   return (
     <aside className="side" aria-label={label}>
@@ -18,6 +26,7 @@ export function Sidebar({ navigation, navigate }: { navigation: Navigation; navi
         <ProjectsPanel
           adding={navigation.adding}
           reveal={navigation.reveal}
+          renaming={navigation.renaming}
           onAddProject={() => navigate.addProject()}
           onCloseAddCard={navigate.closeAddCard}
           onAdded={navigate.revealProject}
@@ -26,7 +35,7 @@ export function Sidebar({ navigation, navigate }: { navigation: Navigation; navi
       {navigation.mode === "changes" && <ChangesOverview />}
       {navigation.mode === "files" && (
         <>
-          <FilesPanel reveal={navigation.reveal} />
+          <FilesPanel reveal={navigation.reveal} places={places} />
           <button type="button" className="btn side-action" onClick={() => navigate.addProject()}>
             <Icon name="plus" />
             Add project

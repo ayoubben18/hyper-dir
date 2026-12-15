@@ -14,12 +14,15 @@ import { ProjectsPanel } from "./projects-panel";
 afterEach(cleanup);
 
 const saved: Registry = {
+  groups: [],
+  lastGroupId: 0,
   projects: [
     {
       path: "/code/app",
       name: "app",
       colour: 1,
       missing: false,
+      group: null,
       worktrees: [
         { path: "/code/app", head: { kind: "branch", name: "main" }, locked: false, main: true },
         {
@@ -35,6 +38,7 @@ const saved: Registry = {
       name: "api",
       colour: 2,
       missing: true,
+      group: null,
       worktrees: [
         { path: "/code/api", head: { kind: "branch", name: "dev" }, locked: false, main: true },
       ],
@@ -46,7 +50,8 @@ const saved: Registry = {
 /** A Window view showing every Project and Worktree of `registry`. */
 const showing = (registry: Registry): WindowView => ({
   revision: 1,
-  projects: {},
+  expanded: {},
+  sidebar: { place: { kind: "projects" }, pins: [], recents: [], openGroups: [] },
   tabs: [],
   splits: [
     { tab: null, top: 1, line: null, mode: "rendered", view: "file", against: "all", style: null },
@@ -71,7 +76,12 @@ const showing = (registry: Registry): WindowView => ({
 
 function renderPanel(
   core: FakeCore,
-  { adding = false, reveal = null as string | null, onAdded = (_path: string) => {} } = {},
+  {
+    adding = false,
+    reveal = null as string | null,
+    renaming = null as number | null,
+    onAdded = (_path: string) => {},
+  } = {},
 ) {
   render(
     <CoreProvider core={core}>
@@ -81,6 +91,7 @@ function renderPanel(
         onCloseAddCard={() => {}}
         onAdded={onAdded}
         reveal={reveal}
+        renaming={renaming}
       />
     </CoreProvider>,
   );
@@ -162,7 +173,7 @@ test("the add card shows the Worktrees found and adds the Project it resolved to
   const registryInspect = vi.fn(() => found);
   const registryAdd = vi.fn(() => saved);
   const windowViewAdopt = vi.fn(() => showing(saved));
-  const empty = { projects: [], revision: 0 };
+  const empty = { projects: [], groups: [], lastGroupId: 0, revision: 0 };
   const onAdded = vi.fn();
   renderPanel(
     fakeCore({
@@ -231,4 +242,159 @@ test("the add card shows why a folder is refused", async () => {
     ),
   );
   expect(screen.queryByText(/^Found/)).toBeNull();
+});
+
+const project = (path: string, group: number | null) => ({
+  path,
+  name: path.slice(path.lastIndexOf("/") + 1),
+  colour: 1,
+  missing: false,
+  group,
+  worktrees: [{ path, head: { kind: "branch" as const, name: "main" }, locked: false, main: true }],
+});
+
+/** web, then the Group Talentino (hub, api), then docs. */
+const grouped: Registry = {
+  revision: 4,
+  groups: [{ id: 7, name: "Talentino" }],
+  lastGroupId: 7,
+  projects: [
+    project("/code/web", null),
+    project("/code/hub", 7),
+    project("/code/api", 7),
+    project("/code/docs", null),
+  ],
+};
+
+test("the panel lists Projects under their Groups in Registry order", async () => {
+  renderPanel(fakeCore({ registryGet: () => grouped, windowViewGet: () => showing(grouped) }));
+
+  const group = await screen.findByRole("region", { name: "Talentino" });
+  expect(within(group).getByText("2 projects")).toBeTruthy();
+  const names = [...document.querySelectorAll(".pm-h b")].map((b) => b.textContent);
+  expect(names).toEqual(["web", "hub", "api", "docs"]);
+  expect(within(group).queryByText("web")).toBeNull();
+});
+
+test("New group makes a Group of the Projects picked, under the name typed", async () => {
+  const registryGroupCreate = vi.fn(() => grouped);
+  renderPanel(
+    fakeCore({
+      registryGet: () => grouped,
+      windowViewGet: () => showing(grouped),
+      registryGroupCreate,
+    }),
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "New group" }));
+  const form = screen.getByRole("form", { name: "New group" });
+  const make = within(form).getByRole("button", { name: "Make group" }) as HTMLButtonElement;
+  expect(make.disabled).toBe(true);
+  fireEvent.change(within(form).getByRole("textbox", { name: "Group name" }), {
+    target: { value: "Personal" },
+  });
+  fireEvent.click(within(form).getByRole("checkbox", { name: "docs" }));
+  fireEvent.click(within(form).getByRole("checkbox", { name: "web" }));
+  fireEvent.click(make);
+
+  await waitFor(() =>
+    expect(registryGroupCreate).toHaveBeenCalledWith("Personal", ["/code/web", "/code/docs"]),
+  );
+  await waitFor(() => expect(screen.queryByRole("form", { name: "New group" })).toBeNull());
+});
+
+test("a Group heading renames inline and deletes after saying its Projects stay", async () => {
+  const registryGroupRename = vi.fn(() => grouped);
+  const registryGroupDelete = vi.fn(() => grouped);
+  renderPanel(
+    fakeCore({
+      registryGet: () => grouped,
+      windowViewGet: () => showing(grouped),
+      registryGroupRename,
+      registryGroupDelete,
+    }),
+  );
+  const group = await screen.findByRole("region", { name: "Talentino" });
+
+  fireEvent.click(within(group).getByRole("button", { name: "Rename" }));
+  const field = within(group).getByRole("textbox", { name: "Group name" });
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect(within(group).queryByRole("textbox")).toBeNull();
+  expect(registryGroupRename).not.toHaveBeenCalled();
+
+  fireEvent.click(within(group).getByRole("button", { name: "Rename" }));
+  const again = within(group).getByRole("textbox", { name: "Group name" });
+  fireEvent.change(again, { target: { value: "Talentino work" } });
+  fireEvent.keyDown(again, { key: "Enter" });
+  await waitFor(() => expect(registryGroupRename).toHaveBeenCalledWith(7, "Talentino work"));
+
+  fireEvent.click(within(group).getByRole("button", { name: "Delete group" }));
+  const confirm = within(group).getByRole("alert");
+  expect(confirm.textContent).toContain("Its projects stay, ungrouped.");
+  fireEvent.click(within(confirm).getByRole("button", { name: "Delete group" }));
+  await waitFor(() => expect(registryGroupDelete).toHaveBeenCalledWith(7));
+});
+
+test("the Group a rail drop just made opens with its name field", async () => {
+  renderPanel(fakeCore({ registryGet: () => grouped, windowViewGet: () => showing(grouped) }), {
+    renaming: 7,
+  });
+  const group = await screen.findByRole("region", { name: "Talentino" });
+  expect(within(group).getByRole("textbox", { name: "Group name" })).toBe(document.activeElement);
+});
+
+test("the Group picker and Move up and Move down move a Project", async () => {
+  const registryMoveProject = vi.fn(() => grouped);
+  const registryMoveGroup = vi.fn(() => grouped);
+  renderPanel(
+    fakeCore({
+      registryGet: () => grouped,
+      windowViewGet: () => showing(grouped),
+      registryMoveProject,
+      registryMoveGroup,
+    }),
+  );
+
+  fireEvent.change(await screen.findByRole("combobox", { name: "Group for web" }), {
+    target: { value: "7" },
+  });
+  await waitFor(() =>
+    expect(registryMoveProject).toHaveBeenCalledWith("/code/web", {
+      kind: "group",
+      id: 7,
+      before: null,
+    }),
+  );
+  fireEvent.change(screen.getByRole("combobox", { name: "Group for hub" }), {
+    target: { value: "" },
+  });
+  await waitFor(() =>
+    expect(registryMoveProject).toHaveBeenLastCalledWith("/code/hub", {
+      kind: "topLevel",
+      before: { kind: "project", path: "/code/docs" },
+    }),
+  );
+
+  expect((screen.getByRole("button", { name: "Move web up" }) as HTMLButtonElement).disabled).toBe(
+    true,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Move web down" }));
+  await waitFor(() =>
+    expect(registryMoveProject).toHaveBeenLastCalledWith("/code/web", {
+      kind: "topLevel",
+      before: { kind: "project", path: "/code/docs" },
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Move hub down" }));
+  await waitFor(() =>
+    expect(registryMoveProject).toHaveBeenLastCalledWith("/code/hub", {
+      kind: "group",
+      id: 7,
+      before: null,
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Move Talentino up" }));
+  await waitFor(() =>
+    expect(registryMoveGroup).toHaveBeenCalledWith(7, { kind: "project", path: "/code/web" }),
+  );
 });

@@ -10,12 +10,15 @@ const branch = (name: string) => ({ kind: "branch" as const, name });
 
 const registered: Registry = {
   revision: 1,
+  groups: [],
+  lastGroupId: 0,
   projects: [
     {
       path: "/code/app",
       name: "app",
       colour: 1,
       missing: false,
+      group: null,
       worktrees: [
         { path: "/code/app", head: branch("main"), locked: false, main: true },
         { path: "/code/app-feat", head: branch("feat"), locked: false, main: false },
@@ -26,6 +29,7 @@ const registered: Registry = {
       name: "api",
       colour: 2,
       missing: false,
+      group: null,
       worktrees: [{ path: "/code/api", head: branch("dev"), locked: false, main: true }],
     },
   ],
@@ -36,7 +40,8 @@ const reading = { worktree: "/code/app-feat", path: "src/x.ts" };
 /** The focused Split reads src/x.ts of app-feat. */
 const view: WindowView = {
   revision: 1,
-  projects: {},
+  expanded: {},
+  sidebar: { place: { kind: "projects" }, pins: [], recents: [], openGroups: [] },
   tabs: [{ project: "/code/app", file: reading, preview: false }],
   splits: [
     {
@@ -97,8 +102,8 @@ test("each option opens a Window for its Opening and an open Window is focused o
   fireEvent.click(screen.getByRole("button", { name: /^This project/ }));
   fireEvent.click(screen.getByRole("button", { name: /^This worktree/ }));
   fireEvent.click(screen.getByRole("button", { name: /^This file/ }));
-  const group = screen.getByRole("button", { name: "Tick projects to open together" });
-  expect((group as HTMLButtonElement).disabled).toBe(true);
+  const openChosen = screen.getByRole("button", { name: "Tick projects to open together" });
+  expect((openChosen as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByRole("checkbox", { name: "api" }));
   expect(screen.getByRole("button", { name: "Open 1 project in a new window" })).toBeTruthy();
   fireEvent.click(screen.getByRole("checkbox", { name: "app" }));
@@ -109,7 +114,7 @@ test("each option opens a Window for its Opening and an open Window is focused o
     { kind: "project", path: "/code/app" },
     { kind: "worktree", path: "/code/app-feat" },
     { kind: "file", worktree: "/code/app-feat", path: "src/x.ts" },
-    { kind: "group", paths: ["/code/api", "/code/app"] },
+    { kind: "projects", paths: ["/code/api", "/code/app"] },
   ]);
 
   fireEvent.click(await screen.findByRole("button", { name: "app" }));

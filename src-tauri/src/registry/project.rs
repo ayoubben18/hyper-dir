@@ -5,6 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use super::groups::{Group, GroupId};
 use crate::error::{CoreError, CoreErrorKind, CoreResult};
 use crate::git::Worktree;
 use crate::store::Persisted;
@@ -15,8 +16,12 @@ const COLOURS: u8 = 6;
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Registry {
-    /// In registration order.
+    /// In the user's order, a Group's Projects together; a new Project comes last.
     pub projects: Vec<Project>,
+    /// In no particular order: the top-level order places each Group at its first Project.
+    pub groups: Vec<Group>,
+    /// The highest Group id ever given, so a deleted Group's id is never reused.
+    pub last_group_id: GroupId,
     /// Increments on every save; the UI drops any payload older than the one it holds.
     pub revision: u32,
 }
@@ -34,6 +39,9 @@ pub struct Project {
     pub worktrees: Vec<Worktree>,
     /// The folder was gone at the last refresh.
     pub missing: bool,
+    /// The Group it is in, if any.
+    #[serde(default)]
+    pub group: Option<GroupId>,
 }
 
 /// What a refresh learned about one Project. A Project whose refresh failed has none.
@@ -117,13 +125,16 @@ impl Registry {
             colour,
             worktrees,
             missing: false,
+            group: None,
         });
         self.rename();
         Ok(())
     }
 
+    /// A Group left without a Project goes too.
     pub fn remove(&mut self, path: &Path) {
         self.projects.retain(|project| project.path != path);
+        self.drop_empty_groups();
         self.rename();
     }
 

@@ -25,20 +25,32 @@ A git repository on disk, as the core's Git seam sees it. It becomes a **Project
 _Avoid_: Repo
 
 **Registry**:
-The app-wide list of registered **Projects**, shared by every **Window**.
+The app-wide list of registered **Projects** and **Groups**, in the user's order, shared by every **Window**.
 _Avoid_: Workspace list, recent projects
+
+**Group**:
+A named, ordered set of **Projects** in the **Registry**, shared by every **Window**. Never empty: moving out its last **Project** deletes it; deleting it ungroups its **Projects**.
+_Avoid_: Folder, collection, workspace
 
 **Window**:
 An app window with its own **Window view**.
 _Avoid_: Workspace, session
 
 **Window view**:
-What one **Window** shows: which **Projects** and **Worktrees** are visible, its **Tabs**, its **Splits**, its **Git panel** and what its **Spotlight** searches. Restored on relaunch.
+What one **Window** shows: which **Projects** and **Worktrees** are visible, its **Tabs**, its **Splits**, its **Git panel**, what its **Spotlight** searches, and its Files panel: where it is (the **Projects**, one **Project**, one **Worktree**), its **Pinned worktrees** and **Recent worktrees**, and which **Groups** are open. Restored on relaunch.
 _Avoid_: Layout, state
 
 **Hidden project**:
 A **Project** hidden in one **Window view**: out of that window's tree, tabs and search, still in the **Registry**.
 _Avoid_: Closed project, removed project
+
+**Pinned worktree**:
+A **Worktree** the user pinned in one **Window**'s Files panel, to jump back to it.
+_Avoid_: Favourite, bookmark
+
+**Recent worktrees**:
+The last 8 **Worktrees** one **Window**'s Files panel went to, newest first.
+_Avoid_: History (that is Back and Forward)
 
 **Hidden worktree**:
 A **Worktree** hidden in one **Window view** while its **Project** stays shown: out of that window's tree, tabs and search.
@@ -135,6 +147,7 @@ _Avoid_: Tray, status item
 ## Relationships
 
 - The **Registry** holds many **Projects**; a **Project** has one **Main worktree** and zero or more linked **Worktrees**.
+- A **Project** is in at most one **Group**, and a **Group**'s **Projects** stay together. Every list follows the **Registry** order, a **Group** standing where its first **Project** is.
 - Each **Window** has exactly one **Window view**; hiding a **Project** changes only that view. Closing a **Window** forgets its view, unless it is the last; quitting keeps every view.
 - A **Project** or **Worktree** that appears after a **Window** opened shows in it, unless that **Window** was opened for a chosen set of **Projects**, one **Worktree**, a folder in one, or one file; there it starts hidden.
 - A **Window view** holds many **Tabs**, at most one **Preview tab**, and one to three **Splits**; a **Tab** shows in at most one **Split**.

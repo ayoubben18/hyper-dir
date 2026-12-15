@@ -8,6 +8,7 @@ import {
   type WindowView,
   windowView,
 } from "../core";
+import { usePlaces } from "../files/places";
 import { Reader } from "../reader/reader";
 import { Tabs } from "../reader/tabs";
 import { Spotlight, spotlightFieldFocused } from "../search/spotlight";
@@ -38,9 +39,10 @@ export function Shell() {
   latestToggle.current = toggleGit;
 
   const ready = view.status === "ready" ? view.data : null;
+  const places = usePlaces(ready?.sidebar.place ?? null);
   useSearchOpen(ready, spotlight);
   useEachNew(ready?.landing, (landing) =>
-    navigate.revealInFiles({ kind: "folder", worktree: landing.worktree, folder: landing.folder }),
+    navigate.revealInFiles({ worktree: landing.worktree, folder: landing.folder }),
   );
   useEachNew(ready?.addRequest, (request) => navigate.addProject(request));
   const focusSearch = () => {
@@ -103,10 +105,12 @@ export function Shell() {
           onPopover={() => setPopover((open) => !open)}
           onProject={(path) => {
             setLastProject(path);
-            navigate.revealInFiles({ kind: "project", path });
+            places.go({ kind: "project", path });
+            navigate.show("files");
           }}
+          onGroupMade={navigate.renameGroup}
         />
-        {navigation && <Sidebar navigation={navigation} navigate={navigate} />}
+        {navigation && <Sidebar navigation={navigation} navigate={navigate} places={places} />}
         <Reader />
         {popover && <WindowPopover onClose={() => setPopover(false)} />}
         {spotlight && <Spotlight asked={searchAsked} onClose={() => setSpotlight(false)} />}

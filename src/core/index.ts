@@ -37,11 +37,16 @@ export {
 export { CoreProvider } from "./provider";
 export {
   type Candidate,
+  type Destination,
+  type Group,
   type Head,
   type Project,
   type Registry,
   type ResolvedFrom,
   registry,
+  type TopLevelEntry,
+  type TopLevelItem,
+  topLevel,
   type Worktree,
 } from "./registry";
 export { defineResource, type ResourceState, useResource, useResources } from "./resource";
@@ -82,7 +87,6 @@ export {
 } from "./themes";
 export {
   type AddRequest,
-  type ExpandedProject,
   type GitPanel,
   type Hideable,
   type MenuAction,
@@ -91,7 +95,9 @@ export {
   type OpenTarget,
   type Place,
   type ShownProject,
+  type Sidebar,
   type Split,
+  type SplitChoice,
   type SplitMode,
   type SplitView,
   type Tab,

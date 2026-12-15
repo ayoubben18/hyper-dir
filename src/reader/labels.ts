@@ -49,12 +49,12 @@ export function tabKey({ worktree, path }: TabFile): string {
 
 /** Shows an open Tab in the focused Split, as it is (a Preview tab stays one). */
 export function showHere(file: TabFile): OpenTarget {
-  return { ...file, line: null, where: "here", keep: false };
+  return { ...file, line: null, split: "here", keep: false };
 }
 
 /** Opens a file as a click in the tree does: the Preview tab, or a kept Tab on a double-click. */
 export function openFromList(file: TabFile, keep: boolean): OpenTarget {
-  return { ...file, line: null, where: "here", keep };
+  return { ...file, line: null, split: "here", keep };
 }
 
 function baseName(path: string): string {

@@ -35,12 +35,15 @@ const branch = (name: string) => ({ kind: "branch" as const, name });
 
 const registered: Registry = {
   revision: 1,
+  groups: [],
+  lastGroupId: 0,
   projects: [
     {
       path: "/code/app",
       name: "app",
       colour: 1,
       missing: false,
+      group: null,
       worktrees: [
         { path: "/code/app", head: branch("main"), locked: false, main: true },
         { path: "/code/app-feat", head: branch("feat"), locked: false, main: false },
@@ -51,6 +54,7 @@ const registered: Registry = {
       name: "hub",
       colour: 2,
       missing: false,
+      group: null,
       worktrees: [{ path: "/code/hub", head: branch("main"), locked: false, main: true }],
     },
   ],
@@ -58,7 +62,8 @@ const registered: Registry = {
 
 const viewWith = (revision: number, query: string, namesOnly = false): WindowView => ({
   revision,
-  projects: {},
+  expanded: {},
+  sidebar: { place: { kind: "projects" }, pins: [], recents: [], openGroups: [] },
   tabs: [],
   splits: [
     { tab: null, top: 1, line: null, mode: "rendered", view: "file", against: "all", style: null },
@@ -248,14 +253,14 @@ test("↑ and ↓ move the selection, Enter opens it at its line and closes, ⌘
     worktree: "/code/app",
     path: "lib/apr.ts",
     line: null,
-    where: "here",
+    split: "here",
     keep: false,
   });
   expect(onClose).toHaveBeenCalledTimes(1);
 
   fireEvent.keyDown(field, { key: "Enter", metaKey: true });
   expect(windowViewOpen).toHaveBeenLastCalledWith(
-    expect.objectContaining({ path: "lib/apr.ts", where: "beside", keep: true }),
+    expect.objectContaining({ path: "lib/apr.ts", split: "beside", keep: true }),
   );
 });
 

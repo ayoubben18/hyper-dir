@@ -19,12 +19,15 @@ const branch = (name: string) => ({ kind: "branch" as const, name });
 
 const registered: Registry = {
   revision: 1,
+  groups: [],
+  lastGroupId: 0,
   projects: [
     {
       path: "/code/api",
       name: "api",
       colour: 2,
       missing: false,
+      group: null,
       worktrees: [{ path: "/code/api", head: branch("dev"), locked: false, main: true }],
     },
     {
@@ -32,6 +35,7 @@ const registered: Registry = {
       name: "app",
       colour: 1,
       missing: false,
+      group: null,
       worktrees: [
         { path: "/code/app", head: branch("main"), locked: false, main: true },
         { path: "/code/app-feat", head: branch("feat"), locked: false, main: false },
@@ -61,7 +65,8 @@ const statusOf = (project: string, worktree: string, changes: Change[]): GitStat
 
 const view: WindowView = {
   revision: 1,
-  projects: {},
+  expanded: {},
+  sidebar: { place: { kind: "projects" }, pins: [], recents: [], openGroups: [] },
   tabs: [],
   splits: [
     { tab: null, top: 1, line: null, mode: "rendered", view: "file", against: "all", style: null },
@@ -130,7 +135,7 @@ test("clicking a change opens its whole Diff as a tree click opens a file, a del
   fireEvent.click(await screen.findByRole("button", { name: /a\.ts/ }));
   fireEvent.click(screen.getByRole("button", { name: /gone\.ts/ }));
 
-  const diff = { line: null, where: "here", keep: false, view: "diff", against: "all" };
+  const diff = { line: null, split: "here", keep: false, view: "diff", against: "all" };
   await waitFor(() =>
     expect(opened).toEqual([
       { worktree: "/code/app", path: "src/a.ts", ...diff },
